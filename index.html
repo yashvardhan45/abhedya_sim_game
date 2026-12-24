@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en" class="dark" style="overflow-x:hidden">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#030712" />
+<title>Sudarshan Chakra — Air Defence Command</title>
+</head>
+<body class="scanlines min-h-screen flex flex-col selection:bg-[#00F0FF] selection:text-slate-950">
+
+<header class="sticky top-0 z-50 bg-[#030712]/95 backdrop-blur-md border-b border-[#00F0FF]/30">
+  <div class="max-w-[1440px] mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+    <div class="flex items-center gap-3 min-w-0 basis-72 flex-1">
+      <div class="w-10 h-10 shrink-0 rounded bg-[#00F0FF]/10 border border-[#00F0FF] flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,.35)]">
+        <svg class="w-7 h-7 spin-slow" viewBox="0 0 64 64" fill="none" stroke="#00F0FF" stroke-width="2.5" aria-hidden="true">
+          <circle cx="32" cy="32" r="24" stroke-dasharray="6 4"/><circle cx="32" cy="32" r="14"/><circle cx="32" cy="32" r="4" fill="#FCEE09"/>
+          <path d="M32 2 L36 10 L28 10 Z M32 62 L36 54 L28 54 Z M2 32 L10 36 L10 28 Z M62 32 L54 36 L54 28 Z" fill="#00F0FF"/>
+          <path d="M11 11 L18 14 L14 18 Z M53 53 L46 50 L50 46 Z M53 11 L50 18 L46 14 Z M11 53 L14 46 L18 50 Z" fill="#FF2A6D" stroke="#FF2A6D"/>
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="font-orbitron font-black text-[13px] sm:text-base lg:text-lg tracking-wide text-white leading-tight">MISSION SUDARSHAN CHAKRA <span class="text-[#00F0FF] whitespace-nowrap">// C4ISR</span></div>
+        <p class="font-mono-tech text-[11px] text-slate-400 hidden sm:block">DEFEND · MONITOR · STRIKE · RETURN — concept visualiser, target state 2035</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 font-mono-tech text-[11px] shrink-0">
+      <span class="tag" style="color:#FCEE09;border-color:#FCEE0966;background:#FCEE0912">NOTIONAL DATA · NOT LIVE</span>
+      <span class="tag hidden md:inline-block" style="color:#05D5AA;border-color:#05D5AA66">29 SYSTEMS</span>
+      <span class="tag hidden lg:inline-block" style="color:#00F0FF;border-color:#00F0FF66">5 SHIELD TIERS</span>
+    </div>
+  </div>
+  <nav class="max-w-[1440px] mx-auto px-2 sm:px-4 flex flex-wrap border-t border-[#00F0FF]/20 bg-[#050B18]/90" role="tablist" aria-label="Dashboard sections">
+    <button role="tab" onclick="switchTab('map')" id="btn-map" class="nav-tab">01 // GEO-MAP</button>
+    <button role="tab" onclick="switchTab('sim')" id="btn-sim" class="nav-tab">02 // SALVO SIM</button>
+    <button role="tab" onclick="switchTab('armory')" id="btn-armory" class="nav-tab">03 // ARMORY (29)</button>
+    <button role="tab" onclick="switchTab('bases')" id="btn-bases" class="nav-tab">04 // BUNKERS · FLEET · CYBER</button>
+    <button role="tab" onclick="switchTab('reality')" id="btn-reality" class="nav-tab">05 // REALITY CHECK</button>
+  </nav>
+</header>
+
+<main class="max-w-[1440px] w-full mx-auto px-2.5 sm:px-4 py-4 sm:py-6 flex-1">
+
+<!-- ================= TAB 1: MAP ================= -->
+<section id="tab-map" class="space-y-4">
+  <div class="cyber-panel p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <div>
+      <div class="font-mono-tech text-xs text-[#00F0FF] uppercase tracking-widest">Geo-strategic grid · Mercator projection from real boundary data</div>
+      <h2 class="font-orbitron text-sm sm:text-lg font-bold text-white mt-0.5 leading-snug">INDIA TACTICAL GRID: INDUSTRIAL ZONES, MISSILE CITIES &amp; C4ISR NODES</h2>
+    </div>
+    <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 lg:max-w-[52%] lg:justify-end" id="map-filters"></div>
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <div class="lg:col-span-7 cyber-panel p-3 sm:p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2 mb-2 font-mono-tech text-xs">
+        <span class="text-[#00F0FF]">DRAG TO PAN · BUTTONS TO ZOOM · CLICK A NODE</span>
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-1.5 cursor-pointer text-slate-300"><input type="checkbox" id="tg-rings" checked class="accent-[#00F0FF]"> RANGE RINGS (TRUE SCALE)</label>
+          <label class="flex items-center gap-1.5 cursor-pointer text-slate-300"><input type="checkbox" id="tg-links" checked class="accent-[#B829FF]"> AFNET LINKS</label>
+        </div>
+      </div>
+      <div class="relative">
+        <svg id="india-map" viewBox="-130 -25 770 745" class="w-full h-auto max-h-[78vh] select-none" role="img" aria-label="Map of India with defence industrial zones, notional missile cities and command nodes">
+          <defs><clipPath id="mapclip"><rect x="-2000" y="-2000" width="5000" height="5000"/></clipPath></defs>
+          <rect x="-3000" y="-3000" width="7000" height="7000" fill="#040b18"/>
+          <path id="nb-land" fill="#0a1220" stroke="#1b2a40" stroke-width=".6" vector-effect="non-scaling-stroke"/>
+          <g id="m-grat"></g>
+          <g id="m-states"></g>
+          <g id="m-geo-labels" font-family="Share Tech Mono, ui-monospace, monospace" fill="#3b526e" pointer-events="none"></g>
+          <g id="m-zones"></g>
+          <g id="m-links"></g>
+          <g id="m-rings" pointer-events="none"></g>
+          <g id="m-nodes"></g>
+        </svg>
+        <div class="absolute top-2 right-2 flex flex-col gap-1">
+          <button class="btn" onclick="MAP.zoom(.6)" aria-label="Zoom in">＋</button>
+          <button class="btn" onclick="MAP.zoom(1.6)" aria-label="Zoom out">－</button>
+          <button class="btn" onclick="MAP.reset()" aria-label="Reset view">⟲</button>
+        </div>
+        <div id="map-scale" class="absolute bottom-2 left-2 font-mono-tech text-[11px] text-slate-300 bg-slate-950/80 px-2 py-1 border border-slate-700"></div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-3 mt-2 border-t border-slate-800 font-mono-tech text-[11px]" id="map-legend"></div>
+      <p class="font-mono-tech text-[11px] text-slate-500 mt-2">India as officially depicted (@svg-maps/india, CC BY 4.0); neighbours from Natural Earth. Missile cities are notional.</p>
+    </div>
+    <div class="lg:col-span-5 flex flex-col gap-4">
+      <div id="map-dossier" class="cyber-panel p-4 sm:p-5 scroll-mt-28" aria-live="polite"></div>
+      <div class="cyber-panel p-4 space-y-2.5">
+        <div class="font-orbitron text-xs font-bold text-[#FCEE09] tracking-wider uppercase">Tri-zone industrial matrix</div>
+        <div class="bg-slate-950/90 border-l-4 border-[#00F0FF] p-2.5 font-mono-tech text-xs"><div class="font-bold text-[#00F0FF]">ZONE A // BENGALURU–HYDERABAD–AMARAVATI–CHENNAI</div><p class="text-slate-300 mt-0.5">Radars · chips · PCBs · C2 electronics · propulsion · seekers · satellites · aircraft</p></div>
+        <div class="bg-slate-950/90 border-l-4 border-[#FCEE09] p-2.5 font-mono-tech text-xs"><div class="font-bold text-[#FCEE09]">ZONE B // LUCKNOW–KANPUR CORRIDOR</div><p class="text-slate-300 mt-0.5">Launcher vehicles · explosives · generators · missile assembly</p></div>
+        <div class="bg-slate-950/90 border-l-4 border-[#05D5AA] p-2.5 font-mono-tech text-xs"><div class="font-bold text-[#05D5AA]">ZONE C // NCR DRONE BELT</div><p class="text-slate-300 mt-0.5">FPVs · interceptors · loitering munitions · long-range drones → 5 lakh+</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= TAB 2: SIM ================= -->
+<section id="tab-sim" class="hidden space-y-4">
+  <div class="cyber-panel p-3 sm:p-5">
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+      <div class="min-w-0">
+        <span class="font-mono-tech text-xs text-[#00F0FF]">PROBABILISTIC MODEL · CALIBRATED TO 2023–26 COMBAT DATA</span>
+        <h2 class="font-orbitron text-sm sm:text-lg font-bold text-white leading-snug">YOU COMMAND THE SHIELD: DEFEND → BACK-PLOT → STRIKE → RECON</h2>
+      </div>
+      <div class="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 shrink-0">
+        <button id="sim-go" class="col-span-3 px-4 py-2.5 bg-[#FF2A6D] hover:bg-[#FF2A6D]/80 text-white font-orbitron text-xs font-bold tracking-wider shadow-[0_0_15px_rgba(255,42,109,.5)]">▶ LAUNCH SALVO</button>
+        <button id="sim-drill" class="btn">▶ DRILL T1</button>
+        <button id="sim-pause" class="btn" disabled>⏸ PAUSE</button>
+        <button id="sim-reset" class="btn">↺ RESET</button>
+      </div>
+    </div>
+    <details id="sim-setup" class="mt-3 border border-slate-800 bg-slate-950/50" open>
+      <summary class="flex flex-wrap items-baseline gap-x-2 px-2.5 py-2 font-mono-tech text-xs"><span class="text-[#FCEE09]"><span class="chev">▶</span> SETUP</span><span id="sim-setup-sum" class="text-slate-400 truncate"></span></summary>
+      <div class="px-2.5 pb-2.5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 font-mono-tech text-xs">
+          <label class="flex flex-col gap-1 text-[#05D5AA]">DEFENDING<select id="sim-asset" class="sel"></select></label>
+          <label class="flex flex-col gap-1 text-[#FCEE09]">ATTACK PATTERN<select id="sim-size" class="sel"></select></label>
+          <label class="flex flex-col gap-1 text-slate-400">MAGAZINES<select id="sim-posture" class="sel"></select></label>
+          <label class="flex flex-col gap-1 text-slate-400">BMD SHOTS PER MISSILE<select id="sim-doc" class="sel"><option value="auto">By magazines</option><option value="2">2 (salvo)</option><option value="1">1 (shoot-look-shoot)</option></select></label>
+          <label class="flex flex-col gap-1 text-slate-400">STRIKE PRIORITY<select id="sim-pri" class="sel"></select></label>
+          <label class="flex flex-col gap-1 text-slate-400">STRIKE ACCURACY<select id="sim-acc" class="sel"><option value="test">CEP as claimed</option><option value="jam">CEP under jamming</option></select></label>
+          <label class="flex flex-col gap-1 text-slate-400">SPEED<select id="sim-speed" class="sel"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+          <label class="flex items-center gap-2 text-slate-300 self-end min-h-[34px] cursor-pointer"><input type="checkbox" id="sim-aew" checked class="w-4 h-4 accent-[#00F0FF]">AEW&amp;C ON STATION</label>
+        </div>
+        <div class="mt-2 border border-[#FCEE09]/30 p-2 font-mono-tech text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2"><span class="text-[#FCEE09]">SHIELD SIZING <span class="text-slate-500">· multiplies rounds and fire units</span></span><span class="flex items-center gap-2"><span id="sim-onhand" class="text-slate-300"></span><button id="sim-preset" class="btn" style="padding:3px 8px">PRESET</button></span></div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-x-4 mt-1">
+            <label class="text-[#FF2A6D]">BMD · Tier 1 <b id="v-bmd" class="text-white"></b><input id="sim-bmd" type="range" class="rng" min="0.5" max="4" step="0.5"></label>
+            <label class="text-[#00F0FF]">SAMs · Tiers 2–4 <b id="v-sam" class="text-white"></b><input id="sim-sam" type="range" class="rng" min="0.5" max="4" step="0.5"></label>
+            <label class="text-[#B829FF]">Counter-drone · laser, guns, drones <b id="v-cuas" class="text-white"></b><input id="sim-cuas" type="range" class="rng" min="0.5" max="4" step="0.5"></label>
+          </div>
+        </div>
+        <p id="sim-posture-note" class="font-mono-tech text-xs text-slate-400 mt-2 leading-relaxed"></p>
+      </div>
+    </details>
+    <div class="grid grid-cols-4 gap-1.5 mt-3" id="stages"></div>
+  </div>
+
+  <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+    <div class="xl:col-span-8 cyber-panel p-3 sm:p-4 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="flex gap-1 font-mono-tech text-xs" id="tier-btns"></div>
+        <div class="flex gap-1" id="view-btns" aria-label="Camera"></div>
+      </div>
+      <div id="sim-status" class="font-mono-tech text-xs text-[#05D5AA] min-h-[18px] mb-1 truncate" aria-live="polite">STANDBY</div>
+      <div class="relative"><canvas id="sim-canvas" class="block w-full bg-[#030916] border border-slate-800 rounded cursor-crosshair" style="height:auto" role="img" aria-label="Animated cross-section: hostile salvo from the west, five interception tiers, and the Indian counter-strike. Tap a track to inspect it. Every event is also listed in the text log."></canvas>
+        <div id="sim-pick" class="hidden absolute z-10 w-[250px] max-w-[85%] bg-[#030712]/95 border border-[#00F0FF]/60 p-2 font-mono-tech text-[11.5px] text-slate-200 leading-snug shadow-[0_0_18px_rgba(0,240,255,.25)] space-y-0.5"></div></div>
+      <div class="font-mono-tech text-[11px] text-slate-400 mt-2 mb-1">COMMANDER ACTIONS <span class="text-slate-500">· live, during a full salvo</span></div>
+      <div id="sim-actions" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5"></div>
+      <div id="sim-roe" class="flex flex-wrap items-center gap-1.5 mt-2 font-mono-tech text-[11px]"></div>
+      <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 font-mono-tech text-[11px] text-slate-400" id="sim-legend"></div>
+      <div id="sim-summary" class="hidden mt-3 bg-slate-950 border border-[#05D5AA]/50 p-3 font-mono-tech text-xs"></div>
+    </div>
+    <div class="xl:col-span-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4 min-w-0">
+      <div class="cyber-panel p-3">
+        <div class="font-orbitron text-xs font-bold text-[#00F0FF] mb-1.5">SCOREBOARD</div>
+        <table class="sb w-full font-mono-tech text-xs" id="sim-score"></table>
+      </div>
+      <div class="cyber-panel p-3">
+        <div class="font-orbitron text-xs font-bold text-[#FF9F1C] mb-1.5">MAGAZINES</div>
+        <div id="sim-mags" class="font-mono-tech text-[11.5px] space-y-1.5"></div>
+      </div>
+      <div class="cyber-panel p-3 md:col-span-2 xl:col-span-1">
+        <div class="font-orbitron text-xs font-bold text-[#FCEE09] mb-1.5">EVENT LOG</div>
+        <div id="sim-log" class="font-mono-tech text-[11.5px] leading-snug h-[180px] sm:h-[220px] overflow-y-auto pr-1" aria-live="polite" tabindex="0"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cyber-panel cp-cr p-3 sm:p-4">
+    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+      <div class="font-orbitron text-xs sm:text-sm font-bold text-[#FF2A6D]">COUNTER-STRIKE IMPACT PLOTS — WHERE EACH WEAPON LANDED</div>
+      <span class="font-mono-tech text-[11px] text-slate-400">+ aim point · dashed ring lethal radius · filled = effective · hollow = miss</span>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2" id="impact-plots"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-3">
+      <div class="overflow-x-auto"><table class="sb w-full font-mono-tech text-xs min-w-[460px]" id="sim-model"></table></div>
+      <ul class="font-mono-tech text-xs text-slate-400 space-y-1.5 list-none">
+        <li><span class="text-white">Hit rule:</span> miss distance drawn from the CEP; effective only inside the lethal radius. ◆ = can defeat the bunker.</li>
+        <li><span class="text-white">Losses:</span> in-flight failure, then the enemy's air defence (set by the attack pattern). Killing its radar first halves later losses.</li>
+        <li><span class="text-white">Assumed:</span> reliability, penetration, "assumed" CEPs and jamming multipliers.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="cyber-panel p-3 sm:p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <div class="font-orbitron text-xs sm:text-sm font-bold text-[#FCEE09]">MODEL vs REAL-WORLD DATA</div>
+      <button id="sim-mc" class="btn" style="color:#FCEE09;border-color:#FCEE0988">▶ RUN 100 TRIALS</button>
+    </div>
+    <div class="overflow-x-auto"><table class="sb w-full font-mono-tech text-xs min-w-[640px]" id="sim-bench"></table></div>
+    <div class="font-orbitron text-xs font-bold text-[#FF9F1C] mt-4 mb-1.5">REAL SALVOS, 2023–26 <span class="font-mono-tech font-normal text-slate-500">· tag = the pattern it calibrates</span></div>
+    <div class="overflow-x-auto"><table class="sb w-full font-mono-tech text-xs min-w-[760px]" id="sim-hist"></table></div>
+    <p class="font-mono-tech text-[11px] text-slate-500 mt-2">Sources: Ukrainian Air Force and MoD; ISIS Shahed tracker; IDF, Alma, JINSA; UAE MoD via Reuters; CENTCOM, CRS, USNI; CNN and WSJ satellite analysis; Indian MoD briefings. Defender and attacker claims both run optimistic.</p>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+    <div id="tier-card" class="lg:col-span-7 cyber-panel p-4 sm:p-5 scroll-mt-28"></div>
+    <div class="lg:col-span-5 flex flex-col gap-4">
+      <div class="cyber-panel p-4 space-y-3 font-mono-tech text-xs">
+        <div class="font-orbitron font-bold text-[#B829FF]">COMMAND CHAIN</div>
+        <div class="flex flex-wrap items-center gap-1.5"><span class="px-2 py-1 border border-[#00F0FF]/50 text-[#00F0FF]">BASE · IADWS + Akashteer</span><span class="text-slate-500">→</span><span class="px-2 py-1 border border-[#FCEE09]/50 text-[#FCEE09]">THEATRE · IACCS</span><span class="text-slate-500">→</span><span class="px-2 py-1 border border-[#05D5AA]/50 text-[#05D5AA]">NATIONAL · AFNET + space</span></div>
+        <div class="flex items-center justify-between pt-1 border-t border-slate-800"><span class="font-orbitron font-bold text-[#FF2A6D]">STRIKE PACKAGE</span><button onclick="switchTab('armory')" class="text-[#00F0FF] hover:underline">ARMORY ▶</button></div>
+        <div class="flex flex-wrap gap-1"><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#FF2A6D">Agni-P</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#FF2A6D">Pralay</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#FF2A6D">Prahaar</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#FF2A6D">LRAShM</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#FF2A6D">Rudram-3/4</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#FCEE09">BrahMos</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#FCEE09">LRLACM / ALCM</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#FCEE09">SAAW</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#00F0FF">Pinaka</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#00F0FF">ATAGS</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#05D5AA">Ghatak</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#05D5AA">Archer-NG</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#05D5AA">Sheshnaag / KAL</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#05D5AA">ALS-50 · Nagastra</span><span class="px-1.5 py-0.5 bg-slate-950 border border-slate-800" style="color:#05D5AA">FPVs</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= TAB 3: ARMORY ================= -->
+<section id="tab-armory" class="hidden space-y-4">
+  <div class="cyber-panel p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <div>
+      <span class="font-mono-tech text-xs text-[#00F0FF]">SCALE SCHEMATICS FROM PUBLISHED DIMENSIONS · OPEN-SOURCE SPECIFICATIONS</span>
+      <h2 class="font-orbitron text-sm sm:text-lg font-bold text-white leading-snug">WEAPONS, DRONES, RADARS &amp; FLEET ARMORY</h2>
+    </div>
+    <div class="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+      <label class="sr-only" for="w-search">Search systems</label>
+      <input type="search" id="w-search" placeholder="Search Agni-P, Kusha, BrahMos, Sting…" class="w-full sm:w-64 bg-slate-950 border border-[#00F0FF]/50 px-3 py-2 text-sm font-mono-tech text-white placeholder-slate-500">
+      <label class="sr-only" for="w-cat">Category</label>
+      <select id="w-cat" class="bg-slate-950 border border-[#00F0FF]/50 px-3 py-2 text-sm font-mono-tech text-[#00F0FF]"></select>
+    </div>
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <div class="lg:col-span-4 cyber-panel p-2.5 max-h-[340px] lg:max-h-[900px] overflow-y-auto space-y-2" id="w-list"></div>
+    <div class="lg:col-span-8 cyber-panel p-3.5 sm:p-5 scroll-mt-28" id="w-view"></div>
+  </div>
+</section>
+
+<!-- ================= TAB 4: BASES ================= -->
+<section id="tab-bases" class="hidden space-y-4">
+  <div class="cyber-panel cp-cr p-4 sm:p-5 space-y-3">
+    <div class="border-b border-slate-800 pb-3">
+      <span class="font-mono-tech text-xs text-[#FF2A6D]">SUBTERRANEAN DETERRENCE · WESTERN MOUNTAIN RANGES · MODELLED ON IRAN'S "MISSILE CITIES"</span>
+      <h3 class="font-orbitron text-sm sm:text-lg font-bold text-white mt-0.5 leading-snug">UNDERGROUND MISSILE CITY — SECTION &amp; PLAN</h3>
+    </div>
+    <div class="zoom-host relative blueprint-grid border border-[#FF2A6D]/40 p-2 pt-11 sm:pt-2 rounded"><button data-zoom class="absolute top-1.5 right-1.5 z-[1] btn" style="padding:6px 10px;font-size:11px" aria-label="Enlarge drawing">⤢ ENLARGE</button><div id="mc-svg"></div></div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm" id="mc-notes"></div>
+  </div>
+
+  <div class="cyber-panel cp-ye p-3.5 sm:p-5 space-y-4">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+      <div>
+        <span class="font-mono-tech text-xs text-[#FCEE09]">AUXILIARY FLEET STANDARDISATION · LIGHT + MEDIUM</span>
+        <h3 class="font-orbitron text-sm sm:text-lg font-bold text-white leading-snug">C-295 vs C-390M — 8-ROLE CONFIGURATOR</h3>
+      </div>
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 lg:max-w-[60%] lg:justify-end" id="fleet-btns"></div>
+    </div>
+    <div id="fleet-view" class="grid grid-cols-1 lg:grid-cols-12 gap-4"></div>
+  </div>
+
+  <div class="cyber-panel p-5 space-y-4">
+    <div class="border-b border-slate-800 pb-3">
+      <span class="font-mono-tech text-xs text-[#05D5AA]">UNIT 8200 MODEL + ESTONIAN DEFENCE LEAGUE CYBER UNIT MODEL</span>
+      <h3 class="font-orbitron text-sm sm:text-lg font-bold text-white mt-0.5 leading-snug">UNIFIED INTELLIGENCE &amp; CYBER COMMAND</h3>
+    </div>
+    <p class="text-sm text-slate-300 max-w-4xl">One 8200-style technical intelligence and cyber organisation, plus an Estonian-style volunteer cyber reserve. Starting pieces: Defence Cyber Agency, NTRO, DIA.</p>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 font-mono-tech text-xs" id="cyber-flow"></div>
+  </div>
+</section>
+
+<!-- ================= TAB 5: REALITY ================= -->
+<section id="tab-reality" class="hidden space-y-4">
+  <div class="cyber-panel cp-ye p-4 sm:p-5">
+    <span class="font-mono-tech text-xs text-[#FCEE09]">WHAT IS REAL, WHAT IS IN TRIALS, WHAT IS ASPIRATION</span>
+    <h2 class="font-orbitron text-sm sm:text-lg font-bold text-white leading-snug">REALITY CHECK — STATUS BOARD &amp; RED FLAGS</h2>
+    <p class="text-sm text-slate-300 mt-2 max-w-4xl">Mission Sudarshan Chakra is real (announced 15 Aug 2025, target 2035). Most of the architecture drawn here is a wish-list on top of it.</p>
+  </div>
+  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3" id="status-board"></div>
+  <div class="cyber-panel p-4 sm:p-5">
+    <div class="font-orbitron text-sm font-bold text-[#FF2A6D] mb-3">RED FLAGS IN THE CONCEPT</div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="red-flags"></div>
+  </div>
+</section>
+</main>
+
+<footer class="border-t border-slate-800 py-3 px-4 font-mono-tech text-[11px] text-slate-500 text-center">Concept visualisation from open sources. Figures are approximate and partly press or maker claims; not an official depiction.</footer>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
