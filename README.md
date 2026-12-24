@@ -94,7 +94,7 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 
 | Phase | Goal | Highlights |
 |---|---|---|
-| 0 | Foundations **(tests and deploy built)** | Tests and deploy on every push, hosted playable build; code style tools to come |
+| 0 | Foundations **(built)** | Lint, format and test checks on every push; hosted playable build |
 | 1 | Battle screen **(built)** | Briefing → full-screen battle → debrief; pause menu; fullscreen; sound and impact effects |
 | 2 | Sign-in and history **(built)** | Google or email-link sign-in, guest mode, battle history, personal bests, grade chart, XP and ranks |
 | 3 | Gunner mode prototype | First-person AA gunner, four drone types, five waves, score saved to history |
@@ -122,7 +122,8 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 | Audio | **Web Audio API** | Every sound is synthesised in code (layers, stereo placement, generated reverb, adaptive ambience): nothing to download or license. |
 | Battle screen | **Fullscreen API**, **History API** | Full-window play; Back leaves a battle; shareable battle links. |
 | Tests | **Vitest** + **jsdom** | Headless runs of the battle model guard its calibration bands; UI and sync tests run against a stand-in server. |
-| Tests and hosting | **GitHub Actions** + **GitHub Pages** | Every push and pull request is tested and built on a clean machine; `main` deploys itself. |
+| Code style | **ESLint** (with typescript-eslint) + **Prettier** | Type-aware lint rules catch real mistakes; Prettier keeps one formatting style. Both are checked on every push. |
+| Tests and hosting | **GitHub Actions** + **GitHub Pages** | Every push and pull request is linted, tested and built on a clean machine; `main` deploys itself. |
 | Version control | **Git** / GitHub | |
 
 ### Planned or under evaluation
@@ -130,7 +131,6 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 | Area | Candidate | When / why |
 |---|---|---|
 | Pages | **Vite multi-page** (Gunner mode) | Phase 3: a separate page, so the 3D engine never loads with the briefing. |
-| Code quality | **ESLint** + **Prettier** | Phase 0: consistent style. |
 | End-to-end tests | **Playwright** | Phase 1: click-through tests on desktop and phone sizes. |
 | 3D audio | **Web Audio API** panner nodes | Phase 3: positional sound in Gunner mode. |
 | 3D engine | **Babylon.js** (or Three.js) | Phase 3: first-person Gunner mode. |
@@ -144,7 +144,7 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 
 ## Getting started
 
-Requires **Node.js 20 or newer**; 22 or 24 is recommended (Node 20 reached end of life in April 2026, and CI runs on 24).
+Requires **Node.js 20.19 or newer**; 24 is recommended (Node 20 reached end of life in April 2026, and CI runs on 24).
 
 ```bash
 git clone https://github.com/yashvardhan45/abhedya_sim_game.git
@@ -158,15 +158,29 @@ npm run dev        # play at http://localhost:5173
 | `npm run dev` | Dev server with hot reload |
 | `npm test` | Battle-model calibration, career, sync and screen tests |
 | `npm run typecheck` | TypeScript check |
+| `npm run lint` | ESLint: likely bugs and unsafe types |
+| `npm run format` | Prettier: format every file it covers (`format:check` only reports) |
 | `npm run build` | Production build into `dist/` |
 | `npm run preview` | Serve the production build locally |
 
+### Code style
+
+- **Prettier** formats TypeScript, CSS, JSON and YAML: 120 columns, single quotes. Run `npm run format`
+  before committing, or turn on format-on-save in your editor.
+- **ESLint** uses the type-checked recommended rules of typescript-eslint, so it catches things the compiler
+  allows, such as a forgotten `await` or an `any` value used unchecked. A rule may be switched off for one
+  line only with a comment that says why.
+- Files ported from the original dashboard (`src/legacy/`, `index.html`) are skipped by both tools for now
+  and join when a file is reworked. Markdown is not reformatted.
+- Line endings are LF on every system (`.gitattributes`, `.editorconfig`), so checks agree on Windows and Linux.
+
 ### Deployment
 
-Every push and pull request runs the [CI workflow](.github/workflows/ci.yml) on a fresh Linux machine:
-a clean `npm ci`, the tests, the type check and a production build. Each push to `main` then publishes the
-build to GitHub Pages at **https://yashvardhan45.github.io/abhedya_sim_game/**. Pull requests are checked but
-never deployed.
+Every push and pull request runs the [CI workflow](.github/workflows/ci.yml) on fresh Linux machines. One job
+lints and checks formatting; the other runs a clean `npm ci`, the tests, the type check and a production build.
+Each push to `main` then publishes the build to GitHub Pages at
+**https://yashvardhan45.github.io/abhedya_sim_game/**, but only if both jobs pass. Pull requests are checked
+but never deployed.
 
 One-time setup: in the repository's **Settings → Pages**, set *Build and deployment → Source* to
 **GitHub Actions**. A failed run can be retried from the Actions tab.
@@ -225,6 +239,7 @@ src/game/             the game screens
   career-page.ts        Career tab: profile, best-grades grid, grade chart, history
   account.ts            header chip, sign-in screen, confirmations
   chart.ts              SVG grade chart and rank emblems
+  html.ts               escaping for text placed in HTML strings
 src/legacy/           modules ported from the original dashboard
   sim.ts                battle model + canvas renderer
   map.ts, geo.ts        interactive India map and boundary data
@@ -234,7 +249,8 @@ src/legacy/           modules ported from the original dashboard
   app.ts, zoom.ts       tabs, armory, reality check, enlarge overlay
 src/styles/            theme (main.css), battle screen (battle.css), career and sign-in (career.css)
 supabase/schema.sql   tables, row-level security and functions for online accounts
-.github/workflows/    CI: tests and build on every push, deploy to GitHub Pages
+.github/workflows/    CI: lint, format check, tests and build on every push, deploy to GitHub Pages
+eslint.config.js      lint rules; .prettierrc.json and .prettierignore: formatting
 .env.example          the two settings that switch online accounts on
 tests/                Vitest tests
 docs/CALIBRATION.md   real-world benchmarks behind the model
@@ -269,7 +285,8 @@ original/index.html   the original single-file dashboard, for reference
 ## Contributing
 
 The project is in early development. Issues with ideas, balance feedback and bug reports are welcome.
-Please keep pull requests focused, run `npm test` and `npm run typecheck` first, and describe any balance change.
+Please keep pull requests focused, run `npm run format`, `npm run lint`, `npm test` and `npm run typecheck` first,
+and describe any balance change.
 
 ## Licence
 

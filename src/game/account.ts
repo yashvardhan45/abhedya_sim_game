@@ -14,10 +14,9 @@ import {
   type CloudState,
 } from '../core/cloud';
 import { emblem } from './chart';
+import { esc } from './html';
 
 const $ = (id: string) => document.getElementById(id);
-const esc = (s: unknown) =>
-  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
 
 // Google's "G" mark, as its sign-in branding asks for on a "Continue with Google" button

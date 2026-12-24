@@ -7,6 +7,7 @@ import { cloudState, onCloud, syncNow } from '../core/cloud';
 import { enterBattle } from './battle';
 import { GRADE_C, emblem, gradeChart, type Series } from './chart';
 import { askClear, askDelete, askSignOut, openSignIn, rename } from './account';
+import { esc } from './html';
 
 const PAGE = 20;
 const CHART_RUNS = 40;
@@ -14,8 +15,6 @@ const ASSET_SHORT: Record<string, string> = { city: 'CITY', base: 'AIRBASE' };
 const POSTURE_SHORT: Record<string, string> = { full: 'FULL MAGS', thin: 'THIN MAGS' };
 
 const $ = (id: string) => document.getElementById(id);
-const esc = (s: unknown) =>
-  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const fmt = (n: number) => n.toLocaleString('en-IN');
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 
@@ -378,7 +377,7 @@ export function initCareerPage(): void {
     const s = e.target as HTMLSelectElement;
     const f = s.dataset?.f as keyof RunFilter | undefined;
     if (!f) return;
-    filter = { ...filter, [f]: s.value } as RunFilter;
+    filter = { ...filter, [f]: s.value };
     shown = PAGE;
     renderCareer(true);
     tab.querySelector<HTMLElement>(`[data-f="${f}"]`)?.focus();

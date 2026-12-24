@@ -2,6 +2,7 @@
 import { COL } from '../legacy/data';
 import type { Grade, RecordSaved, SimCompleteDetail } from '../core/records';
 import { PB_XP } from '../core/career';
+import { esc } from './html';
 
 const GC: Record<Grade, string> = { A: COL.gr, B: COL.gr, C: COL.ye, D: COL.or, F: COL.cr };
 
@@ -13,8 +14,6 @@ const VERDICT: Record<Grade, [string, string]> = {
   F: ['SHIELD BROKEN', 'The salvo overwhelmed the defence.'],
 };
 
-const esc = (s: unknown) =>
-  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 
 /** One concrete thing to try next, picked from what went wrong (mechanics as the sim models them). */

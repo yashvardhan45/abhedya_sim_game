@@ -2,6 +2,7 @@
 // shake and sound. Purely cosmetic: it only listens, never changes the battle.
 import { COL, STAGES } from '../legacy/data';
 import { play, ambient, type Sfx } from './audio';
+import { esc } from './html';
 
 export type FxEvent = Record<string, unknown> & {
   t?: number | string;
@@ -36,9 +37,7 @@ const TC: Record<string, string> = { 1: COL.cr, 2: COL.cy, 3: COL.ye, 4: COL.gr,
 const FEED_MAX = 6;
 const FEED_LIFE = 4600;
 
-const esc = (s: unknown) =>
-  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const tierTag = (t: unknown) => (t === 'C' ? 'CAP' : `T${t}`);
+const tierTag = (t?: number | string) => (t === 'C' ? 'CAP' : `T${t}`);
 const km = (a?: number) => (a == null ? '' : a < 1 ? ` · ${Math.round(a * 1000)} m` : ` · ${Math.round(a)} km`);
 
 export interface Feedback {

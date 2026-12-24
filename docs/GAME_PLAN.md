@@ -1,6 +1,6 @@
 # Abhedya — Game Plan
 
-*Draft 1 · 24 December 2026; Phase 2 "as built" notes added 25 December 2026.* Merges the owner's three feature ideas with the earlier design review.
+*Draft 1 · 24 December 2026; Phase 2 "as built" notes and Phase 0 completed 25 December 2026.* Merges the owner's three feature ideas with the earlier design review.
 Choices marked **(proposed)** are recommendations awaiting a decision (see [section 5](#5-decisions-needed)).
 
 ---
@@ -185,8 +185,8 @@ object pools to hold 60 fps.
 Each phase ends with a playable build, pushed and hosted.
 
 **Phase 0: foundations (small)**
-- [ ] ESLint and Prettier
-- [x] GitHub Actions: run tests on every push, deploy a playable build to GitHub Pages (live once Pages is switched on in the repository settings)
+- [x] ESLint and Prettier: type-checked lint rules and one formatting style, both run in CI. Files in `src/legacy/` and `index.html` join as they are reworked
+- [x] GitHub Actions: lint, format check and tests on every push, deploy a playable build to GitHub Pages (live at https://yashvardhan45.github.io/abhedya_sim_game/)
 - [x] ~~Refactor the sim so the battle can render into any page~~ not needed: the battle screen reuses the sim's markup (2.1)
 
 **Phase 1: battle screen** *(new feature 1)*
@@ -233,7 +233,7 @@ Each phase ends with a playable build, pushed and hosted.
 | Need | Choice | Alternative | Phase |
 |---|---|---|---|
 | Pages | Battle screen: full-window layer of the briefing page (built). History: a Career tab of the same page (built). Vite multi-page for Gunner mode | Single-page router | 1–3 |
-| Code quality | ESLint + Prettier | — | 0 |
+| Code quality | ESLint (typescript-eslint, type-checked) + Prettier (built) | Biome | 0 |
 | Tests and deploy | GitHub Actions + GitHub Pages (built) | Vercel or Netlify | 0 |
 | End-to-end tests | Playwright | — | 1 |
 | Audio | Web Audio API, synthesised layered and positional effects (built) | Howler.js | 1 |

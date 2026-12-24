@@ -1,4 +1,4 @@
-# Tests and builds every push and pull request; deploys main to GitHub Pages.
+# Lints, tests and builds every push and pull request; deploys main to GitHub Pages.
 # One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
 name: CI
 
@@ -17,6 +17,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  lint:
+    name: Lint and format
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        id: install
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      # runs even when lint fails, so one push reports both kinds of problem
+      - name: Check formatting
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run format:check
+
   check:
     name: Test and build
     runs-on: ubuntu-latest
@@ -54,7 +80,7 @@ jobs:
 
   deploy:
     name: Deploy to GitHub Pages
-    needs: check
+    needs: [lint, check]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

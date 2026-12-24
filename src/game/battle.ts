@@ -9,6 +9,7 @@ import type { RecordSaved, SimCompleteDetail } from '../core/records';
 import { ambient, isMuted, play, setFrame, setIntensity, setMuted, setSpeed as setSoundSpeed, unlock } from './audio';
 import { createFeedback, type Feedback, type FxEvent } from './feedback';
 import { renderDebrief } from './debrief';
+import { esc } from './html';
 
 export type BattleMode = 'full' | 'drill';
 
@@ -70,8 +71,6 @@ const KEYS = 'Esc pause · 1–4 commander actions · [ ] speed · C camera · F
 const GRADE_C: Record<string, string> = { A: COL.gr, B: COL.gr, C: COL.ye, D: COL.or, F: COL.cr };
 
 const $ = (id: string) => document.getElementById(id);
-const esc = (s: unknown) =>
-  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const snap = () => SIM.snap() as Snap | null;
 
 let root: HTMLElement;
@@ -246,7 +245,7 @@ function launch(): void {
 function requestExit(after?: () => void): void {
   afterExit = after ?? null;
   if (popout) return closePopout();
-  if (pushed && history.state?.abhedya === 'battle') {
+  if (pushed && (history.state as { abhedya?: unknown } | null)?.abhedya === 'battle') {
     history.back(); // the popstate handler finishes the exit
     return;
   }
@@ -256,7 +255,7 @@ function requestExit(after?: () => void): void {
 
 function closePopout(): void {
   try {
-    window.opener?.focus();
+    (window.opener as Window | null)?.focus();
   } catch {
     /* opener gone or cross-origin */
   }

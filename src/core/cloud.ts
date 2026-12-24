@@ -150,10 +150,7 @@ const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ?
 export function fromRow(row: RunRow): Run | null {
   if (!row || typeof row.id !== 'string' || Number.isNaN(Date.parse(row.created_at))) return null;
   if (row.mode !== 'command' || (row.kind !== 'full' && row.kind !== 'drill')) return null;
-  const { labels, pb, legacy, ...rest } = (row.stats && typeof row.stats === 'object' ? row.stats : {}) as Record<
-    string,
-    unknown
-  >;
+  const { labels, pb, legacy, ...rest } = row.stats && typeof row.stats === 'object' ? row.stats : {};
   const lb = (labels && typeof labels === 'object' ? labels : {}) as Record<string, unknown>;
   const p = (pb && typeof pb === 'object' ? pb : {}) as Record<string, unknown>;
   const settings: SimSettings = {};
@@ -201,7 +198,7 @@ async function supabaseBackend(url: string, key: string): Promise<Backend> {
   const who = (s: { user: { id: string; email?: string | null } } | null): CloudUser | null =>
     s ? { id: s.user.id, email: s.user.email ?? null } : null;
   // every call answers { data, error }: turn the error into a throw
-  const ok = <R extends { error: unknown }>(r: R): R => {
+  const ok = <R extends { error: Error | null }>(r: R): R => {
     if (r.error) throw r.error;
     return r;
   };
@@ -240,7 +237,7 @@ async function supabaseBackend(url: string, key: string): Promise<Backend> {
       return { battles: Number(r?.battles) || 0, xp: Number(r?.xp) || 0 };
     },
     async profile() {
-      return ok(await sb.from('profiles').select('display_name').maybeSingle()).data as { display_name: string } | null;
+      return ok(await sb.from('profiles').select('display_name').maybeSingle()).data;
     },
     async saveProfile(id, name) {
       ok(await sb.from('profiles').upsert({ id, display_name: name }));
@@ -259,7 +256,7 @@ export async function initCloud(opts: { backend?: Backend; env?: { url: string; 
     key = opts.env?.key ?? ENV_KEY;
   if (opts.backend) {
     const b = opts.backend;
-    makeBackend = async () => b;
+    makeBackend = () => Promise.resolve(b);
   } else makeBackend = () => supabaseBackend(url, key);
   st.configured = !!opts.backend || !!(url && key);
   st.preview = !st.configured && import.meta.env.DEV;

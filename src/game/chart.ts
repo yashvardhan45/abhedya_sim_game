@@ -3,6 +3,7 @@
 import { COL } from '../legacy/data';
 import type { Grade } from '../core/records';
 import type { Run } from '../core/career';
+import { esc } from './html';
 
 export type Series = 'defence' | 'strike';
 
@@ -11,9 +12,6 @@ const BANDS: Grade[] = ['F', 'D', 'C', 'B', 'A']; // bottom to top
 // the sim's grade cut-offs: defence on the shield score (0–1), strike on targets destroyed (of 7)
 const DEF_CUTS = [0, 0.65, 0.78, 0.88, 0.95, 1];
 const STR_CUTS = [0, 3, 4, 5, 6, 8];
-
-const esc = (s: unknown) =>
-  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** Height on the band scale, 0 (bottom of F) to 5 (top of A); null when the run has no grade of that kind. */
 export function bandPos(r: Run, s: Series): number | null {
@@ -88,7 +86,7 @@ export function emblem(i: number, size = 28): string {
     `<path d="M10 ${yy + 3.5} L16 ${yy} L22 ${yy + 3.5}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
   const star = (cx: number, cy: number) =>
     `<path d="M${cx} ${cy - 3.4} L${cx + 1} ${cy - 1} L${cx + 3.4} ${cy - 1} L${cx + 1.5} ${cy + 0.6} L${cx + 2.2} ${cy + 3.2} L${cx} ${cy + 1.7} L${cx - 2.2} ${cy + 3.2} L${cx - 1.5} ${cy + 0.6} L${cx - 3.4} ${cy - 1} L${cx - 1} ${cy - 1} Z" fill="${c}"/>`;
-  let inner = '';
+  let inner: string;
   if (i <= 0) inner = `<circle cx="16" cy="16" r="2.8" fill="${c}"/>`;
   else if (i <= 3) inner = Array.from({ length: i }, (_, k) => chev(16 - (i * 4.5) / 2 + k * 4.5)).join('');
   else if (i <= 6) {

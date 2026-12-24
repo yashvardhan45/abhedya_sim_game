@@ -46,7 +46,7 @@ describe('career tab', () => {
   it('an empty career points the way to the sim', () => {
     expect($('#car-history').textContent).toContain('No battles yet');
     expect($('#car-profile').textContent).toContain('RECRUIT');
-    ($('[data-cmd="go-sim"]') as HTMLButtonElement).click();
+    $<HTMLButtonElement>('[data-cmd="go-sim"]').click();
     expect($('#tab-sim').classList.contains('hidden')).toBe(false);
     expect($('#tab-career').classList.contains('hidden')).toBe(true);
   });
@@ -54,7 +54,7 @@ describe('career tab', () => {
   it('a finished battle lands in the history, the chart, the bests grid and the header chip', () => {
     finish(detail());
     expect(rows()).toHaveLength(1);
-    const row = rows()[0].textContent!;
+    const row = rows()[0].textContent;
     expect(row).toContain('SALVO');
     expect(row).toContain('Raid (baseline)');
     expect(row).toContain('Shield 90%');
@@ -69,20 +69,20 @@ describe('career tab', () => {
     finish(detail());
     finish(drill(2, 18));
     expect(rows()).toHaveLength(2);
-    const kind = $('#car-history select[data-f="kind"]') as HTMLSelectElement;
+    const kind = $<HTMLSelectElement>('#car-history select[data-f="kind"]');
     kind.value = 'drill';
     kind.dispatchEvent(new Event('change', { bubbles: true }));
     expect(rows()).toHaveLength(1);
     expect(rows()[0].textContent).toContain('DRILL T3');
     expect($('.car-count').textContent).toBe('1 battle of 2');
-    ($('#car-history [data-cmd="reset"]') as HTMLButtonElement).click();
+    $<HTMLButtonElement>('#car-history [data-cmd="reset"]').click();
     expect(rows()).toHaveLength(2);
   });
 
   it('shows 20 battles at a time', () => {
     for (let i = 0; i < 25; i++) addRun(drill(1, 9));
     expect(rows()).toHaveLength(20);
-    const more = $('[data-cmd="more"]') as HTMLButtonElement;
+    const more = $<HTMLButtonElement>('[data-cmd="more"]');
     expect(more.textContent).toBe('SHOW 5 MORE');
     more.click();
     expect(rows()).toHaveLength(25);
@@ -92,7 +92,7 @@ describe('career tab', () => {
     pick('sim-size', 'ru');
     finish(detail({ size: 'ru' }));
     pick('sim-size', 'mass');
-    ($('[data-again]') as HTMLButtonElement).click();
+    $<HTMLButtonElement>('[data-again]').click();
     expect((document.getElementById('sim-size') as HTMLSelectElement).value).toBe('ru');
     expect(isBattleActive()).toBe(true);
     expect($('#bt-ready').hidden).toBe(false);
@@ -101,15 +101,15 @@ describe('career tab', () => {
 
   it('a best-grades cell fights that setup', () => {
     finish(detail());
-    ($('[data-setup="base|us|thin"]') as HTMLButtonElement).click();
+    $<HTMLButtonElement>('[data-setup="base|us|thin"]').click();
     const val = (id: string) => (document.getElementById(id) as HTMLSelectElement).value;
     expect([val('sim-asset'), val('sim-size'), val('sim-posture')]).toEqual(['base', 'us', 'thin']);
     expect($('#bt-ready').hidden).toBe(false);
   });
 
   it('renaming updates the profile and the header chip', async () => {
-    ($('[data-cmd="rename"]') as HTMLButtonElement).click();
-    const input = $('#car-name') as HTMLInputElement;
+    $<HTMLButtonElement>('[data-cmd="rename"]').click();
+    const input = $<HTMLInputElement>('#car-name');
     input.value = '  Night   Owl ';
     input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((r) => setTimeout(r, 0));
@@ -120,14 +120,14 @@ describe('career tab', () => {
 
   it('clearing the device history asks first', async () => {
     finish(detail());
-    ($('[data-cmd="clear"]') as HTMLButtonElement).click();
+    $<HTMLButtonElement>('[data-cmd="clear"]').click();
     const conf = $('#acct-confirm');
     expect(conf.hasAttribute('open')).toBe(true);
     expect(conf.textContent).toContain('cannot be undone');
-    ($('#acct-confirm [data-cmd="cancel"]') as HTMLButtonElement).click();
+    $<HTMLButtonElement>('#acct-confirm [data-cmd="cancel"]').click();
     await new Promise((r) => setTimeout(r, 0));
     expect(runs()).toHaveLength(1);
-    ($('[data-cmd="clear"]') as HTMLButtonElement).click();
+    $<HTMLButtonElement>('[data-cmd="clear"]').click();
     $('#acct-confirm form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((r) => setTimeout(r, 0));
     expect(runs()).toHaveLength(0);
@@ -143,14 +143,14 @@ describe('career tab', () => {
 
   it('a development build without a project shows sign-in as a greyed-out preview', () => {
     expect(cloudState()).toMatchObject({ configured: false, preview: true });
-    const btn = $('#acct-signin') as HTMLButtonElement;
+    const btn = $<HTMLButtonElement>('#acct-signin');
     expect(btn.hidden).toBe(false);
     btn.click();
     const dlg = $('#acct-dialog');
     expect(dlg.hasAttribute('open')).toBe(true);
     expect(dlg.textContent).toContain('PREVIEW');
-    expect(($('#acct-dialog [data-cmd="google"]') as HTMLButtonElement).disabled).toBe(true);
-    ($('#acct-dialog [data-cmd="close"]') as HTMLButtonElement).click();
+    expect($<HTMLButtonElement>('#acct-dialog [data-cmd="google"]').disabled).toBe(true);
+    $<HTMLButtonElement>('#acct-dialog [data-cmd="close"]').click();
     expect(dlg.hasAttribute('open')).toBe(false);
   });
 });

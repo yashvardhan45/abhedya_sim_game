@@ -275,9 +275,12 @@ const bestKey = (r: Pick<Run, 'asset' | 'scenario' | 'posture'>) =>
 let store: Store | null = null;
 const subs = new Set<(e: CareerEvent) => void>();
 
+// eslint-disable-next-line no-control-regex -- control characters are exactly what a display name must not keep
+const NAME_JUNK = /[\u0000-\u001f\u007f<>]/g;
+
 export function cleanName(s: string): string {
   const t = String(s ?? '')
-    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .replace(NAME_JUNK, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 24)
