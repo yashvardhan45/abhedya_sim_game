@@ -22,4 +22,9 @@ const ctx = new Proxy({} as Record<string | symbol, unknown>, {
 HTMLCanvasElement.prototype.getContext = (() => ctx) as unknown as HTMLCanvasElement['getContext'];
 window.requestAnimationFrame = (() => 0) as typeof requestAnimationFrame;
 window.scrollTo = (() => {}) as typeof window.scrollTo; // jsdom only logs 'not implemented'
-window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: noop, removeEventListener: noop })) as unknown as typeof matchMedia;
+window.matchMedia = ((q: string) => ({
+  matches: false,
+  media: q,
+  addEventListener: noop,
+  removeEventListener: noop,
+})) as unknown as typeof matchMedia;

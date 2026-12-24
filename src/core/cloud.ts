@@ -4,8 +4,21 @@
 // row-level security (supabase/schema.sql) lets each player read and write only their own rows.
 // The Supabase library loads only when accounts are switched on, so other builds never download it.
 import {
-  GUEST, activeId, deleteSlot, emptyStats, leaveSlot, markSynced, mergeRemote, moveGuestTo, onCareer,
-  setActive, setName, summary, unsynced, type Run, type RunStats,
+  GUEST,
+  activeId,
+  deleteSlot,
+  emptyStats,
+  leaveSlot,
+  markSynced,
+  mergeRemote,
+  moveGuestTo,
+  onCareer,
+  setActive,
+  setName,
+  summary,
+  unsynced,
+  type Run,
+  type RunStats,
 } from './career';
 import { isGrade } from './records';
 import type { SimSettings } from './settings';
@@ -71,7 +84,16 @@ const PULL_LIMIT = 1000;
 const BATCH = 100;
 const MOVE_KEY = 'move-guest';
 
-const st: CloudState = { configured: false, preview: false, ready: false, user: null, syncing: false, online: true, error: null, lastSync: null };
+const st: CloudState = {
+  configured: false,
+  preview: false,
+  ready: false,
+  user: null,
+  syncing: false,
+  online: true,
+  error: null,
+  lastSync: null,
+};
 const listeners = new Set<(s: CloudState) => void>();
 const setUp = new Set<string>(); // accounts already merged on this page load
 let backend: Backend | null = null;
@@ -128,7 +150,10 @@ const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ?
 export function fromRow(row: RunRow): Run | null {
   if (!row || typeof row.id !== 'string' || Number.isNaN(Date.parse(row.created_at))) return null;
   if (row.mode !== 'command' || (row.kind !== 'full' && row.kind !== 'drill')) return null;
-  const { labels, pb, legacy, ...rest } = (row.stats && typeof row.stats === 'object' ? row.stats : {}) as Record<string, unknown>;
+  const { labels, pb, legacy, ...rest } = (row.stats && typeof row.stats === 'object' ? row.stats : {}) as Record<
+    string,
+    unknown
+  >;
   const lb = (labels && typeof labels === 'object' ? labels : {}) as Record<string, unknown>;
   const p = (pb && typeof pb === 'object' ? pb : {}) as Record<string, unknown>;
   const settings: SimSettings = {};
@@ -141,7 +166,9 @@ export function fromRow(row: RunRow): Run | null {
     if (k === 'empty') stats.empty = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
     else if (typeof v === 'number' && Number.isFinite(v)) (stats as unknown as Record<string, number | null>)[k] = v;
   }
-  const scenario = str(row.scenario), asset = str(row.asset), posture = str(row.posture);
+  const scenario = str(row.scenario),
+    asset = str(row.asset),
+    posture = str(row.posture);
   return {
     id: row.id,
     at: new Date(row.created_at).toISOString(),
@@ -203,10 +230,12 @@ async function supabaseBackend(url: string, key: string): Promise<Backend> {
       ok(await sb.from('runs').upsert(rows, { onConflict: 'id', ignoreDuplicates: true }));
     },
     async pull(limit) {
-      return (ok(await sb.from('runs').select('*').order('created_at', { ascending: false }).limit(limit)).data ?? []) as RunRow[];
+      return (ok(await sb.from('runs').select('*').order('created_at', { ascending: false }).limit(limit)).data ??
+        []) as RunRow[];
     },
     async totals() {
-      const d = ok(await sb.rpc('my_totals')).data as { battles: number; xp: number }[] | { battles: number; xp: number } | null;
+      const d = ok(await sb.rpc('my_totals')).data as
+        { battles: number; xp: number }[] | { battles: number; xp: number } | null;
       const r = Array.isArray(d) ? d[0] : d;
       return { battles: Number(r?.battles) || 0, xp: Number(r?.xp) || 0 };
     },
@@ -226,7 +255,8 @@ async function supabaseBackend(url: string, key: string): Promise<Backend> {
 // ---------- start-up ----------
 /** Starts accounts if this build has them; otherwise everything stays on the device as a guest. */
 export async function initCloud(opts: { backend?: Backend; env?: { url: string; key: string } } = {}): Promise<void> {
-  const url = opts.env?.url ?? ENV_URL, key = opts.env?.key ?? ENV_KEY;
+  const url = opts.env?.url ?? ENV_URL,
+    key = opts.env?.key ?? ENV_KEY;
   if (opts.backend) {
     const b = opts.backend;
     makeBackend = async () => b;
@@ -332,7 +362,11 @@ async function pull(uid: string): Promise<void> {
   try {
     const [rows, totals] = await Promise.all([backend.pull(PULL_LIMIT), backend.totals()]);
     if (st.user?.id !== uid) return;
-    mergeRemote(uid, rows.map(fromRow).filter((r): r is Run => !!r), totals);
+    mergeRemote(
+      uid,
+      rows.map(fromRow).filter((r): r is Run => !!r),
+      totals,
+    );
     st.lastSync = new Date().toISOString();
     setErr('pull', null);
   } catch {
@@ -374,7 +408,10 @@ async function doFlush(): Promise<void> {
     emit();
     try {
       await backend.push(batch.map(toRow));
-      markSynced(u.id, batch.map((r) => r.id));
+      markSynced(
+        u.id,
+        batch.map((r) => r.id),
+      );
       st.lastSync = new Date().toISOString();
       setErr('push', null);
     } catch {
@@ -448,7 +485,8 @@ export async function signOut(): Promise<void> {
 
 /** Deletes the account and everything of it, online and on this device. */
 export async function deleteAccount(): Promise<void> {
-  const u = st.user, b = need();
+  const u = st.user,
+    b = need();
   if (!u) throw new Error('You are not signed in.');
   await b.deleteAccount();
   setUp.delete(u.id);
@@ -491,7 +529,16 @@ function cleanAuthUrl(): void {
 
 /** Tests only. */
 export function _resetCloud(): void {
-  Object.assign(st, { configured: false, preview: false, ready: false, user: null, syncing: false, online: true, error: null, lastSync: null });
+  Object.assign(st, {
+    configured: false,
+    preview: false,
+    ready: false,
+    user: null,
+    syncing: false,
+    online: true,
+    error: null,
+    lastSync: null,
+  });
   for (const k of Object.keys(errs) as ErrKind[]) delete errs[k];
   listeners.clear();
   setUp.clear();

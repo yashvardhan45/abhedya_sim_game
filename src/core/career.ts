@@ -157,7 +157,8 @@ export function xpFor(
 export function rankFor(xp: number): RankInfo {
   let i = 0;
   while (i + 1 < RANKS.length && xp >= RANKS[i + 1].xp) i++;
-  const min = RANKS[i].xp, next = RANKS[i + 1];
+  const min = RANKS[i].xp,
+    next = RANKS[i + 1];
   return {
     i,
     name: RANKS[i].name,
@@ -183,15 +184,36 @@ export function uuid(): string {
 }
 
 export const emptyStats = (): RunStats => ({
-  shield: null, leak: null, passed: 0, down: 0, shots: 0, decoys: 0, bm: null, cm: null, dr: null, tgt: null,
-  hits: 0, crit: 0, jets: 0, jetsLost: 0, craters: 0, empty: [],
+  shield: null,
+  leak: null,
+  passed: 0,
+  down: 0,
+  shots: 0,
+  decoys: 0,
+  bm: null,
+  cm: null,
+  dr: null,
+  tgt: null,
+  hits: 0,
+  crit: 0,
+  jets: 0,
+  jetsLost: 0,
+  craters: 0,
+  empty: [],
 });
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** A history entry from the sim's report (XP and best flags are added by addRun). */
-export function runFromDetail(d: SimCompleteDetail, settings: SimSettings, now: Date, id: string): Omit<Run, 'xp' | 'pb' | 'synced'> {
-  const m = d.metrics, i = d.info, full = d.mode === 'full';
+export function runFromDetail(
+  d: SimCompleteDetail,
+  settings: SimSettings,
+  now: Date,
+  id: string,
+): Omit<Run, 'xp' | 'pb' | 'synced'> {
+  const m = d.metrics,
+    i = d.info,
+    full = d.mode === 'full';
   const stats: RunStats = {
     shield: full ? num(m.def) : null,
     leak: full ? num(m.leak) : null,
@@ -225,7 +247,13 @@ export function runFromDetail(d: SimCompleteDetail, settings: SimSettings, now: 
     seed: num(d.seed),
     defence: full ? d.defence : null,
     strike: full ? d.strike : null,
-    score: full ? (stats.shield === null ? null : Math.round(stats.shield * 100)) : tracks ? Math.round((stats.down / tracks) * 100) : null,
+    score: full
+      ? stats.shield === null
+        ? null
+        : Math.round(stats.shield * 100)
+      : tracks
+        ? Math.round((stats.down / tracks) * 100)
+        : null,
     stats,
   };
 }
@@ -240,7 +268,8 @@ function addBest(prev: Best | undefined, r: Pick<Run, 'defence' | 'strike'>): Be
   };
 }
 
-const bestKey = (r: Pick<Run, 'asset' | 'scenario' | 'posture'>) => setupKey({ asset: r.asset, size: r.scenario, posture: r.posture });
+const bestKey = (r: Pick<Run, 'asset' | 'scenario' | 'posture'>) =>
+  setupKey({ asset: r.asset, size: r.scenario, posture: r.posture });
 
 // ---------- the store ----------
 let store: Store | null = null;
@@ -261,7 +290,11 @@ function newSlot(name = DEFAULT_NAME): Slot {
 }
 
 const isRun = (r: unknown): r is Run =>
-  !!r && typeof (r as Run).id === 'string' && typeof (r as Run).at === 'string' && typeof (r as Run).xp === 'number' && !!(r as Run).stats;
+  !!r &&
+  typeof (r as Run).id === 'string' &&
+  typeof (r as Run).at === 'string' &&
+  typeof (r as Run).xp === 'number' &&
+  !!(r as Run).stats;
 
 function normSlot(s: Partial<Slot> | undefined): Slot {
   return {
@@ -274,8 +307,19 @@ function normSlot(s: Partial<Slot> | undefined): Slot {
   };
 }
 
-interface RunV1 { at: string; asset: string; size: string; posture: string; defence: Grade; strike: Grade | null; leak: number | null }
-interface RecordsV1 { runs: RunV1[]; best: Record<string, Best> }
+interface RunV1 {
+  at: string;
+  asset: string;
+  size: string;
+  posture: string;
+  defence: Grade;
+  strike: Grade | null;
+  leak: number | null;
+}
+interface RecordsV1 {
+  runs: RunV1[];
+  best: Record<string, Best>;
+}
 
 /** The first save format kept the last 50 salvos and the bests per setup; carry both over. */
 export function migrateV1(v1: RecordsV1): Slot {
@@ -285,14 +329,28 @@ export function migrateV1(v1: RecordsV1): Slot {
     .filter((r) => r && isGrade(r.defence) && typeof r.at === 'string')
     .map((r) => {
       const base = {
-        kind: 'full' as const, scenario: String(r.size), asset: String(r.asset), posture: String(r.posture),
-        settings: {}, defence: r.defence, strike: isGrade(r.strike) ? r.strike : null, score: null,
+        kind: 'full' as const,
+        scenario: String(r.size),
+        asset: String(r.asset),
+        posture: String(r.posture),
+        settings: {},
+        defence: r.defence,
+        strike: isGrade(r.strike) ? r.strike : null,
+        score: null,
       };
       return {
-        ...base, id: uuid(), at: r.at, mode: 'command' as const, tier: null,
-        labels: { scenario: base.scenario, asset: base.asset, posture: base.posture }, seed: null,
-        xp: xpFor(base), pb: { defence: false, strike: false },
-        stats: { ...emptyStats(), leak: num(r.leak) }, synced: false, legacy: true,
+        ...base,
+        id: uuid(),
+        at: r.at,
+        mode: 'command' as const,
+        tier: null,
+        labels: { scenario: base.scenario, asset: base.asset, posture: base.posture },
+        seed: null,
+        xp: xpFor(base),
+        pb: { defence: false, strike: false },
+        stats: { ...emptyStats(), leak: num(r.leak) },
+        synced: false,
+        legacy: true,
       };
     });
   slot.best = v1?.best && typeof v1.best === 'object' ? { ...v1.best } : {};
@@ -307,7 +365,8 @@ function db(): Store {
   if (store) return store;
   const saved = load<Partial<Store> | null>(KEY, VERSION, null);
   const slots: Record<string, Slot> = {};
-  if (saved?.slots && typeof saved.slots === 'object') for (const [id, s] of Object.entries(saved.slots)) slots[id] = normSlot(s);
+  if (saved?.slots && typeof saved.slots === 'object')
+    for (const [id, s] of Object.entries(saved.slots)) slots[id] = normSlot(s);
   store = { active: typeof saved?.active === 'string' ? saved.active : GUEST, slots };
   if (!saved) {
     const v1 = load<RecordsV1 | null>('records', 1, null);
@@ -406,10 +465,13 @@ export function summary(id = activeId()): Summary {
 
 /** Stores a finished battle in the active career and reports XP, rank and bests. */
 export function addRun(d: SimCompleteDetail, settings: SimSettings = {}, now = new Date(), id = uuid()): RecordSaved {
-  const s = db(), slot = slotOf(s.active);
+  const s = db(),
+    slot = slotOf(s.active);
   const before = summary().xp;
   const base = runFromDetail(d, settings, now, id);
-  const full = base.kind === 'full', key = bestKey(base), prev = full ? slot.best[key] : undefined;
+  const full = base.kind === 'full',
+    key = bestKey(base),
+    prev = full ? slot.best[key] : undefined;
   const improved = {
     defence: !!prev && better(base.defence, prev.defence),
     strike: !!prev && base.strike !== null && better(base.strike, prev.strike),
@@ -422,7 +484,8 @@ export function addRun(d: SimCompleteDetail, settings: SimSettings = {}, now = n
   trim(slot, s.active === GUEST);
   persist();
   emit({ type: 'run', run });
-  const after = before + run.xp, rank = rankFor(after);
+  const after = before + run.xp,
+    rank = rankFor(after);
   return {
     key,
     improved,
@@ -436,7 +499,8 @@ export function addRun(d: SimCompleteDetail, settings: SimSettings = {}, now = n
 }
 
 export function setName(name: string, id = activeId()): string {
-  const slot = slotOf(id), n = cleanName(name);
+  const slot = slotOf(id),
+    n = cleanName(name);
   if (slot.name !== n) {
     slot.name = n;
     changed();
@@ -446,9 +510,11 @@ export function setName(name: string, id = activeId()): string {
 
 /** Moves the guest's battles into an account (they upload with the next sync). Returns how many moved. */
 export function moveGuestTo(uid: string): number {
-  const s = db(), g = s.slots[GUEST];
+  const s = db(),
+    g = s.slots[GUEST];
   if (!g?.runs.length || uid === GUEST) return 0;
-  const u = slotOf(uid), have = new Set(u.runs.map((r) => r.id));
+  const u = slotOf(uid),
+    have = new Set(u.runs.map((r) => r.id));
   const moved = g.runs.filter((r) => !have.has(r.id)).map((r) => ({ ...r, synced: false }));
   for (const r of [...moved].reverse()) if (r.kind === 'full') u.best[bestKey(r)] = addBest(u.best[bestKey(r)], r);
   u.runs = [...moved, ...u.runs].sort((a, b) => b.at.localeCompare(a.at));
@@ -462,8 +528,14 @@ export function moveGuestTo(uid: string): number {
  * Merges an account's battles from the server into its slot. `totals` (all battles online, which may be
  * more than were downloaded) keeps XP and the battle count exact.
  */
-export function mergeRemote(uid: string, remote: Run[], totals?: { battles: number; xp: number }, now = new Date()): void {
-  const u = slotOf(uid), byId = new Map(u.runs.map((r) => [r.id, r]));
+export function mergeRemote(
+  uid: string,
+  remote: Run[],
+  totals?: { battles: number; xp: number },
+  now = new Date(),
+): void {
+  const u = slotOf(uid),
+    byId = new Map(u.runs.map((r) => [r.id, r]));
   for (const r of remote) {
     const mine = byId.get(r.id);
     if (mine) {
@@ -500,14 +572,16 @@ export function markSynced(uid: string, ids: string[]): void {
 
 /** After signing out: forget the account's history on this device, except battles still waiting to upload. */
 export function leaveSlot(uid: string): void {
-  const s = db(), u = s.slots[uid];
+  const s = db(),
+    u = s.slots[uid];
   if (!u || uid === GUEST) return;
   const keep = u.runs.filter((r) => !r.synced);
   if (!keep.length) delete s.slots[uid];
   else {
     const rest = newSlot(u.name);
     rest.runs = keep;
-    for (const r of [...keep].reverse()) if (r.kind === 'full') rest.best[bestKey(r)] = addBest(rest.best[bestKey(r)], r);
+    for (const r of [...keep].reverse())
+      if (r.kind === 'full') rest.best[bestKey(r)] = addBest(rest.best[bestKey(r)], r);
     s.slots[uid] = rest;
   }
   if (s.active === uid) s.active = GUEST;
@@ -542,7 +616,9 @@ export const NO_FILTER: RunFilter = { kind: 'all', scenario: 'all', asset: 'all'
 export function filterRuns(list: readonly Run[], f: RunFilter, now = new Date()): Run[] {
   const day = new Date(now);
   day.setHours(0, 0, 0, 0);
-  const since = { all: 0, day: day.getTime(), week: now.getTime() - 7 * 864e5, month: now.getTime() - 30 * 864e5 }[f.period];
+  const since = { all: 0, day: day.getTime(), week: now.getTime() - 7 * 864e5, month: now.getTime() - 30 * 864e5 }[
+    f.period
+  ];
   return list.filter(
     (r) =>
       (f.kind === 'all' || r.kind === f.kind) &&

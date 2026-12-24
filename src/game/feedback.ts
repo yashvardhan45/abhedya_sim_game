@@ -36,7 +36,8 @@ const TC: Record<string, string> = { 1: COL.cr, 2: COL.cy, 3: COL.ye, 4: COL.gr,
 const FEED_MAX = 6;
 const FEED_LIFE = 4600;
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const esc = (s: unknown) =>
+  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const tierTag = (t: unknown) => (t === 'C' ? 'CAP' : `T${t}`);
 const km = (a?: number) => (a == null ? '' : a < 1 ? ` · ${Math.round(a * 1000)} m` : ` · ${Math.round(a)} km`);
 
@@ -46,7 +47,12 @@ export interface Feedback {
   clear(): void;
 }
 
-export function createFeedback(stage: HTMLElement, feed: HTMLElement, bannerEl: HTMLElement, flashEl: HTMLElement): Feedback {
+export function createFeedback(
+  stage: HTMLElement,
+  feed: HTMLElement,
+  bannerEl: HTMLElement,
+  flashEl: HTMLElement,
+): Feedback {
   const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   // drone kills arrive in floods: merge them into one line that counts up
   let swarm: { el: HTMLElement; down: number; jam: number; decoy: number; until: number } | null = null;
@@ -91,7 +97,10 @@ export function createFeedback(stage: HTMLElement, feed: HTMLElement, bannerEl: 
   // Never strobe: at most one new flash every 0.4 s (a stronger one may take over a running one),
   // and a running shake restarts only for a harder hit. A single hit looks exactly as before.
   const RANK = { big: 1, tgt: 2, warn: 3, leak: 4 } as const;
-  let flashAt = -1e9, flashKind: keyof typeof RANK = 'big', shakeAt = -1e9, shakePx = 0;
+  let flashAt = -1e9,
+    flashKind: keyof typeof RANK = 'big',
+    shakeAt = -1e9,
+    shakePx = 0;
 
   function flash(kind: keyof typeof RANK): void {
     const now = performance.now();
@@ -139,7 +148,8 @@ export function createFeedback(stage: HTMLElement, feed: HTMLElement, bannerEl: 
         else banner('INCOMING SALVO', 'defend · back-plot · strike · recon', COL.cr);
         break;
       case 'stage': {
-        const i = d.i ?? 0, s = STAGES[i];
+        const i = d.i ?? 0,
+          s = STAGES[i];
         if (s && i > 0) {
           play('stage', { k: String(i) });
           banner(`STAGE ${i + 1} · ${s.k}`, s.d, s.c);
@@ -147,7 +157,18 @@ export function createFeedback(stage: HTMLElement, feed: HTMLElement, bannerEl: 
         break;
       }
       case 'launch': {
-        const sfx: Sfx = d.t === 'C' ? 'aam' : d.t === 1 ? 'launchBig' : d.kind === 'gun' ? 'gun' : d.kind === 'beam' ? 'beam' : d.kind === 'idrone' ? 'idrone' : 'launch';
+        const sfx: Sfx =
+          d.t === 'C'
+            ? 'aam'
+            : d.t === 1
+              ? 'launchBig'
+              : d.kind === 'gun'
+                ? 'gun'
+                : d.kind === 'beam'
+                  ? 'beam'
+                  : d.kind === 'idrone'
+                    ? 'idrone'
+                    : 'launch';
         play(sfx, { x: d.x, tx: d.tx });
         break;
       }
@@ -166,12 +187,17 @@ export function createFeedback(stage: HTMLElement, feed: HTMLElement, bannerEl: 
         const big = d.row === 'bm' || d.row === 'ac';
         play(big ? 'killBig' : 'kill', at);
         if (big) flash('big');
-        line(`<b style="color:${tc}">${tierTag(d.t)}</b> ✔ ${esc(d.label)} ${esc(d.id)}${d.row === 'bm' ? km(d.alt) : ''} <i>${esc(d.w)}</i>`, tc, big ? 'big' : '');
+        line(
+          `<b style="color:${tc}">${tierTag(d.t)}</b> ✔ ${esc(d.label)} ${esc(d.id)}${d.row === 'bm' ? km(d.alt) : ''} <i>${esc(d.w)}</i>`,
+          tc,
+          big ? 'big' : '',
+        );
         break;
       }
       case 'miss':
         play('miss', { x: d.x, alt: d.alt });
-        if (d.row === 'bm' || d.row === 'ac') line(`<b style="color:${tc}">${tierTag(d.t)}</b> ✘ missed ${esc(d.label)} ${esc(d.id)}`, '#FDA4AF', 'dim');
+        if (d.row === 'bm' || d.row === 'ac')
+          line(`<b style="color:${tc}">${tierTag(d.t)}</b> ✘ missed ${esc(d.label)} ${esc(d.id)}`, '#FDA4AF', 'dim');
         break;
       case 'ew':
         play('ew', { x: d.x, k: d.surge ? 'surge' : undefined });
@@ -197,7 +223,13 @@ export function createFeedback(stage: HTMLElement, feed: HTMLElement, bannerEl: 
       case 'battery':
         play('damage');
         shake(4);
-        line(d.t === 'pinaka' ? '⚠ Pinaka battery hit' : `⚠ TIER ${d.t} SITE HIT — ${d.blind ? 'nearly blind' : 'kill odds halved'}`, COL.or, 'bad');
+        line(
+          d.t === 'pinaka'
+            ? '⚠ Pinaka battery hit'
+            : `⚠ TIER ${d.t} SITE HIT — ${d.blind ? 'nearly blind' : 'kill odds halved'}`,
+          COL.or,
+          'bad',
+        );
         break;
       case 'damage':
         play('damage');
@@ -205,7 +237,17 @@ export function createFeedback(stage: HTMLElement, feed: HTMLElement, bannerEl: 
           flash('leak');
           banner('RUNWAY CLOSED', 'no fighter can take off', COL.cr);
         }
-        line(d.what === 'jet' ? '✖ Jet destroyed on the ground' : d.what === 'crater' ? '✖ Runway cratered' : d.what === 'runway' ? '✖ RUNWAY CLOSED' : '✖ Critical city site hit', COL.cr, 'bad');
+        line(
+          d.what === 'jet'
+            ? '✖ Jet destroyed on the ground'
+            : d.what === 'crater'
+              ? '✖ Runway cratered'
+              : d.what === 'runway'
+                ? '✖ RUNWAY CLOSED'
+                : '✖ Critical city site hit',
+          COL.cr,
+          'bad',
+        );
         break;
       case 'act':
         play('act', { k: d.k });

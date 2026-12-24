@@ -9,7 +9,17 @@ import { renderDebrief, tip } from '../src/game/debrief';
 
 type Snap = { running: boolean; done: boolean; paused: boolean; mode: string };
 const snap = () => SIM.snap() as Snap;
-const MOVED = ['sim-stage', 'sim-status', 'sim-actions', 'sim-roe', 'view-btns', 'sim-mags', 'sim-score', 'sim-legend', 'sim-log'];
+const MOVED = [
+  'sim-stage',
+  'sim-status',
+  'sim-actions',
+  'sim-roe',
+  'view-btns',
+  'sim-mags',
+  'sim-score',
+  'sim-legend',
+  'sim-log',
+];
 const key = (k: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
 
 beforeAll(() => {
@@ -105,12 +115,31 @@ describe('battle screen', () => {
 
 describe('debrief', () => {
   const run = (o: Partial<SimCompleteDetail> = {}): SimCompleteDetail => ({
-    mode: 'full', asset: 'city', size: 'ir', posture: 'full', defence: 'C', strike: 'B',
+    mode: 'full',
+    asset: 'city',
+    size: 'ir',
+    posture: 'full',
+    defence: 'C',
+    strike: 'B',
     metrics: { bm: 0.9, cm: 0.9, dr: 0.9, leak: 2, tgt: 5 },
     info: {
-      asset: 'CITY', pattern: 'Iran pattern', posture: 'Layered', base: false, shots: 40, empty: [], early: false, degraded: [],
-      passed: 0, down: 30, decoys: 0, bm: [9, 10], drEw: 3, dmg: { hits: 2, crit: 1, jets: 0, craters: 0 }, jets: 0,
-      strike: { n: 30, fail: 1, shot: 2, arr: 27, eff: 20 }, sites: [{ label: 'RADAR/SAM', state: 'destroyed' }],
+      asset: 'CITY',
+      pattern: 'Iran pattern',
+      posture: 'Layered',
+      base: false,
+      shots: 40,
+      empty: [],
+      early: false,
+      degraded: [],
+      passed: 0,
+      down: 30,
+      decoys: 0,
+      bm: [9, 10],
+      drEw: 3,
+      dmg: { hits: 2, crit: 1, jets: 0, craters: 0 },
+      jets: 0,
+      strike: { n: 30, fail: 1, shot: 2, arr: 27, eff: 20 },
+      sites: [{ label: 'RADAR/SAM', state: 'destroyed' }],
     },
     ...o,
   });

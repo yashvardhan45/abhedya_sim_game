@@ -1,9 +1,34 @@
 // The career store: XP, ranks, bests, history entries, the first save format, and guest/account slots.
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  DEFAULT_NAME, GUEST, MAX_RUNS, NO_FILTER, PRESET, _resetCareer, activeId, addRun, bests, challenge, cleanName,
-  clearGuest, deleteSlot, filterRuns, leaveSlot, markSynced, mergeRemote, moveGuestTo, rankFor, runFromDetail, runs,
-  setActive, setName, summary, unsynced, uuid, xpFor, type Run,
+  DEFAULT_NAME,
+  GUEST,
+  MAX_RUNS,
+  NO_FILTER,
+  PRESET,
+  _resetCareer,
+  activeId,
+  addRun,
+  bests,
+  challenge,
+  cleanName,
+  clearGuest,
+  deleteSlot,
+  filterRuns,
+  leaveSlot,
+  markSynced,
+  mergeRemote,
+  moveGuestTo,
+  rankFor,
+  runFromDetail,
+  runs,
+  setActive,
+  setName,
+  summary,
+  unsynced,
+  uuid,
+  xpFor,
+  type Run,
 } from '../src/core/career';
 import { load, save } from '../src/core/storage';
 import { SIM } from '../src/legacy/sim';
@@ -24,13 +49,30 @@ describe('XP and ranks', () => {
   });
 
   it('rewards grades and the challenge, and maxing the shield never pays', () => {
-    const run = (o: Partial<Run>) => ({ kind: 'full' as const, scenario: 'raid', asset: 'city', posture: 'full', settings: CITY, defence: 'B' as const, strike: 'C' as const, score: 90, ...o });
+    const run = (o: Partial<Run>) => ({
+      kind: 'full' as const,
+      scenario: 'raid',
+      asset: 'city',
+      posture: 'full',
+      settings: CITY,
+      defence: 'B' as const,
+      strike: 'C' as const,
+      score: 90,
+      ...o,
+    });
     expect(challenge(run({}))).toBe(1);
     expect(xpFor(run({}))).toBe(95); // 30 for the battle + 50 for B + 15 for C
     const maxed = run({ defence: 'A', strike: 'A', settings: { 'sim-bmd': '4', 'sim-sam': '4', 'sim-cuas': '4' } });
     expect(challenge(maxed)).toBe(0.6);
     expect(xpFor(maxed)).toBeLessThan(xpFor(run({})));
-    const hard = run({ scenario: 'us', asset: 'base', posture: 'thin', defence: 'F', strike: 'F', settings: { 'sim-bmd': '0.5', 'sim-sam': '1.5', 'sim-cuas': '2' } });
+    const hard = run({
+      scenario: 'us',
+      asset: 'base',
+      posture: 'thin',
+      defence: 'F',
+      strike: 'F',
+      settings: { 'sim-bmd': '0.5', 'sim-sam': '1.5', 'sim-cuas': '2' },
+    });
     expect(challenge(hard)).toBe(2.45); // 1.7 pattern × 1.1 airbase × 1.3 thin magazines
     expect(xpFor(hard)).toBe(74);
     expect(xpFor(run({}), { defence: true, strike: true })).toBe(95 + 20 + 10);
@@ -43,7 +85,9 @@ describe('XP and ranks', () => {
     for (const k of Object.keys(PRESET)) {
       asset.value = k;
       asset.dispatchEvent(new Event('change'));
-      const sliders = ['sim-bmd', 'sim-sam', 'sim-cuas'].map((id) => Number((document.getElementById(id) as HTMLInputElement).value));
+      const sliders = ['sim-bmd', 'sim-sam', 'sim-cuas'].map((id) =>
+        Number((document.getElementById(id) as HTMLInputElement).value),
+      );
       expect(sliders, k).toEqual(PRESET[k]);
     }
   });
@@ -53,8 +97,18 @@ describe('history entries', () => {
   it('a salvo keeps its grades, numbers, setup and seed', () => {
     const r = runFromDetail(detail(), { ...CITY, 'sim-speed': '1' }, new Date('2026-12-25T10:00:00Z'), 'x');
     expect(r).toMatchObject({
-      id: 'x', at: '2026-12-25T10:00:00.000Z', mode: 'command', kind: 'full', tier: null, scenario: 'raid', asset: 'city',
-      defence: 'B', strike: 'C', score: 90, seed: 12, labels: { scenario: 'Raid (baseline)', asset: 'CITY' },
+      id: 'x',
+      at: '2026-12-25T10:00:00.000Z',
+      mode: 'command',
+      kind: 'full',
+      tier: null,
+      scenario: 'raid',
+      asset: 'city',
+      defence: 'B',
+      strike: 'C',
+      score: 90,
+      seed: 12,
+      labels: { scenario: 'Raid (baseline)', asset: 'CITY' },
     });
     expect(r.stats).toMatchObject({ shield: 0.9, leak: 2, shots: 40, decoys: 2, tgt: 4, hits: 1, empty: ['Akash'] });
     expect(r.settings['sim-bmd']).toBe('2');
@@ -103,9 +157,24 @@ describe('history entries', () => {
 
   it('keeps bests and XP when old battles are trimmed', () => {
     const old: Run[] = Array.from({ length: MAX_RUNS }, (_, i) => ({
-      ...runFromDetail(drill(0, 20), {}, new Date(Date.UTC(2026, 0, 1, 0, i)), `old-${i}`), xp: 20, pb: { defence: false, strike: false }, synced: false,
+      ...runFromDetail(drill(0, 20), {}, new Date(Date.UTC(2026, 0, 1, 0, i)), `old-${i}`),
+      xp: 20,
+      pb: { defence: false, strike: false },
+      synced: false,
     })).reverse();
-    save('career', 1, { active: GUEST, slots: { [GUEST]: { name: 'Ace', runs: old, best: { 'city|raid|full': { defence: 'A', strike: 'B', runs: 4 } }, xpBase: 0, battlesBase: 0, pulledAt: null } } });
+    save('career', 1, {
+      active: GUEST,
+      slots: {
+        [GUEST]: {
+          name: 'Ace',
+          runs: old,
+          best: { 'city|raid|full': { defence: 'A', strike: 'B', runs: 4 } },
+          xpBase: 0,
+          battlesBase: 0,
+          pulledAt: null,
+        },
+      },
+    });
     _resetCareer();
     const before = summary();
     addRun(drill(0, 20));
@@ -119,7 +188,17 @@ describe('history entries', () => {
 
   it('carries over the first save format', () => {
     save('records', 1, {
-      runs: [{ at: '2026-12-20T10:00:00.000Z', asset: 'city', size: 'raid', posture: 'full', defence: 'A', strike: 'B', leak: 1 }],
+      runs: [
+        {
+          at: '2026-12-20T10:00:00.000Z',
+          asset: 'city',
+          size: 'raid',
+          posture: 'full',
+          defence: 'A',
+          strike: 'B',
+          leak: 1,
+        },
+      ],
       best: { 'city|raid|full': { defence: 'A', strike: 'B', runs: 3 } },
     });
     _resetCareer();
@@ -168,7 +247,12 @@ describe('guest and account slots', () => {
   it("merging the server's copy marks uploads done and keeps XP exact", () => {
     setActive('u1');
     const mine = addRun(detail(), CITY).run;
-    const other: Run = { ...runFromDetail(detail({ defence: 'A' }), CITY, new Date('2026-12-01T10:00:00Z'), 'other'), xp: 100, pb: { defence: false, strike: false }, synced: true };
+    const other: Run = {
+      ...runFromDetail(detail({ defence: 'A' }), CITY, new Date('2026-12-01T10:00:00Z'), 'other'),
+      xp: 100,
+      pb: { defence: false, strike: false },
+      synced: true,
+    };
     mergeRemote('u1', [{ ...mine, synced: true }, other], { battles: 7, xp: 900 });
     expect(runs().every((r) => r.synced)).toBe(true);
     expect(runs().map((r) => r.id)).toEqual([mine.id, 'other']);

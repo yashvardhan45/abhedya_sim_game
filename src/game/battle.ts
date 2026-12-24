@@ -12,16 +12,57 @@ import { renderDebrief } from './debrief';
 
 export type BattleMode = 'full' | 'drill';
 
-interface TierSnap { n: number; left: number; cap: number; inf: boolean; deg: number; roe: string; dark: boolean; c: string }
+interface TierSnap {
+  n: number;
+  left: number;
+  cap: number;
+  inf: boolean;
+  deg: number;
+  roe: string;
+  dark: boolean;
+  c: string;
+}
 interface Snap {
-  running: boolean; done: boolean; paused: boolean; mode: string; tier?: number; T: number; clock: string; stage: number; act: number;
-  def: number; grade: string; leak: number; down: number; inbound: number; passed: number; tgt: number; tiers: TierSnap[];
-  asset: string; pattern: string; base: boolean; dmg: { hits: number; crit: number; jets: number; craters: number }; jets: number;
-  speed: number; vx0: number; vx1: number; ax: number;
+  running: boolean;
+  done: boolean;
+  paused: boolean;
+  mode: string;
+  tier?: number;
+  T: number;
+  clock: string;
+  stage: number;
+  act: number;
+  def: number;
+  grade: string;
+  leak: number;
+  down: number;
+  inbound: number;
+  passed: number;
+  tgt: number;
+  tiers: TierSnap[];
+  asset: string;
+  pattern: string;
+  base: boolean;
+  dmg: { hits: number; crit: number; jets: number; craters: number };
+  jets: number;
+  speed: number;
+  vx0: number;
+  vx1: number;
+  ax: number;
 }
 
 // Sim elements that move into the battle layout (each has a matching data-slot below).
-const MOVE = ['sim-stage', 'sim-status', 'sim-actions', 'sim-roe', 'view-btns', 'sim-mags', 'sim-score', 'sim-legend', 'sim-log'];
+const MOVE = [
+  'sim-stage',
+  'sim-status',
+  'sim-actions',
+  'sim-roe',
+  'view-btns',
+  'sim-mags',
+  'sim-score',
+  'sim-legend',
+  'sim-log',
+];
 const SPEEDS = ['0.5', '1', '2', '4'];
 const ACTS = ['cap', 'dark', 'ew', 'now'];
 const TIER_NAME = ['', 'ABM', 'S-400', 'MRSAM', 'QRSAM', 'SHORAD'];
@@ -29,7 +70,8 @@ const KEYS = 'Esc pause · 1–4 commander actions · [ ] speed · C camera · F
 const GRADE_C: Record<string, string> = { A: COL.gr, B: COL.gr, C: COL.ye, D: COL.or, F: COL.cr };
 
 const $ = (id: string) => document.getElementById(id);
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const esc = (s: unknown) =>
+  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const snap = () => SIM.snap() as Snap | null;
 
 let root: HTMLElement;
@@ -52,7 +94,8 @@ const portraitPhone = matchMedia('(orientation: portrait) and (max-width: 760px)
 
 // ---------- URL: ?battle=full | ?battle=drill&tier=3 (&win=1 in a pop-out) ----------
 export function parseBattleParam(search = location.search): { mode: BattleMode; tier: number; win: boolean } | null {
-  const q = new URLSearchParams(search), b = q.get('battle');
+  const q = new URLSearchParams(search),
+    b = q.get('battle');
   if (b !== 'full' && b !== 'drill') return null;
   return { mode: b, tier: Math.min(5, Math.max(1, Math.round(Number(q.get('tier'))) || 1)), win: q.get('win') === '1' };
 }
@@ -74,10 +117,17 @@ function cleanUrl(): string {
 
 // ---------- markup ----------
 function template(): string {
-  const stages = STAGES.map((s, i) => `<li data-i="${i}" style="--c:${s.c}"><span>0${i + 1}</span>${esc(s.k)}</li>`).join('');
-  const speeds = SPEEDS.map((v) => `<button class="bt-btn" data-speed="${v}" aria-pressed="false">${v}×</button>`).join('');
+  const stages = STAGES.map(
+    (s, i) => `<li data-i="${i}" style="--c:${s.c}"><span>0${i + 1}</span>${esc(s.k)}</li>`,
+  ).join('');
+  const speeds = SPEEDS.map((v) => `<button class="bt-btn" data-speed="${v}" aria-pressed="false">${v}×</button>`).join(
+    '',
+  );
   const ammo = [1, 2, 3, 4, 5]
-    .map((n) => `<div class="bt-am" data-n="${n}"><span class="t">T${n}</span><span class="nm">${TIER_NAME[n]}</span><span class="bar"><i></i></span><span class="v"></span></div>`)
+    .map(
+      (n) =>
+        `<div class="bt-am" data-n="${n}"><span class="t">T${n}</span><span class="nm">${TIER_NAME[n]}</span><span class="bar"><i></i></span><span class="v"></span></div>`,
+    )
     .join('');
   return `
   <header class="bt-top">
@@ -146,7 +196,8 @@ export function enterBattle(m: BattleMode, t = 1, opts: { push?: boolean; ready?
   if ($('tab-sim')?.classList.contains('hidden')) switchTab('sim');
   scrollY = window.scrollY;
   for (const id of MOVE) {
-    const el = $(id), slot = root.querySelector(`[data-slot="${id}"]`);
+    const el = $(id),
+      slot = root.querySelector(`[data-slot="${id}"]`);
     if (!el || !slot) continue;
     const mark = document.createComment(`battle:${id}`);
     el.before(mark);
@@ -273,7 +324,9 @@ function scenarioLabel(): string {
 const exitLabel = (quit = false) => (popout ? '✕ CLOSE WINDOW' : quit ? '◀ QUIT TO BRIEFING' : '◀ BRIEFING ROOM');
 
 function showReady(): void {
-  ($('bt-scn') as HTMLElement).textContent = [selText('sim-asset'), selText('sim-size').split(':')[0]].filter(Boolean).join(' · ');
+  ($('bt-scn') as HTMLElement).textContent = [selText('sim-asset'), selText('sim-size').split(':')[0]]
+    .filter(Boolean)
+    .join(' · ');
   $('bt-ready')!.innerHTML = `<div class="bt-card cyber-panel">
     <div class="bt-kicker">${mode === 'drill' ? `TIER ${tier} DRILL` : 'INCOMING SALVO'}</div>
     <h2 id="bt-ready-h" class="bt-h">READY, COMMANDER?</h2>
@@ -316,7 +369,8 @@ function showDebrief(): void {
 }
 
 function checkRotate(): void {
-  const el = $('bt-rotate') as HTMLElement, show = active && portraitPhone.matches && !rotateDismissed;
+  const el = $('bt-rotate') as HTMLElement,
+    show = active && portraitPhone.matches && !rotateDismissed;
   if (show === !el.hidden) return;
   el.hidden = !show;
   if (!snap()?.running) return;
@@ -355,7 +409,9 @@ function stepSpeed(dir: number, wrap = false): void {
 }
 function syncSpeed(): void {
   const v = speedSelect()?.value ?? '1';
-  root.querySelectorAll<HTMLElement>('[data-speed]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.speed === v)));
+  root
+    .querySelectorAll<HTMLElement>('[data-speed]')
+    .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.speed === v)));
   const c = root.querySelector<HTMLElement>('[data-cmd="speed"]');
   if (c) c.textContent = `${v}×`;
 }
@@ -402,10 +458,14 @@ function toggleIntel(): void {
   syncIntel();
 }
 function syncIntel(): void {
-  root.querySelectorAll('[data-cmd="intel"]').forEach((b) => b.setAttribute('aria-expanded', String(root.classList.contains('intel-open'))));
+  root
+    .querySelectorAll('[data-cmd="intel"]')
+    .forEach((b) => b.setAttribute('aria-expanded', String(root.classList.contains('intel-open'))));
 }
 function showPane(p: string): void {
-  root.querySelectorAll<HTMLElement>('[role="tab"]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.pane === p)));
+  root
+    .querySelectorAll<HTMLElement>('[role="tab"]')
+    .forEach((t) => t.setAttribute('aria-selected', String(t.dataset.pane === p)));
   root.querySelectorAll<HTMLElement>('.bt-pane').forEach((x) => (x.hidden = x.dataset.pane !== p));
   const log = $('sim-log');
   if (p === 'log' && log) log.scrollTop = log.scrollHeight;
@@ -450,14 +510,24 @@ function updateHud(): void {
     const row = root.querySelector<HTMLElement>(`.bt-am[data-n="${t.n}"]`);
     if (!row) continue;
     const f = t.cap ? t.left / t.cap : t.inf ? 1 : 0;
-    const flag = t.dark ? 'DARK' : t.deg ? (t.deg < 0.3 ? 'BLIND' : 'HIT') : t.roe !== 'free' ? t.roe.toUpperCase() : '';
+    const flag = t.dark
+      ? 'DARK'
+      : t.deg
+        ? t.deg < 0.3
+          ? 'BLIND'
+          : 'HIT'
+        : t.roe !== 'free'
+          ? t.roe.toUpperCase()
+          : '';
     const col = t.deg || t.dark ? COL.or : t.roe === 'hold' ? '#64748b' : f <= 0 && !t.inf ? COL.cr : t.c;
     row.style.setProperty('--c', col);
     row.classList.toggle('on', s.act === t.n);
     row.classList.toggle('flag', !!flag);
     (row.querySelector('.bar i') as HTMLElement).style.width = `${Math.round(f * 100)}%`;
-    const nm = row.querySelector('.nm')!, v = row.querySelector('.v')!;
-    const nmT = flag || TIER_NAME[t.n], vT = t.cap ? `${t.left}${t.inf ? '+∞' : ''}` : t.inf ? '∞' : '0';
+    const nm = row.querySelector('.nm')!,
+      v = row.querySelector('.v')!;
+    const nmT = flag || TIER_NAME[t.n],
+      vT = t.cap ? `${t.left}${t.inf ? '+∞' : ''}` : t.inf ? '∞' : '0';
     if (nm.textContent !== nmT) nm.textContent = nmT;
     if (v.textContent !== vT) v.textContent = vT;
   }
@@ -484,7 +554,8 @@ function onFx(k: string, d: FxEvent): void {
 // ---------- pop-out window ----------
 function popOut(): void {
   persistSettings(); // the new window reads the setup from saved settings
-  const w = Math.min(1600, screen.availWidth - 40), h = Math.min(960, screen.availHeight - 60);
+  const w = Math.min(1600, screen.availWidth - 40),
+    h = Math.min(960, screen.availHeight - 60);
   const win = window.open(battleUrl('full', 1, true), 'abhedya-battle', `popup=yes,width=${w},height=${h}`);
   if (win) win.focus();
   else enterBattle('full', 1, { push: true }); // pop-ups blocked: play here instead
@@ -511,7 +582,9 @@ export function initBattle(): void {
   );
 
   // the briefing room's launch buttons now open the battle screen
-  const go = $('sim-go'), drill = $('sim-drill'), pop = $('sim-popout');
+  const go = $('sim-go'),
+    drill = $('sim-drill'),
+    pop = $('sim-popout');
   if (go) go.onclick = () => enterBattle('full', 1, { push: true });
   if (drill) drill.onclick = () => enterBattle('drill', SIM.tierFocus(), { push: true });
   if (pop) {
@@ -604,7 +677,8 @@ export function initBattle(): void {
   });
   document.addEventListener('fullscreenchange', syncFull);
   portraitPhone.addEventListener?.('change', checkRotate);
-  if ('ResizeObserver' in window) new ResizeObserver(() => active && SIM.wake()).observe(root.querySelector('.bt-stage') as HTMLElement);
+  if ('ResizeObserver' in window)
+    new ResizeObserver(() => active && SIM.wake()).observe(root.querySelector('.bt-stage') as HTMLElement);
 
   // a battle link (or a pop-out window) opens straight onto the battle screen
   const p = parseBattleParam();

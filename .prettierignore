@@ -1,0 +1,12 @@
+# generated
+dist/
+coverage/
+package-lock.json
+
+# ported from the original dashboard and kept as it was; formatted when a file is reworked
+src/legacy/
+original/
+index.html
+
+# docs: Prettier would pad every table out to its widest cell
+*.md

@@ -3,8 +3,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GUEST, _resetCareer, activeId, addRun, runs, setName, summary, unsynced } from '../src/core/career';
 import {
-  _resetCloud, cloudState, deleteAccount, fromRow, initCloud, saveName, signOut, toRow, verifyEmailCode,
-  type Backend, type CloudUser, type RunRow,
+  _resetCloud,
+  cloudState,
+  deleteAccount,
+  fromRow,
+  initCloud,
+  saveName,
+  signOut,
+  toRow,
+  verifyEmailCode,
+  type Backend,
+  type CloudUser,
+  type RunRow,
 } from '../src/core/cloud';
 import { save } from '../src/core/storage';
 import { CITY, detail, drill } from './fixtures';
@@ -214,7 +224,13 @@ describe('rows', () => {
     expect(fromRow({ ...row, mode: 'gunner' })).toBeNull();
     expect(fromRow({ ...row, kind: 'survival' })).toBeNull();
     expect(fromRow({ ...row, created_at: 'not a date' })).toBeNull();
-    const junk = fromRow({ ...row, grades: { defence: 'Z', strike: 'A' }, settings: { 'sim-asset': 'city', evil: { x: 1 } }, xp: -5, stats: { shots: 'many', empty: [1, 'Akash'] } });
+    const junk = fromRow({
+      ...row,
+      grades: { defence: 'Z', strike: 'A' },
+      settings: { 'sim-asset': 'city', evil: { x: 1 } },
+      xp: -5,
+      stats: { shots: 'many', empty: [1, 'Akash'] },
+    });
     expect(junk).toMatchObject({ defence: null, strike: 'A', xp: 0, settings: { 'sim-asset': 'city' } });
     expect(junk!.stats.shots).toBe(0);
     expect(junk!.stats.empty).toEqual(['Akash']);

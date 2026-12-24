@@ -3,16 +3,26 @@
 import { switchTab } from '../legacy/app';
 import { clearGuest, guestRuns, onCareer, summary } from '../core/career';
 import {
-  cloudState, deleteAccount, onCloud, saveName, sendEmailLink, signInWithGoogle, signOut, verifyEmailCode, type CloudState,
+  cloudState,
+  deleteAccount,
+  onCloud,
+  saveName,
+  sendEmailLink,
+  signInWithGoogle,
+  signOut,
+  verifyEmailCode,
+  type CloudState,
 } from '../core/cloud';
 import { emblem } from './chart';
 
 const $ = (id: string) => document.getElementById(id);
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const esc = (s: unknown) =>
+  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
 
 // Google's "G" mark, as its sign-in branding asks for on a "Continue with Google" button
-const GOOGLE_G = '<svg viewBox="0 0 48 48" width="20" height="20"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+const GOOGLE_G =
+  '<svg viewBox="0 0 48 48" width="20" height="20"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 
 let dlg: HTMLDialogElement;
 let conf: HTMLDialogElement;
@@ -57,7 +67,8 @@ export function toast(msg: string, kind: 'ok' | 'warn' = 'ok'): void {
 
 // ---------- the sign-in dialog ----------
 function signInHtml(c: CloudState): string {
-  const n = guestRuns(), off = !c.configured || !c.ready || !c.online || busy ? 'disabled' : '';
+  const n = guestRuns(),
+    off = !c.configured || !c.ready || !c.online || busy ? 'disabled' : '';
   const note = c.preview
     ? '<p class="acct-note warn"><b>PREVIEW</b> Online accounts are not switched on in this build. Put a Supabase project in <code>.env.local</code> (see the README) and these buttons start working.</p>'
     : !c.configured
@@ -93,7 +104,10 @@ function signInHtml(c: CloudState): string {
 function renderSignIn(focus?: string): void {
   dlg.innerHTML = signInHtml(cloudState());
   const f = focus ? dlg.querySelector<HTMLElement>(`#${focus}`) : null;
-  (f && !f.hasAttribute('disabled') ? f : dlg.querySelector<HTMLElement>('[data-cmd="google"]:not([disabled]), [data-cmd="close"]'))?.focus();
+  (f && !f.hasAttribute('disabled')
+    ? f
+    : dlg.querySelector<HTMLElement>('[data-cmd="google"]:not([disabled]), [data-cmd="close"]')
+  )?.focus();
 }
 
 function fail(msg: string): void {
@@ -167,7 +181,13 @@ function wireSignIn(): void {
 
 // ---------- confirmations ----------
 /** A yes/no question. `body` is trusted markup; with `typeWord` the player must type it to confirm. */
-export function confirmAction(o: { title: string; body: string; ok: string; danger?: boolean; typeWord?: string }): Promise<boolean> {
+export function confirmAction(o: {
+  title: string;
+  body: string;
+  ok: string;
+  danger?: boolean;
+  typeWord?: string;
+}): Promise<boolean> {
   return new Promise((resolve) => {
     conf.innerHTML = `<form class="acct-card cyber-panel" data-form="confirm">
       <h2 id="acct-confirm-h" class="acct-h">${esc(o.title)}</h2>
@@ -259,7 +279,8 @@ export async function rename(name: string): Promise<void> {
 
 // ---------- the header chip ----------
 function sync(): void {
-  const s = summary(), c = cloudState();
+  const s = summary(),
+    c = cloudState();
   const chip = $('acct-chip');
   if (!chip) return;
   $('acct-name')!.textContent = s.name;
@@ -278,7 +299,8 @@ function onCloudChange(c: CloudState): void {
   const uid = c.user?.id ?? null;
   if (uid && uid !== prevUser && returning) {
     returning = false;
-    const moved = guestBefore && !guestRuns() ? ` Your ${plural(guestBefore, 'guest battle')} moved into the account.` : '';
+    const moved =
+      guestBefore && !guestRuns() ? ` Your ${plural(guestBefore, 'guest battle')} moved into the account.` : '';
     toast(`Signed in${c.user?.email ? ` as ${c.user.email}` : ''}.${moved}`);
   }
   if (c.error && c.error !== lastError) toast(c.error, 'warn');

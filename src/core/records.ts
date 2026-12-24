@@ -19,7 +19,8 @@ export interface SimCompleteDetail {
   seed?: number;
 }
 
-export type MetricKey = 'bm' | 'cm' | 'dr' | 'fpv' | 'ac' | 'leak' | 'tgt' | 'def' | 'strike' | 'jets' | 'craters' | 'hits' | 'crit';
+export type MetricKey =
+  'bm' | 'cm' | 'dr' | 'fpv' | 'ac' | 'leak' | 'tgt' | 'def' | 'strike' | 'jets' | 'craters' | 'hits' | 'crit';
 
 export interface RunInfo {
   asset: string;

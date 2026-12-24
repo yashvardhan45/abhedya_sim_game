@@ -13,32 +13,46 @@ const VERDICT: Record<Grade, [string, string]> = {
   F: ['SHIELD BROKEN', 'The salvo overwhelmed the defence.'],
 };
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const esc = (s: unknown) =>
+  String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 
 /** One concrete thing to try next, picked from what went wrong (mechanics as the sim models them). */
 export function tip(d: SimCompleteDetail): string {
-  const m = d.metrics, i = d.info;
-  if (d.mode === 'drill') return 'A drill fires one tier only, and anything it misses passes inward. Launch the full salvo to see the layers cover each other.';
+  const m = d.metrics,
+    i = d.info;
+  if (d.mode === 'drill')
+    return 'A drill fires one tier only, and anything it misses passes inward. Launch the full salvo to see the layers cover each other.';
   if (!i) return '';
-  if (i.empty.length) return `${i.empty[0]} ran dry. Raise the matching shield slider, or set that tier to TIGHT so fewer rounds go into decoys.`;
-  if (i.decoys >= 4) return `${i.decoys} interceptors went into decoys. TIGHT rules skip likely decoys, at the cost of about 1 real track in 8.`;
-  if ((m.bm ?? 1) < 0.7) return 'Ballistic missiles got through. Raise BMD, or fire 2 shots per missile for a better kill chance.';
-  if ((m.dr ?? 1) < 0.75) return 'The drone swarm leaked. Boost counter-drone, and fire EW SURGE as the swarm closes in.';
-  if ((m.cm ?? 1) < 0.8) return 'Cruise missiles slipped through. Scramble CAP early: fighters thin them out before the SAMs must.';
-  if (i.degraded.length) return `${i.degraded.join(', ')} took hits. RADARS DARK makes anti-radiation missiles lose their target.`;
-  if (d.strike === 'D' || d.strike === 'F') return 'Weak counter-strike. STRIKE NOW catches launchers before they move, though its fixes are rougher.';
+  if (i.empty.length)
+    return `${i.empty[0]} ran dry. Raise the matching shield slider, or set that tier to TIGHT so fewer rounds go into decoys.`;
+  if (i.decoys >= 4)
+    return `${i.decoys} interceptors went into decoys. TIGHT rules skip likely decoys, at the cost of about 1 real track in 8.`;
+  if ((m.bm ?? 1) < 0.7)
+    return 'Ballistic missiles got through. Raise BMD, or fire 2 shots per missile for a better kill chance.';
+  if ((m.dr ?? 1) < 0.75)
+    return 'The drone swarm leaked. Boost counter-drone, and fire EW SURGE as the swarm closes in.';
+  if ((m.cm ?? 1) < 0.8)
+    return 'Cruise missiles slipped through. Scramble CAP early: fighters thin them out before the SAMs must.';
+  if (i.degraded.length)
+    return `${i.degraded.join(', ')} took hits. RADARS DARK makes anti-radiation missiles lose their target.`;
+  if (d.strike === 'D' || d.strike === 'F')
+    return 'Weak counter-strike. STRIKE NOW catches launchers before they move, though its fixes are rougher.';
   return 'Clean work. Try a harder attack pattern or thinner magazines.';
 }
 
 /** XP earned, how it was worked out, and progress to the next rank. */
 function xpHtml(pb: RecordSaved, popout: boolean): string {
-  const { xp, rank } = pb, x = Math.round(xp.challenge * 100) / 100;
-  const how = pb.run.kind === 'drill'
-    ? 'drill: one tier, so a small reward'
-    : (x === 1 ? `${xp.base} for the grades` : `${xp.base} for the grades × ${x} challenge`) +
-      (pb.improved.defence ? ` + ${PB_XP.defence} new best` : '') + (pb.improved.strike ? ` + ${PB_XP.strike} best strike` : '');
-  const to = rank.next === null ? 'Top rank' : `${xp.after - rank.min} / ${rank.next - rank.min} XP to ${rank.nextName}`;
+  const { xp, rank } = pb,
+    x = Math.round(xp.challenge * 100) / 100;
+  const how =
+    pb.run.kind === 'drill'
+      ? 'drill: one tier, so a small reward'
+      : (x === 1 ? `${xp.base} for the grades` : `${xp.base} for the grades × ${x} challenge`) +
+        (pb.improved.defence ? ` + ${PB_XP.defence} new best` : '') +
+        (pb.improved.strike ? ` + ${PB_XP.strike} best strike` : '');
+  const to =
+    rank.next === null ? 'Top rank' : `${xp.after - rank.min} / ${rank.next - rank.min} XP to ${rank.nextName}`;
   return `<div class="bt-xp">
     <div class="bt-xp-top"><b class="bt-xp-gain">+${xp.gain} XP</b><span class="bt-xp-how">${esc(how)}</span></div>
     <div class="bt-xp-rank"><b>${esc(rank.name)}</b>${pb.rankUp ? '<em>RANK UP</em>' : ''}<span class="bt-xp-bar"><i style="width:${(rank.progress * 100).toFixed(1)}%"></i></span><small>${esc(to)}</small></div>
@@ -47,7 +61,9 @@ function xpHtml(pb: RecordSaved, popout: boolean): string {
 }
 
 export function renderDebrief(d: SimCompleteDetail, pb: RecordSaved | null, popout: boolean): string {
-  const i = d.info, m = d.metrics, full = d.mode === 'full';
+  const i = d.info,
+    m = d.metrics,
+    full = d.mode === 'full';
   const title = full ? 'AFTER-ACTION REPORT' : `TIER ${d.tier} DRILL`;
   const sub = i ? [i.asset, i.pattern, i.posture].filter(Boolean).join(' · ') : '';
   const [verdict, line] = full ? VERDICT[d.defence] : ['DRILL COMPLETE', ''];
@@ -64,7 +80,22 @@ export function renderDebrief(d: SimCompleteDetail, pb: RecordSaved | null, popo
     tiles.push(tile('LEAKERS', String(m.leak ?? '—'), m.leak ? COL.cr : COL.gr));
     tiles.push(tile('TARGETS HIT', `${m.tgt ?? 0}/7`, COL.gr, i?.early ? 'launched on warning' : ''));
     if (i) tiles.push(tile('INTERCEPTORS FIRED', String(i.shots), '#fff', i.decoys ? `${i.decoys} on decoys` : ''));
-    if (i) tiles.push(i.base ? tile('JETS LOST', `${i.dmg.jets}/${i.jets}`, i.dmg.jets ? COL.cr : COL.gr, `runway ${i.dmg.craters >= 3 ? 'closed' : 'open'}`) : tile('CITY IMPACTS', String(i.dmg.hits), i.dmg.hits ? COL.cr : COL.gr, `${i.dmg.crit} critical site${i.dmg.crit === 1 ? '' : 's'}`));
+    if (i)
+      tiles.push(
+        i.base
+          ? tile(
+              'JETS LOST',
+              `${i.dmg.jets}/${i.jets}`,
+              i.dmg.jets ? COL.cr : COL.gr,
+              `runway ${i.dmg.craters >= 3 ? 'closed' : 'open'}`,
+            )
+          : tile(
+              'CITY IMPACTS',
+              String(i.dmg.hits),
+              i.dmg.hits ? COL.cr : COL.gr,
+              `${i.dmg.crit} critical site${i.dmg.crit === 1 ? '' : 's'}`,
+            ),
+      );
     if (i) tiles.push(tile('STRIKE WEAPONS', `${i.strike.eff}/${i.strike.n}`, '#fff', 'effective / released'));
   } else if (i) {
     tiles.push(tile('STOPPED', String(i.down), COL.gr));
@@ -76,11 +107,15 @@ export function renderDebrief(d: SimCompleteDetail, pb: RecordSaved | null, popo
   const notes: string[] = [];
   if (i?.empty.length) notes.push(`<span style="color:${COL.cr}">Ran dry: ${esc(i.empty.join(', '))}.</span>`);
   if (i?.degraded.length) notes.push(`<span style="color:${COL.or}">Hit: ${esc(i.degraded.join(', '))}.</span>`);
-  if (full && i) notes.push(`Strike: ${i.sites.map((s) => `<span title="${esc(s.state)}" style="color:${s.state === 'destroyed' || s.state === 'sealed' ? COL.gr : s.state === 'intact' ? COL.cr : COL.ye}">${esc(s.label)}${s.state === 'destroyed' || s.state === 'sealed' ? ' ✔' : ''}</span>`).join(' · ')}`);
+  if (full && i)
+    notes.push(
+      `Strike: ${i.sites.map((s) => `<span title="${esc(s.state)}" style="color:${s.state === 'destroyed' || s.state === 'sealed' ? COL.gr : s.state === 'intact' ? COL.cr : COL.ye}">${esc(s.label)}${s.state === 'destroyed' || s.state === 'sealed' ? ' ✔' : ''}</span>`).join(' · ')}`,
+    );
 
-  const best = full && pb?.best
-    ? `<div class="bt-pb">Best for this setup: defence <b style="color:${GC[pb.best.defence]}">${pb.best.defence}</b>${pb.best.strike ? ` · strike <b style="color:${GC[pb.best.strike]}">${pb.best.strike}</b>` : ''} · ${pb.best.runs} run${pb.best.runs === 1 ? '' : 's'}</div>`
-    : '';
+  const best =
+    full && pb?.best
+      ? `<div class="bt-pb">Best for this setup: defence <b style="color:${GC[pb.best.defence]}">${pb.best.defence}</b>${pb.best.strike ? ` · strike <b style="color:${GC[pb.best.strike]}">${pb.best.strike}</b>` : ''} · ${pb.best.runs} run${pb.best.runs === 1 ? '' : 's'}</div>`
+      : '';
   const xp = pb ? xpHtml(pb, popout) : '';
   const t = tip(d);
 
