@@ -1,8 +1,8 @@
 {
-  "name": "sudarshan-chakra-game",
+  "name": "abhedya-sim-game",
   "private": true,
   "version": "0.1.0",
-  "description": "Fictional air-defence strategy and tower-defence game, grown from the Mission Sudarshan Chakra dashboard.",
+  "description": "Fictional air-defence strategy and tower-defence game, inspired by India's Mission Sudarshan Chakra.",
   "type": "module",
   "scripts": {
     "dev": "vite",

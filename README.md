@@ -1,9 +1,10 @@
-# Sudarshan Chakra — Air Defence Command
+# Abhedya — Air Defence Command
 
 **A fictional air-defence strategy and tower-defence simulation game.**
+*Abhedya* (अभेद्य) is Sanskrit for "impenetrable".
 Build a layered shield, survive realistic missile and drone salvos, hunt the launchers, and strike back.
 
-> Status: **pre-alpha**. The game is being grown out of the *Mission Sudarshan Chakra* concept dashboard.
+> Status: **pre-alpha**. The game is being grown out of a concept dashboard for India's *Mission Sudarshan Chakra*.
 > Today it runs as a playable battle simulator; the strategy, progression and campaign layers are in development.
 
 ---
