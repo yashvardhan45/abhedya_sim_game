@@ -125,8 +125,8 @@ or any armed force, and none of its numbers are official.
 Requires **Node.js 20+**.
 
 ```bash
-git clone <this repository>
-cd sudarshan-chakra-game
+git clone https://github.com/yashvardhan45/abhedya_sim_game.git
+cd abhedya_sim_game
 npm install
 npm run dev        # play at http://localhost:5173
 ```
