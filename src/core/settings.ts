@@ -64,9 +64,12 @@ export function applySettings(saved: SimSettings): void {
   }
 }
 
+/** Saves the current setup now (e.g. before a pop-out window reads it). */
+export const persistSettings = () => save(KEY, VERSION, readSettings());
+
 export function initSettings(): void {
   applySettings(load<SimSettings>(KEY, VERSION, {}));
-  const persist = () => save(KEY, VERSION, readSettings());
+  const persist = persistSettings;
   // Listeners on document run after each control's own handler, so presets applied by the sim are captured.
   document.addEventListener('change', (e) => {
     if (e.target instanceof Element && (SETTING_IDS as readonly string[]).includes(e.target.id)) persist();

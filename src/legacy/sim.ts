@@ -135,6 +135,9 @@ const SIM=(()=>{
   const rngF=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
   let cv,cx,raf=null,last=0,speed=1,paused=false,focus=1,seed=11,stars=[],S=null,mcRes=null,mcBusy=false,uiT=0,pickT=0,hud={r:0,b:0};
   let ROE={1:'free',2:'free',3:'free',4:'free',5:'free'},VIEW='auto',fz=1,mob=false,camK=1,camY0=0;const cam={x0:0,x1:1000};
+  // ---- game-layer hooks: presentation only, they never change the model or its random draws ----
+  let fill=false;const view={x0:0,x1:1000},TOP=30,TOP_SHORT=80,PACE=.5,fxL=new Set(); // TOP: world y kept in view (short screens trim the empty top of space). PACE: sim seconds per real second at 1× (0.5 = room to follow and react)
+  const fx=(k,d)=>{if(!S||S.quiet||!fxL.size)return;for(const f of fxL){try{f(k,d)}catch(e){console.error(e)}}};
 
   // ---- flight paths (x in px, altitude in km) ----
   const bal=(x0,x1,ap)=>u=>[x0+(x1-x0)*u,ap*4*u*(1-u)];
@@ -326,7 +329,7 @@ const SIM=(()=>{
   }
 
   // ---- UI hooks (silent in Monte Carlo runs) ----
-  function setStage(i){S.stage=i;if(i>=1)S.autoTier=0;if(S.quiet)return;document.querySelectorAll('#stages > div').forEach((d,j)=>{const on=j===i;d.style.borderColor=on?STAGES[j].c:'#1E293B';d.style.boxShadow=on?`0 0 12px ${STAGES[j].c}55`:'none';d.querySelector('.st-on').style.visibility=on?'visible':'hidden'})}
+  function setStage(i){S.stage=i;if(i>=1)S.autoTier=0;if(S.quiet)return;fx('stage',{i});document.querySelectorAll('#stages > div').forEach((d,j)=>{const on=j===i;d.style.borderColor=on?STAGES[j].c:'#1E293B';d.style.boxShadow=on?`0 0 12px ${STAGES[j].c}55`:'none';d.querySelector('.st-on').style.visibility=on?'visible':'hidden'})}
   function status(t,c){if(S.quiet)return;const e=document.getElementById('sim-status');e.textContent=t;e.style.color=c}
   const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
   const clock=()=>'T+'+String(Math.floor(Math.max(0,S.T*CLOCK)/60)).padStart(2,'0')+':'+String(Math.floor(Math.max(0,S.T*CLOCK)%60)).padStart(2,'0');
@@ -349,9 +352,9 @@ const SIM=(()=>{
   // a leaker aimed at an Indian battery degrades it: first hit halves that tier's kill odds, a second leaves it nearly blind
   function leakEffect(th){
     const t=th.tgtL;if(!t)return;
-    if(t==='pinaka'){S.pinLoss++;log(`  Pinaka battery hit — ${Math.min(6,2*S.pinLoss)} of 6 launchers out`,COL.or);return}
+    if(t==='pinaka'){S.pinLoss++;log(`  Pinaka battery hit — ${Math.min(6,2*S.pinLoss)} of 6 launchers out`,COL.or);fx('battery',{t:'pinaka'});return}
     const n=BATT[t],d=S.deg[n]||1;S.deg[n]=d>.6?.5:.2;
-    log(`  TIER ${n} ${t==='bmr'?'RADAR':'BATTERY'} HIT — ${d>.6?'kill probability halved':'tier nearly blind'}`,COL.or);status(`TIER ${n} DEGRADED — ${L[t][1]} hit`,COL.or);mags();
+    log(`  TIER ${n} ${t==='bmr'?'RADAR':'BATTERY'} HIT — ${d>.6?'kill probability halved':'tier nearly blind'}`,COL.or);status(`TIER ${n} DEGRADED — ${L[t][1]} hit`,COL.or);mags();fx('battery',{t:n,blind:S.deg[n]<.3});
   }
   // what a leaker does to the defended asset itself
   function assetHit(th,x){
@@ -359,9 +362,9 @@ const SIM=(()=>{
     const k=th.kind,cl=th.cl;S.dmg.hits++;
     if(S.A===ASSET.base){
       const pj={bm:cl?.45:.2,qb:cl?.45:.2,cm:.3,lcm:.3,gb:.3,dr:.15,jdr:.2,fpv:.5}[k]||0,pr={bm:cl?.15:.4,qb:cl?.15:.4,cm:.2,lcm:.2,gb:.25,dr:.03,jdr:.05}[k]||0;
-      if(S.rng()<pj&&S.dmg.jets<S.jets){S.dmg.jets++;log(`  Airbase: a jet destroyed on the ground (${S.dmg.jets} of ${S.jets})`,COL.cr)}
-      if(S.rng()<pr){S.dmg.craters++;log(`  Airbase: runway cratered${S.dmg.craters===3?' — RUNWAY CLOSED':''}`,COL.cr);if(S.dmg.craters===3){status('RUNWAY CLOSED — no fighter can take off',COL.cr);ui()}}
-    }else if(S.rng()<(th.row==='dr'?.08:.3)){S.dmg.crit++;log('  City: a power, water or transport site hit',COL.cr)}
+      if(S.rng()<pj&&S.dmg.jets<S.jets){S.dmg.jets++;log(`  Airbase: a jet destroyed on the ground (${S.dmg.jets} of ${S.jets})`,COL.cr);fx('damage',{what:'jet'})}
+      if(S.rng()<pr){S.dmg.craters++;log(`  Airbase: runway cratered${S.dmg.craters===3?' — RUNWAY CLOSED':''}`,COL.cr);fx('damage',{what:S.dmg.craters===3?'runway':'crater'});if(S.dmg.craters===3){status('RUNWAY CLOSED — no fighter can take off',COL.cr);ui()}}
+    }else if(S.rng()<(th.row==='dr'?.08:.3)){S.dmg.crit++;log('  City: a power, water or transport site hit',COL.cr);fx('damage',{what:'crit'})}
   }
 
   const disc=th=>{if(th.disc==null)th.disc=S.rng()<(th.row==='decoy'?.6:th.row==='dr'||th.row==='cm'?.12:0);return th.disc};
@@ -378,7 +381,7 @@ const SIM=(()=>{
       const p=th.f(ui),a=p[1];
       if((e.a&&(a<e.a[0]||a>e.a[1]))||(th.cl&&a<14)||!inDome(w.t,p[0],a,e.R||w.R))continue;
       if(!S.aew&&w.g==='sam'&&a<1.5&&Math.abs(p[0]-AX)>90)continue;
-      if(S.mag[w.id]<1){if(!S.empty[w.id]){S.empty[w.id]=1;log(`MAGAZINE EMPTY — ${w.n}. Targets pass through this layer.`,'#FF2A6D');status(`MAGAZINE EMPTY — ${w.n}`,COL.cr);mags()}continue}
+      if(S.mag[w.id]<1){if(!S.empty[w.id]){S.empty[w.id]=1;log(`MAGAZINE EMPTY — ${w.n}. Targets pass through this layer.`,'#FF2A6D');status(`MAGAZINE EMPTY — ${w.n}`,COL.cr);mags();fx('empty',{t:w.t,w:w.n})}continue}
       if(w.keep&&!S.only&&th.row!=='bm'&&S.mag[w.id]<=S.cap[w.id]*w.keep){if(!S.held){S.held=1;log(`${w.n}: last third of the rounds held back for ballistic missiles`,TC[w.t])}continue}
       const n=Math.min(S.salvo[w.id]||1,S.mag[w.id]);S.mag[w.id]-=n;S.busy[w.id]++;th.tried[w.id]=1;
       const kind=w.id==='dew'?'beam':w.id==='gun'?'gun':w.id==='sting'?'idrone':'msl';
@@ -386,7 +389,7 @@ const SIM=(()=>{
       th.eng=sh;S.shots.push(sh);S.st.tier[w.t].s+=n;
       if(th.row==='bm'){S.st.bmShots+=n;if(!th.engaged){th.engaged=1;S.st.bmEng++}}
       if(w.id==='sting')S.st.stingS++;
-      if(!S.quiet){activate(w.t);status(`TIER ${w.t} ENGAGING — ${w.n}${n>1?' ×'+n:''} → ${th.label} ${th.id}`,TC[w.t]);log(`T${w.t} ${w.n}${n>1?' ×'+n:''} → ${th.label} ${th.id}`,TC[w.t]);score();mags()}
+      if(!S.quiet){activate(w.t);status(`TIER ${w.t} ENGAGING — ${w.n}${n>1?' ×'+n:''} → ${th.label} ${th.id}`,TC[w.t]);log(`T${w.t} ${w.n}${n>1?' ×'+n:''} → ${th.label} ${th.id}`,TC[w.t]);score();mags();fx('launch',{t:w.t,w:w.n,n,kind,row:th.row,id:th.id,x:sh.from[0],tx:sh.to[0]})}
       return;
     }
   }
@@ -406,7 +409,7 @@ const SIM=(()=>{
         if(!S.aew&&th.alt<1.5&&Math.abs(th.x-f.x)>45)continue;if(!best||th.x>best.x)best=th}
       if(!best)continue;const ui=(T+FGT.ft-best.t0)/best.dur;if(ui>=1)continue;const p=best.f(ui);
       f.mis--;f.ready=T+FGT.ft+.2;best.tried.fgt=1;const sh={th:best,w:FGT,n:1,from:[f.x,ay(f.alt)],to:[p[0],ay(p[1])],t0:T,t1:T+FGT.ft,kind:'msl',c:COL.cy};
-      best.eng=sh;S.shots.push(sh);S.st.tier.C.s++;log(`CAP ${f.name} → ${best.label} ${best.id} (${f.mis} missiles left)`,COL.cy);
+      best.eng=sh;S.shots.push(sh);S.st.tier.C.s++;log(`CAP ${f.name} → ${best.label} ${best.id} (${f.mis} missiles left)`,COL.cy);fx('launch',{t:'C',w:'CAP',n:1,kind:'msl',row:best.row,id:best.id,x:f.x,tx:best.x});
     }
   }
   function step(dt){
@@ -422,21 +425,21 @@ const SIM=(()=>{
         if(th.row==='ac'){th.state='gone';c.leak++;log(`${th.label} ${th.id} egressed`,'#94A3B8')}
         else if(k==='sat'){th.state='gone';c.leak++}
         else if(th.row==='decoy'){th.state='gone';c.leak++;const p=th.f(1);boom(p[0],GY,'#64748B',6)}
-        else if(th.open){th.state='gone';c.skip++;S.st.k[k].skip++;const p=th.f(1);boom(p[0],GY,'#94A3B8',14);log(`${th.label} ${th.id}: impact in open ground — not engaged, by design`,'#94A3B8')}
+        else if(th.open){th.state='gone';c.skip++;S.st.k[k].skip++;const p=th.f(1);boom(p[0],GY,'#94A3B8',14);log(`${th.label} ${th.id}: impact in open ground — not engaged, by design`,'#94A3B8');fx('open',{id:th.id,row:th.row,x:p[0]})}
         else if(S.only){th.state='gone';S.st.passed++;log(`${th.label} ${th.id} passed inward to the next tier`,'#FDA4AF')}
-        else if(k==='arm'&&th.dark>1&&S.rng()<.65){th.state='gone';c.ew++;S.st.k[k].ew++;const p=th.f(1);boom(p[0],GY,'#94A3B8',10);log(`${th.id}: the radar went dark and the ARM lost it — miss`,COL.gr)}
+        else if(k==='arm'&&th.dark>1&&S.rng()<.65){th.state='gone';c.ew++;S.st.k[k].ew++;const p=th.f(1);boom(p[0],GY,'#94A3B8',10);log(`${th.id}: the radar went dark and the ARM lost it — miss`,COL.gr);fx('armLost',{id:th.id})}
         else{th.state='hit';const p=th.f(1),big=th.row==='bm'||th.row==='cm';boom(p[0],GY,'#fff',th.row==='dr'?14:26);c.leak++;S.st.k[k].leak++;
           if(th.cl&&!S.quiet)for(let i=0;i<5;i++)boom(p[0]+(S.rng()-.5)*44,GY-1,'#FDA4AF',7);
           log(`LEAKER: ${th.label} ${th.id}${th.cl?' — cluster warhead scatters submunitions':''}${th.tgtL?' hits '+L[th.tgtL][1]:' impacts in the '+S.A.short.toLowerCase()}`,'#FF2A6D');
-          if(big||!th.tgtL)status('LEAKER IMPACT — no layer is leak-proof',COL.cr);leakEffect(th);assetHit(th,p[0])}
+          if(big||!th.tgtL)status('LEAKER IMPACT — no layer is leak-proof',COL.cr);fx('leak',{row:th.row,kind:k,id:th.id,label:th.label,big,cl:!!th.cl,at:th.tgtL?L[th.tgtL][1]:S.A.short,x:p[0]});leakEffect(th);assetHit(th,p[0])}
         if(!S.quiet)score();continue;
       }
       const p=th.f(Math.max(0,u));th.x=p[0];th.y=ay(p[1]);th.alt=p[1];
       if(!S.quiet){const tr=th.trail,lp=tr[tr.length-1];if(!lp||Math.hypot(lp[0]-th.x,lp[1]-th.y)>3){tr.push([th.x,th.y]);if(tr.length>(th.row==='bm'?260:36))tr.shift()}}
       if(u<0)continue;
       if(th.failAt&&u>=th.failAt){th.state='dead';th.selfFail=1;c.fail++;S.st.k[k].fail++;boom(th.x,th.y,'#94A3B8',10);log(`${th.label} ${th.id} failed in flight — no interceptor needed`,'#94A3B8');if(!S.quiet)score();continue}
-      if(th.ewAt&&u>=th.ewAt&&!S.only){th.ewAt=0;if(S.rng()<S.P.ew*(th.ewF??1)){th.state='dead';c.ew++;S.st.k[k].ew++;if(k==='fpv')S.st.fpv.stop++;boom(th.x,th.y,'#B829FF',6);if(c.ew%3===1)log(`EW: drone navigation jammed — ${th.id} wanders off and crashes`,COL.pu);if(!S.quiet)score();continue}}
-      if(surge&&!th.surged&&th.ewF!=null&&u>.3&&Math.abs(th.x-AX)<300){th.surged=1;if(S.rng()<Math.min(.7,S.P.ew*2.2*th.ewF)){th.state='dead';c.ew++;S.st.k[k].ew++;if(k==='fpv')S.st.fpv.stop++;boom(th.x,th.y,'#B829FF',8);log(`EW SURGE: ${th.id} loses its link and falls`,COL.pu);if(!S.quiet)score();continue}}
+      if(th.ewAt&&u>=th.ewAt&&!S.only){th.ewAt=0;if(S.rng()<S.P.ew*(th.ewF??1)){th.state='dead';c.ew++;S.st.k[k].ew++;if(k==='fpv')S.st.fpv.stop++;boom(th.x,th.y,'#B829FF',6);fx('ew',{kind:k,id:th.id,x:th.x});if(c.ew%3===1)log(`EW: drone navigation jammed — ${th.id} wanders off and crashes`,COL.pu);if(!S.quiet)score();continue}}
+      if(surge&&!th.surged&&th.ewF!=null&&u>.3&&Math.abs(th.x-AX)<300){th.surged=1;if(S.rng()<Math.min(.7,S.P.ew*2.2*th.ewF)){th.state='dead';c.ew++;S.st.k[k].ew++;if(k==='fpv')S.st.fpv.stop++;boom(th.x,th.y,'#B829FF',8);fx('ew',{kind:k,id:th.id,surge:1,x:th.x});log(`EW SURGE: ${th.id} loses its link and falls`,COL.pu);if(!S.quiet)score();continue}}
       if(th.cl&&!th.split&&th.alt<10&&u>.5){th.split=1;if(!S.clLog){S.clLog=1;log(`${th.label} ${th.id}: cluster warhead opens near 10 km — below that nothing can stop it`,'#FDA4AF')}}
       if(th.rel&&!th.released&&u>=th.relU){th.released=1;th.rel(th,T)}
       tryEngage(th);
@@ -448,18 +451,19 @@ const SIM=(()=>{
       const pk=s.w===FGT?Math.min(.95,FGT.pk[th.kind]*(th.man||1)):Math.min(.97,s.w.pk[th.kind]*(S.P.mult[th.row]||1)*(th.man||1)*(S.deg[s.w.t]||1)*(s.w.g==='cuas'?S.A.pd:1)*(surge&&s.w.id==='sting'?.6:1));
       let hit=false;for(let i=0;i<s.n;i++)if(S.rng()<pk)hit=true;
       if(hit){th.state='dead';S.st.cls[th.row].kill++;S.st.k[th.kind].kill++;S.st.tier[s.w.t].k++;if(s.w.id==='sting')S.st.stingK++;if(th.kind==='fpv')S.st.fpv.stop++;boom(th.x,th.y,s.c,th.row==='dr'||th.row==='decoy'?9:18);
-        log(`  ✔ kill — ${th.row==='decoy'?'it was a decoy: interceptor spent on ':''}${th.label} ${th.id} at ${fmtAlt(th.alt)}`,th.row==='decoy'?'#94A3B8':s.c)}
-      else{if(!S.quiet)S.fx.push({x:th.x,y:th.y,c:'#64748B',r:8,t:T});log(`  ✘ miss — ${th.label} ${th.id}${th.row==='ac'?' evades':' continues'}`,'#FDA4AF')}
+        log(`  ✔ kill — ${th.row==='decoy'?'it was a decoy: interceptor spent on ':''}${th.label} ${th.id} at ${fmtAlt(th.alt)}`,th.row==='decoy'?'#94A3B8':s.c);
+        fx('kill',{t:s.w.t,w:s.w.n,row:th.row,kind:th.kind,id:th.id,label:th.label,alt:th.alt,decoy:th.row==='decoy',x:th.x})}
+      else{if(!S.quiet)S.fx.push({x:th.x,y:th.y,c:'#64748B',r:8,t:T});log(`  ✘ miss — ${th.label} ${th.id}${th.row==='ac'?' evades':' continues'}`,'#FDA4AF');fx('miss',{t:s.w.t,w:s.w.n,row:th.row,id:th.id,label:th.label,x:th.x,alt:th.alt})}
       if(!S.quiet)score();
     }
     S.shots=S.shots.filter(s=>!s.done||T<s.t1+.4);
     for(const b of S.blue){
-      if(b.state==='pending'&&T>=b.t0){b.state='live';if(b.wp)S.st.strike.n++;if(b.startLog)log(b.startLog,b.col);if(!S.quiet)score()}
+      if(b.state==='pending'&&T>=b.t0){b.state='live';if(b.wp){S.st.strike.n++;fx('strike',{w:SW[b.wp].n,kind:b.kind,x:b.x})}if(b.startLog)log(b.startLog,b.col);if(!S.quiet)score()}
       if(b.state!=='live')continue;
       const u=(T-b.t0)/b.dur,w=b.wp&&SW[b.wp];
       if(w&&b.failAt&&u>=b.failAt){b.state='dead';S.st.strike.fail++;boom(b.x,b.y,'#94A3B8',8);log(`${w.n}: failed in flight`,'#94A3B8');if(!S.quiet)score();continue}
       if(w&&b.adAt&&u>=b.adAt){b.adAt=0;const kill=Math.min(.97,(S.Z.red[w.cls]||0)*w.ev)*(S.sites.radar.state==='destroyed'?.5:1);
-        if(S.rng()<kill){b.state='dead';S.st.strike.shot++;S.sites[b.target].lost++;boom(b.x,b.y,'#FF2A6D',9);log(`Hostile air defence shoots down ${w.n==='Sheshnaag-150'?'a Sheshnaag':'a '+w.n}`,'#FDA4AF');if(!S.quiet){score();plots()}continue}}
+        if(S.rng()<kill){b.state='dead';S.st.strike.shot++;S.sites[b.target].lost++;boom(b.x,b.y,'#FF2A6D',9);log(`Hostile air defence shoots down ${w.n==='Sheshnaag-150'?'a Sheshnaag':'a '+w.n}`,'#FDA4AF');fx('blueLost',{w:w.n,x:b.x});if(!S.quiet){score();plots()}continue}}
       if(u>=1){b.state='done';
         if(w){const s=S.sites[b.target],cep=w.cep*(S.o.acc==='jam'?w.jam:1),ray=()=>Math.sqrt(-Math.log(1-S.rng()*.9999)/Math.LN2),r=Math.hypot(cep*ray(),b.tle?b.tle*ray():0),a=S.rng()*6.283;
           const lr=s.hard?(w.hard?s.lr:0):s.lr*w.wf,eff=r<=lr;S.st.strike.arr++;s.impacts.push({r,a,c:w.c,eff,n:w.n});
@@ -467,6 +471,7 @@ const SIM=(()=>{
           const was=s.state;s.state=s.hits>=s.hp?(s.tunnel?'sealed':s.displaced?'empty':'destroyed'):s.hits?'damaged':'intact';
           boom(s.x+(S.rng()-.5)*16,GY-2,b.col,b.kind==='dr'||b.kind==='shell'?8:20);
           if(b.kind==='msl'||b.kind==='cm'||b.kind==='gb')log(`  ${eff?'✔':'✘'} ${w.n}: impact ${r<10?r.toFixed(1):r.toFixed(0)} m from aim point — ${eff?'effective':s.hard&&!w.hard?'cannot defeat a hardened target':'outside lethal radius'}`,eff?b.col:'#FDA4AF');
+          fx('impact',{x:s.x,w:w.n,eff,site:s.label,state:s.state,kill:s.state!==was&&(s.state==='destroyed'||s.state==='sealed')});
           if(s.state!==was&&(s.state==='destroyed'||s.state==='sealed'))status(`TARGET ${s.state==='sealed'?'PORTALS SEALED':'DESTROYED'} — ${s.label}`,COL.cr);
           if(!S.quiet){score();plots()}}
         if(b.endLog)log(b.endLog,b.col);continue}
@@ -476,7 +481,7 @@ const SIM=(()=>{
         log(`BDA: ${s.label} — ${s.state==='destroyed'?'destroyed':s.state==='sealed'?'portals sealed; launchers trapped until they are dug out':s.state==='empty'?'hit, but the launchers had already moved: empty hide':s.state==='damaged'?(s.displaced?'damaged; launchers had moved':'damaged, re-attack recommended'):s.impacts.length?'intact: every weapon fell outside lethal radius':'intact: nothing arrived'}`,s.state==='destroyed'||s.state==='sealed'?COL.gr:COL.ye);status('RETURN RECON — battle damage assessment',COL.gr);plots()}}
     }
     if(!S.quiet)S.fx=S.fx.filter(f=>T-f.t<1.1);
-    if(T>=S.endT){S.done=true;S.running=false;if(!S.quiet){document.getElementById('sim-pause').disabled=true;status(S.o.mode==='full'?'LOOP COMPLETE — defend · monitor · strike · return':'DRILL COMPLETE',COL.gr);bench();ui()}}
+    if(T>=S.endT){S.done=true;S.running=false;if(!S.quiet){fx('end',{mode:S.o.mode});document.getElementById('sim-pause').disabled=true;status(S.o.mode==='full'?'LOOP COMPLETE — defend · monitor · strike · return':'DRILL COMPLETE',COL.gr);bench();ui()}}
   }
 
   // ---- commander actions (live, full salvo only) ----
@@ -503,7 +508,7 @@ const SIM=(()=>{
         log('STRIKE NOW: launch on warning — launchers are caught before they can move, but target fixes are rough (~30 m error)',COL.cr);
         ev(T+.3,()=>{log('RELEASE AUTHORITY: human decision — early counter-strike approved','#fff');buildStrike()},1);tail(S.ph);S.events.sort((a,b)=>a.t-b.t)}}
   };
-  function act(k){const a=ACT[k];if(!a||!a.ok())return;a.go();ui();score()}
+  function act(k){const a=ACT[k];if(!a||!a.ok())return;a.go();fx('act',{k,name:a.name});ui();score()}
   // update the action buttons in place (replacing them mid-tap would swallow the click)
   function ui(){
     if(!S||S.quiet)return;const el=document.getElementById('sim-actions');if(!el)return;
@@ -576,7 +581,9 @@ const SIM=(()=>{
       ${full?`<div class="mt-1 text-slate-300">Counter-strike${S.early?' (launched on warning)':''}: ${S.st.strike.n} released, ${S.st.strike.fail} failed, ${S.st.strike.shot} shot down, ${S.st.strike.eff} effective. ${Object.values(S.sites).map(s=>`<span style="color:${SC[s.state]}">${s.label}: ${s.state==='empty'?'empty hide':s.state}</span>`).join(' · ')}.</div>`:''}
       <div class="mt-1 text-slate-500">Defence grade weighs what got through (a ballistic missile counts 10, a drone 1). One run is one random draw; run 100 trials below for the average.</div>`;
     // game hook: lets saves/progression react to a finished run without touching the model
-    dispatchEvent(new CustomEvent('sim:complete',{detail:{mode:S.o.mode,tier:S.o.tier,asset:S.o.asset,size:S.o.size,posture:S.o.posture,metrics:m,defence:gD,strike:full?gS:null}}));
+    dispatchEvent(new CustomEvent('sim:complete',{detail:{mode:S.o.mode,tier:S.o.tier,seed:S.o.seed,asset:S.o.asset,size:S.o.size,posture:S.o.posture,metrics:m,defence:gD,strike:full?gS:null,
+      info:{asset:S.A.short,pattern:S.Z.label,posture:S.P.label,base:S.A===ASSET.base,shots:sh,empty:emp,early:!!S.early,degraded:dg,passed:S.st.passed,decoys:c.decoy.kill,
+        bm:[c.bm.kill,c.bm.n-c.bm.fail-c.bm.skip],drEw:c.dr.ew,down:ROWS.filter(k=>k!=='decoy').reduce((a,k)=>a+c[k].kill+c[k].ew,0),dmg:{...S.dmg},jets:S.jets,strike:{...S.st.strike},sites:Object.values(S.sites).map(s=>({label:s.label,state:s.state}))}}}));
   }
 
   // ---- drawing (world coordinates through a camera; text sized for the screen) ----
@@ -587,7 +594,7 @@ const SIM=(()=>{
   function sat(x,y,c,name){cx.fillStyle=c;cx.fillRect(x-4,y-3,8,6);cx.fillRect(x-15,y-1.5,9,3);cx.fillRect(x+6,y-1.5,9,3);if(name){cx.font=F(10.5);cx.fillStyle=c;cx.textAlign='center';cx.fillText(name,x,y-9)}}
   function trail(tr,c,w=1.2,a=.6){if(tr.length<2)return;cx.strokeStyle=c;cx.lineWidth=w;cx.globalAlpha=a;cx.beginPath();cx.moveTo(tr[0][0],tr[0][1]);for(const p of tr)cx.lineTo(p[0],p[1]);cx.stroke();cx.globalAlpha=1}
   const ang=(tr,dx=-1)=>tr.length>1?Math.atan2(tr[tr.length-1][1]-tr[tr.length-2][1],tr[tr.length-1][0]-tr[tr.length-2][0]):(dx<0?Math.PI:0);
-  function label(t,x,y,c,al='left'){cx.font=F(10.5);cx.textAlign=al;const w=cx.measureText(t).width;x=al==='left'?Math.min(x,cam.x1-w-4):al==='right'?Math.max(x,cam.x0+w+4):x;cx.fillStyle='#030916';cx.globalAlpha=.8;cx.fillRect(al==='left'?x-2:al==='center'?x-w/2-2:x-w-2,y-9*fz,w+4,12*fz);cx.globalAlpha=1;cx.fillStyle=c;cx.fillText(t,x,y)}
+  function label(t,x,y,c,al='left'){cx.font=F(10.5);cx.textAlign=al;const w=cx.measureText(t).width;x=al==='left'?Math.min(x,view.x1-w-4):al==='right'?Math.max(x,view.x0+w+4):x;cx.fillStyle='#030916';cx.globalAlpha=.8;cx.fillRect(al==='left'?x-2:al==='center'?x-w/2-2:x-w-2,y-9*fz,w+4,12*fz);cx.globalAlpha=1;cx.fillStyle=c;cx.fillText(t,x,y)}
   const q2=(v,a,b,c)=>(1-v)*(1-v)*a+2*(1-v)*v*b+v*v*c;
   function dome(n){const d=DOME[n];cx.beginPath();for(let i=0;i<=72;i++){const t=Math.PI*i/72,c=Math.cos(t),x=AX+d.rx*Math.sign(c)*Math.sqrt(Math.abs(c)),y=GY-RY[n]*Math.sqrt(Math.sin(t));i?cx.lineTo(x,y):cx.moveTo(x,y)}}
   const GL={dr:'DRONES',jdr:'JET DRONES',fpv:'COVERT DRONES',cm:'CRUISE MISSILES',lcm:'LOW CRUISE MSL',arm:'ANTI-RADIATION MSL',gb:'GLIDE BOMBS',ac:'STRIKE A/C',st:'STEALTH JETS',ucav:'MQ-9 UCAV',mald:'AIR TRACKS'};
@@ -618,21 +625,26 @@ const SIM=(()=>{
 
   function draw(now){
     const cw=cv.clientWidth||Wd;mob=cw<700;
-    const ch=Math.round(mob?cw*.72:cw*Ht/Wd);
-    if(cv.style.height!==ch+'px')cv.style.height=ch+'px';
+    let ch;
+    if(fill)ch=cv.clientHeight||Math.round(cw*Ht/Wd); // full-screen battle: the layout sets the height
+    else{ch=Math.round(mob?cw*.72:cw*Ht/Wd);if(cv.style.height!==ch+'px')cv.style.height=ch+'px'}
     const dpr=Math.min(2,devicePixelRatio||1),PW=Math.round(cw*dpr),PH=Math.round(ch*dpr);
     if(cv.width!==PW||cv.height!==PH){cv.width=PW;cv.height=PH}
     const tg=camTarget(),sm=reduce?1:.12;cam.x0+=(tg[0]-cam.x0)*sm;cam.x1+=(tg[1]-cam.x1)*sm;if(Math.abs(tg[0]-cam.x0)<.5&&Math.abs(tg[1]-cam.x1)<.5){cam.x0=tg[0];cam.x1=tg[1]}
-    const k=cw/(cam.x1-cam.x0),y0=Ht-ch/k;camK=k;camY0=y0;fz=Math.max(1,Math.min(2.4,.95/k));
-    cx.setTransform(k*dpr,0,0,k*dpr,-cam.x0*k*dpr,-y0*k*dpr);
-    const X0=cam.x0,X1=cam.x1,T=S.T,wt=reduce&&!S.running?0:now/1000,full=S.o.mode==='full',idle=S.o.mode==='idle',P=S.ph,dark=T<S.emcon;
+    let k=cw/(cam.x1-cam.x0);view.x0=cam.x0;view.x1=cam.x1;
+    // full screen: keep the whole band from orbit to the ground in view, widening the shot rather than cropping space
+    if(fill){const kh=ch/(Ht-(ch<420?TOP_SHORT:TOP));if(kh<k){k=kh;const c=(cam.x0+cam.x1)/2,h=cw/k/2;view.x0=c-h;view.x1=c+h}}
+    const y0=Ht-ch/k;camK=k;camY0=y0;fz=Math.max(1,Math.min(2.4,.95/k));if(fill&&k>1.35)fz=1.35/k;
+    const hs=fill?Math.max(1,Math.min(1.35,cw/1250)):1; // screen HUD scale on big displays
+    cx.setTransform(k*dpr,0,0,k*dpr,-view.x0*k*dpr,-y0*k*dpr);
+    const X0=view.x0,X1=view.x1,T=S.T,wt=reduce&&!S.running?0:now/1000,full=S.o.mode==='full',idle=S.o.mode==='idle',P=S.ph,dark=T<S.emcon;
     const g=cx.createLinearGradient(0,Math.min(0,y0),0,GY);g.addColorStop(0,'#01030a');g.addColorStop(.45,'#030b1c');g.addColorStop(1,'#071a33');cx.fillStyle=g;cx.fillRect(X0,y0,X1-X0,Ht-y0);
     cx.fillStyle='#fff';for(const s of stars){if(s[0]<X0||s[0]>X1)continue;cx.globalAlpha=s[2];cx.fillRect(s[0],s[1],1,1)}cx.globalAlpha=1;
     cx.font=F(10);cx.textAlign='left';
     [[6,'6 km'],[15,'15 km'],[30,'30 km'],[150,'150 km'],[400,mob?'400 km':'400 km · low earth orbit'],[1200,'1,200 km']].forEach(a=>{const y=ay(a[0]);if(y<y0+4)return;cx.strokeStyle='#17263d';cx.lineWidth=1;cx.setLineDash([3,4]);cx.beginPath();cx.moveTo(X0,y);cx.lineTo(X1,y);cx.stroke();cx.setLineDash([]);cx.fillStyle='#5a7493';if(mob){cx.textAlign='right';cx.fillText(a[1],X1-6,y-3);cx.textAlign='left'}else cx.fillText(a[1],a[0]===1200?Math.max(X0+6,330):X0+6,y-3)});
     // domes = each tier's engagement envelope
     const act=S.running?S.autoTier:focus;
-    const hudN=(dark?1:0)+(T<S.ewSurge?1:0)+(S.fgt.some(f=>f.state!=='done')?1:0)+(S.early&&S.stage<3&&full?1:0)+(S.aew?0:1),hudB=(mob?40:50)+hudN*19,hudR=mob?200:330;
+    const hudN=(dark?1:0)+(T<S.ewSurge?1:0)+(S.fgt.some(f=>f.state!=='done')?1:0)+(S.early&&S.stage<3&&full?1:0)+(S.aew?0:1),hudB=((mob?40:50)+hudN*19)*hs,hudR=(mob?200:330)*hs;
     for(let n=1;n<=5;n++){const d=DOME[n],on=act===n,dg=S.deg[n],dk=dark&&n<=4,hold=ROE[n]==='hold';
       dome(n);cx.fillStyle=TC[n];cx.globalAlpha=dk||hold?.01:on?.13:.03;cx.fill();
       cx.globalAlpha=dk||hold?.35:on?1:.4;cx.strokeStyle=dk||hold?'#64748b':dg?COL.or:TC[n];cx.lineWidth=on?2.4:1;cx.setLineDash(dk||hold?[2,6]:dg?[3,5]:n===1?[9,5]:[]);cx.lineWidth/=Math.max(1,fz*.7);cx.stroke();cx.setLineDash([]);
@@ -723,7 +735,7 @@ const SIM=(()=>{
     }
     for(const f of S.fx){const u=(T-f.t)/1.1;cx.strokeStyle=f.c;cx.lineWidth=2*(1-u);cx.globalAlpha=1-u;cx.beginPath();cx.arc(f.x,f.y,f.r*u+2,0,7);cx.stroke();cx.fillStyle='#fff';cx.globalAlpha=Math.max(0,.9-u*3);cx.beginPath();cx.arc(f.x,f.y,f.r*.35,0,7);cx.fill();cx.globalAlpha=1}
     // ---- HUD in screen pixels ----
-    cx.setTransform(dpr,0,0,dpr,0,0);
+    cx.setTransform(dpr*hs,0,0,dpr*hs,0,0);
     const fs=(s,b)=>`${b?'bold ':''}${s}px ${FONT}`;
     cx.textAlign='left';cx.font=fs(mob?14:17,1);cx.fillStyle='#fff';cx.fillText(idle?'STANDBY':clock(),8,mob?18:24);
     cx.font=fs(mob?10:11);cx.fillStyle=S.stage>=0?STAGES[S.stage].c:'#7c93b0';
@@ -735,10 +747,10 @@ const SIM=(()=>{
     if(S.fgt.some(f=>f.state!=='done'))chip(`CAP AIRBORNE · ${S.fgt.reduce((a,f)=>a+f.mis,0)} AAM`,COL.cy);
     if(S.early&&S.stage<3&&full)chip('STRIKE LAUNCHED ON WARNING',COL.cr);
     if(!S.aew)chip('NO AEW&C: LOW FLYERS SEEN LATE','#94a3b8');
-    hud.r=hr;hud.b=hy-12;
-    if(!mob){const lx=cw-214,ly=10;cx.font=fs(10.5);cx.fillStyle='#030916';cx.globalAlpha=.85;cx.fillRect(lx-6,ly-2,214,84);cx.globalAlpha=1;cx.strokeStyle='#1e3a5f';cx.lineWidth=1;cx.strokeRect(lx-6,ly-2,214,84);
+    hud.r=hr*hs;hud.b=(hy-12)*hs;
+    if(!mob&&!fill){const lx=cw-214,ly=10;cx.font=fs(10.5);cx.fillStyle='#030916';cx.globalAlpha=.85;cx.fillRect(lx-6,ly-2,214,84);cx.globalAlpha=1;cx.strokeStyle='#1e3a5f';cx.lineWidth=1;cx.strokeRect(lx-6,ly-2,214,84);
       for(let n=1;n<=5;n++){const on=act===n,y=ly+12+(n-1)*15.5;cx.textAlign='left';cx.fillStyle=S.deg[n]?COL.or:ROE[n]==='hold'?'#64748b':TC[n];cx.globalAlpha=on?1:.75;cx.font=fs(10.5,on);cx.fillText((on?'▶ ':'  ')+'T'+n+' '+['ABM · ASAT','S-400 → KUSHA','MRSAM → AKASH-NG','QRSAM · VL-SRSAM · DEW','VSHORADS · GUNS · DRONES'][n-1],lx,y);cx.globalAlpha=1}}
-    if(idle){cx.textAlign='center';cx.font=fs(mob?12:13,1);cx.fillStyle='#FCEE09';cx.fillText('▶ LAUNCH SALVO  or  DRILL A TIER',cw/2,ch*.42);cx.font=fs(mob?10:11);cx.fillStyle='#94a3b8';cx.fillText('tap any track or site during a run to inspect it',cw/2,ch*.42+(mob?16:18))}
+    if(idle&&!fill){cx.textAlign='center';cx.font=fs(mob?12:13,1);cx.fillStyle='#FCEE09';cx.fillText('▶ LAUNCH SALVO  or  DRILL A TIER',cw/2,ch*.42);cx.font=fs(mob?10:11);cx.fillStyle='#94a3b8';cx.fillText('tap any track or site during a run to inspect it',cw/2,ch*.42+(mob?16:18))}
   }
 
   // ---- tap or click a track or site to inspect it ----
@@ -748,7 +760,7 @@ const SIM=(()=>{
     return th.row==='ac'?'nothing left that reaches it':'no layer left — it gets through unless a shot already in the air hits';
   }
   function pick(e){
-    if(!S)return;const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,wx=cam.x0+px/camK,wy=camY0+py/camK,rad=22/camK;
+    if(!S)return;const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,wx=view.x0+px/camK,wy=camY0+py/camK,rad=22/camK;
     let best=null,bd=rad,html=null;
     for(const th of S.threats){if(th.state!=='live'||th.x==null||S.T<th.t0)continue;const d=Math.hypot(th.x-wx,th.y-wy);if(d<bd){bd=d;best=th}}
     const close=`<button class="text-slate-400 px-1" aria-label="Close" onclick="SIM.unpick()">✕</button>`;
@@ -775,8 +787,8 @@ const SIM=(()=>{
   function loop(once){
     cancelAnimationFrame(raf);
     const tick=now=>{
-      const vis=!document.getElementById('tab-sim').classList.contains('hidden');
-      if(S.running&&!paused&&vis){let dt=Math.min(.05,(now-last)/1000)*speed;const n=Math.ceil(dt/.02);for(let i=0;i<n&&S.running;i++)step(dt/n)}
+      const vis=fill||!document.getElementById('tab-sim').classList.contains('hidden');
+      if(S.running&&!paused&&vis){let dt=Math.min(.05,(now-last)/1000)*speed*PACE;const n=Math.ceil(dt/.02);for(let i=0;i<n&&S.running;i++)step(dt/n)}
       last=now;if(vis){draw(now);if(now-uiT>250){uiT=now;ui()}if(pickT&&now-pickT>7000){pickT=0;unpick()}}
       if(S.running||(!reduce&&vis))raf=requestAnimationFrame(tick);else raf=null;
     };
@@ -802,8 +814,8 @@ const SIM=(()=>{
   function start(mode,tier){
     if(mcBusy)return;reset();seed++;S=newState({...opts(),mode,tier,seed},false);
     $('sim-log').innerHTML='';build();S.running=true;
-    $('sim-pause').disabled=false;last=performance.now();score();mags();plots();ui();loop();
-    if(mob){const d=$('sim-setup');if(d)d.open=false;cv.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'})}
+    $('sim-pause').disabled=false;last=performance.now();score();mags();plots();ui();loop();fx('start',{mode,tier});
+    if(mob&&!fill){const d=$('sim-setup');if(d)d.open=false;cv.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'})}
   }
   function monteCarlo(){
     if(mcBusy)return;const N=100,o=opts(),btn=$('sim-mc'),keys=['bm','cm','dr','fpv','ac','open','fail','perBM','sting','deg','strike','leak','tgt','def'],sum={},cnt={};let i=0,lmin=1e9,lmax=0;
@@ -813,6 +825,16 @@ const SIM=(()=>{
       S=keep;AX=S.A.ax;L=S.A.L;btn.textContent=`RUNNING ${i}/${N}…`;
       if(i<N)setTimeout(chunk,0);else{mcRes={n:N,leakMin:lmin,leakMax:lmax,label:`${ASSET[o.asset].short} · ${POSTURE[o.posture].label} · your sizing and rules · no live actions`};keys.forEach(k=>mcRes[k]=cnt[k]?sum[k]/cnt[k]:null);mcBusy=false;btn.disabled=false;btn.textContent='▶ RUN 100 TRIALS';bench()}};
     chunk();
+  }
+  function setPaused(v){if(!S||!S.running)v=false;if(paused===!!v)return;paused=!!v;const b=$('sim-pause');if(b)b.textContent=paused?'▶ RESUME':'⏸ PAUSE';last=performance.now();fx('pause',{paused})}
+  // a light read-out for the battle HUD (polled a few times a second)
+  function snap(){
+    if(!S)return null;const c=S.st.cls,T=S.T,tiers=[1,2,3,4,5].map(n=>{let left=0,cap=0,inf=false;for(const w of WPN)if(w.t===n){if(w.inf)inf=true;else{left+=S.mag[w.id];cap+=S.cap[w.id]}}
+      return{n,left,cap,inf,deg:S.deg[n]||0,roe:ROE[n],dark:T<S.emcon&&n<=4,c:TC[n]}});
+    return{running:S.running,done:S.done,paused,mode:S.o.mode,tier:S.o.tier,T,clock:clock(),stage:S.stage,act:S.running?S.autoTier:0,speed,
+      def:defScore(S),grade:gradeD(defScore(S)),leak:c.bm.leak+c.cm.leak+c.gb.leak+c.dr.leak,down:['bm','cm','gb','dr','ac'].reduce((a,k)=>a+c[k].kill+c[k].ew,0),
+      inbound:S.threats.filter(t=>t.state==='live'&&t.row!=='sat').length,
+      passed:S.st.passed,tgt:Object.values(S.sites).filter(x=>x.state==='destroyed'||x.state==='sealed').length,tiers,asset:S.A.short,pattern:S.Z.label,base:S.A===ASSET.base,dmg:{...S.dmg},jets:S.jets,vx0:view.x0,vx1:view.x1,ax:S.A.ax}
   }
   function selectTier(n,fromSim){
     focus=n;const d=TIERS[n];
@@ -835,6 +857,7 @@ const SIM=(()=>{
   function init(){
     cv=$('sim-canvas');cx=cv.getContext('2d');
     const r=rngF(42);for(let i=0;i<110;i++)stars.push([r()*Wd,r()*ay(60),.2+r()*.6]);
+    for(let i=0;i<170;i++){const u=r()*1400,y=r();stars.push(i<120?[u<700?u-700:u+300,y*ay(60),.2+r()*.6]:[u/1.4,-260*y,.2+r()*.6])} // sky beyond the frame, seen only full screen
     $('stages').innerHTML=STAGES.map((s,i)=>`<div class="px-2 py-1.5 bg-slate-950 border-2 transition min-w-0" style="border-color:#1E293B"><div class="font-mono-tech text-[10px] flex justify-between gap-1" style="color:${s.c}"><span>0${i+1}</span><span class="st-on" style="visibility:hidden">●</span></div><div class="font-orbitron font-bold text-[10.5px] sm:text-[12px] text-white leading-tight truncate">${s.t.replace(/^\d\. /,'')}</div><p class="hidden lg:block text-[12px] text-slate-400 leading-snug">${s.d}</p></div>`).join('');
     $('tier-btns').innerHTML=[1,2,3,4,5].map(n=>`<button class="btn" style="color:${TC[n]};border-color:${TC[n]}88;padding:5px 8px" aria-pressed="false" aria-label="Tier ${n} details" onclick="SIM.selectTier(${n})">T${n}</button>`).join('');
     $('sim-posture').innerHTML=Object.entries(POSTURE).map(([k,p])=>`<option value="${k}">${p.label}</option>`).join('');
@@ -849,7 +872,7 @@ const SIM=(()=>{
     $('sim-drill').onclick=()=>start('drill',focus);
     $('sim-reset').onclick=reset;
     $('sim-mc').onclick=monteCarlo;
-    $('sim-pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'▶ RESUME':'⏸ PAUSE';last=performance.now()};
+    $('sim-pause').onclick=()=>setPaused(!paused);
     $('sim-speed').onchange=e=>speed=+e.target.value;
     const changed=()=>{if(mcBusy)return;mcRes=null;reset()};
     ['sim-posture','sim-size','sim-acc','sim-doc','sim-pri','sim-aew'].forEach(id=>$(id).onchange=changed);
@@ -863,13 +886,15 @@ const SIM=(()=>{
     addEventListener('resize',()=>{if(!raf)draw(performance.now())});
     reset();selectTier(1);
   }
-  return{init,selectTier,start,reset,unpick,act,
+  return{init,selectTier,start,reset,unpick,act,setPaused,snap,tierFocus:()=>focus,
+    setFill:v=>{fill=!!v;if(cv){cv.style.height=fill?'100%':'';draw(performance.now())}},
+    onFx:f=>{fxL.add(f);return()=>{fxL.delete(f)}},
     _mc:(o,N=100)=>{const A=ASSET[o.asset||'city'];o={acc:'test',doc:'auto',pri:'bal',aew:true,asset:'city',...A.dens,...o};const keep=S,keys=['bm','cm','dr','fpv','ac','open','fail','perBM','sting','deg','strike','leak','tgt','def','jets','craters','hits','crit'],sum={},cnt={},K={},used={},TS={};keys.forEach(k=>{sum[k]=0;cnt[k]=0});
       for(let i=0;i<N;i++){S=newState({...o,mode:'full',seed:5000+i},true);build();while(!S.done)step(.04);const m=metrics(S);keys.forEach(k=>{if(m[k]!=null){sum[k]+=m[k];cnt[k]++}});
         for(const k in S.st.k){const a=S.st.k[k],b=K[k]=K[k]||{n:0,kill:0,ew:0,leak:0,fail:0,skip:0};for(const f in a)b[f]+=a[f]}for(const w of WPN)used[w.id]=(used[w.id]||0)+(S.cap[w.id]===Infinity?0:S.cap[w.id]-S.mag[w.id])/N;for(const n in S.st.tier){TS[n]=TS[n]||{s:0,k:0};TS[n].s+=S.st.tier[n].s/N;TS[n].k+=S.st.tier[n].k/N}}
       S=keep;if(S){AX=S.A.ax;L=S.A.L}const r={};keys.forEach(k=>r[k]=cnt[k]?sum[k]/cnt[k]:null);r.K=K;r.used=used;r.tier=TS;return r},
-    _roe:(n,v)=>{ROE[n]=v;roeUI()},_tap:kind=>{const th=S.threats.find(t=>t.state==='live'&&t.x!=null&&S.T>=t.t0&&(!kind||t.kind===kind)&&t.x>cam.x0+20&&t.x<cam.x1-20);return th?{x:(th.x-cam.x0)*camK,y:(th.y-camY0)*camK,id:th.id}:null},
-    wake:()=>{last=performance.now();if(!raf)loop(true)},_dbg:()=>({T:S.T,running:S.running,stats:S.st,sites:S.sites,deg:S.deg,pin:S.pinLoss,m:metrics(S),mc:mcRes,mcBusy,scn:S.o.size,asset:S.o.asset,dmg:S.dmg,fgt:S.fgt.map(f=>({s:f.state,m:f.mis,x:f.x})),emcon:S.emcon,early:S.early,cam:{...cam},fz,mob})};
+    _roe:(n,v)=>{ROE[n]=v;roeUI()},_tap:kind=>{const th=S.threats.find(t=>t.state==='live'&&t.x!=null&&S.T>=t.t0&&(!kind||t.kind===kind)&&t.x>view.x0+20&&t.x<view.x1-20);return th?{x:(th.x-view.x0)*camK,y:(th.y-camY0)*camK,id:th.id}:null},
+    wake:()=>{last=performance.now();if(!raf)loop(true)},_adv:sec=>{if(!S)return;const end=S.T+sec;while(S.running&&S.T<end)step(.04)},_dbg:()=>({T:S.T,running:S.running,stats:S.st,sites:S.sites,deg:S.deg,pin:S.pinLoss,m:metrics(S),mc:mcRes,mcBusy,scn:S.o.size,asset:S.o.asset,dmg:S.dmg,fgt:S.fgt.map(f=>({s:f.state,m:f.mis,x:f.x})),emcon:S.emcon,early:S.early,cam:{...cam},view:{...view},fill,fz,mob})};
 })();
 
 export { SIM };

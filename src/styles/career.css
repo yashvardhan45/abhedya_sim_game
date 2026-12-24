@@ -1,0 +1,175 @@
+/* Career and accounts: header chip, sign-in and confirm dialogs, notices, and the Career tab. */
+
+/* ---------- header chip ---------- */
+.acct-chip{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:42px;max-width:230px;padding:3px 12px 3px 5px;border:1px solid rgba(0,240,255,.45);background:#0b1426;color:#e2e8f0;cursor:pointer;transition:background .15s}
+.acct-chip:hover{background:rgba(0,240,255,.12)}
+.acct-emb{display:flex;flex-shrink:0}
+.acct-meta{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.15;text-align:left}
+.acct-meta b{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:'Orbitron',sans-serif;font-size:11px;font-weight:700;letter-spacing:.04em;color:#fff}
+.acct-meta small{font-family:'Share Tech Mono',monospace;font-size:10.5px;color:#94a3b8;white-space:nowrap}
+.acct-dot{position:absolute;top:4px;right:4px;display:none;width:7px;height:7px;border-radius:50%}
+.acct-dot[data-state="ok"]{display:block;background:var(--gr)}
+.acct-dot[data-state="wait"]{display:block;background:var(--ye)}
+.acct-dot[data-state="err"]{display:block;background:var(--cr)}
+.acct-signin{min-height:42px;color:#fff;background:rgba(255,42,109,.85);border-color:var(--cr)}
+.acct-signin:hover{background:var(--cr)}
+
+/* ---------- dialogs ---------- */
+.acct-dlg{width:100%;max-width:min(450px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;overflow:auto;border:0;background:transparent;color:#e2e8f0}
+.acct-dlg::backdrop{background:rgba(2,6,23,.8);backdrop-filter:blur(2px)}
+.acct-card{display:grid;gap:12px;padding:18px}
+.acct-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.acct-kicker{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--cy);letter-spacing:.08em}
+.acct-h{font-family:'Orbitron',sans-serif;font-size:18px;font-weight:800;letter-spacing:.06em;color:#fff}
+.acct-x{min-width:42px;min-height:42px}
+.acct-lead{font-size:15.5px;line-height:1.4;color:#cbd5e1}
+.acct-note{padding:8px 10px;border:1px solid #334155;font-family:'Share Tech Mono',monospace;font-size:12px;line-height:1.45;color:#cbd5e1}
+.acct-note.warn{border-color:rgba(252,238,9,.5);background:rgba(252,238,9,.06)}
+.acct-note b,.acct-note code{color:var(--ye)}
+.acct-google{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;font-family:'Orbitron',sans-serif;font-size:12.5px;font-weight:700;letter-spacing:.06em;color:#1f2937;background:#f8fafc;border:1px solid #f8fafc;cursor:pointer}
+.acct-google:hover:not(:disabled){background:#e2e8f0}
+.acct-google:disabled,.acct-guest:disabled{opacity:.45;cursor:not-allowed}
+.acct-g{display:flex}
+.acct-or{display:flex;align-items:center;gap:10px;font-family:'Share Tech Mono',monospace;font-size:11px;color:#64748b}
+.acct-or::before,.acct-or::after{content:"";flex:1;height:1px;background:#1e293b}
+.acct-form{display:grid;gap:5px}
+.acct-form label,.acct-typed{font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:.06em;color:#94a3b8}
+.acct-row{display:flex;gap:6px}
+.acct-row .sel,.acct-card>.sel{flex:1;min-width:0;min-height:44px;font-size:15px}
+.acct-row .btn{flex-shrink:0;min-height:44px}
+.acct-sent{display:grid;gap:10px;padding:10px;border:1px solid rgba(5,213,170,.45);background:rgba(5,213,170,.06);font-size:14.5px;line-height:1.4;color:#cbd5e1}
+.acct-sent b{color:#fff;overflow-wrap:anywhere}
+.acct-move{display:flex;align-items:flex-start;gap:9px;font-size:14.5px;line-height:1.35;color:#e2e8f0;cursor:pointer}
+.acct-move input{flex-shrink:0;width:18px;height:18px;margin-top:1px;accent-color:var(--cy)}
+.acct-err{font-family:'Share Tech Mono',monospace;font-size:12.5px;color:#fda4af}
+.acct-privacy{font-size:13px;line-height:1.45;color:#94a3b8}
+.acct-guest{min-height:46px;font-family:'Orbitron',sans-serif;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:#cbd5e1;background:transparent;border:1px solid #334155;cursor:pointer}
+.acct-guest:hover{border-color:var(--cy);color:#fff}
+.acct-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:4px}
+.acct-actions .btn{min-width:120px;min-height:44px}
+.acct-danger{color:#fff;background:var(--cr);border-color:var(--cr)}
+.acct-danger:hover:not(:disabled){background:#ff4d86}
+
+/* ---------- notices ---------- */
+.acct-toast{position:fixed;left:50%;bottom:18px;z-index:10000;transform:translateX(-50%);width:max-content;max-width:min(540px,calc(100vw - 24px));padding:10px 14px;font-family:'Share Tech Mono',monospace;font-size:13px;line-height:1.4;color:#e2e8f0;background:#0b1426;border:1px solid var(--gr);box-shadow:0 0 18px rgba(5,213,170,.25)}
+.acct-toast[data-kind="warn"]{border-color:var(--ye);box-shadow:0 0 18px rgba(252,238,9,.2)}
+
+/* ---------- Career tab ---------- */
+.car-kicker{font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:.08em;color:var(--cy)}
+.car-h{margin:2px 0 10px;font-family:'Orbitron',sans-serif;font-size:13px;font-weight:700;letter-spacing:.04em;color:#fff}
+.car-note{margin-top:10px;font-family:'Share Tech Mono',monospace;font-size:11.5px;line-height:1.5;color:#64748b}
+.car-link{min-height:34px;padding:4px 2px;font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--cy);background:none;border:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.car-danger{color:#fda4af}
+
+/* profile */
+.car-prof{display:flex;align-items:center;gap:14px}
+.car-emb{flex-shrink:0;display:flex;filter:drop-shadow(0 0 10px rgba(0,240,255,.25))}
+.car-id{display:grid;flex:1;gap:5px;min-width:0}
+.car-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+.car-name b{font-family:'Orbitron',sans-serif;font-size:18px;font-weight:800;color:#fff;overflow-wrap:anywhere}
+.car-rename{display:flex;flex-wrap:wrap;gap:6px}
+.car-rename .sel{flex:1 1 150px;min-height:42px;font-size:15px}
+.car-rename .btn{min-height:42px}
+.car-rank{font-family:'Orbitron',sans-serif;font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--ye)}
+.car-xpbar{height:8px;background:#1e293b;overflow:hidden}
+.car-xpbar i{display:block;height:100%;background:linear-gradient(90deg,var(--gr),var(--ye))}
+.car-xptxt{font-family:'Share Tech Mono',monospace;font-size:12px;color:#94a3b8}
+.car-xptxt b{color:#e2e8f0}
+.car-ladder{display:flex;gap:4px;margin:12px 0 0;padding:0;list-style:none;overflow-x:auto}
+.car-ladder li{display:flex;opacity:.25}
+.car-ladder li.past{opacity:.6}
+.car-ladder li.on{opacity:1;filter:drop-shadow(0 0 6px rgba(252,238,9,.6))}
+.car-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 0}
+.car-stats div{padding:6px 8px;border:1px solid #1e293b;background:rgba(2,6,23,.6)}
+.car-stats dt{font-family:'Share Tech Mono',monospace;font-size:10.5px;letter-spacing:.06em;color:#64748b}
+.car-stats dd{font-family:'Orbitron',sans-serif;font-size:17px;font-weight:700;color:#fff}
+.car-acct{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:12px;padding-top:12px;border-top:1px solid #1e293b}
+.car-acct-line{display:flex;flex:1 1 100%;align-items:center;gap:8px;font-size:15px;color:#e2e8f0;overflow-wrap:anywhere}
+.car-acct-line b{color:#fff}
+.car-acct-sub{flex:1 1 100%;margin-top:-4px;font-family:'Share Tech Mono',monospace;font-size:12px;color:#94a3b8}
+.car-acct-hint{font-size:14px;color:#94a3b8}
+.car-acct .btn{min-height:42px}
+.car-signin{color:#fff;background:rgba(255,42,109,.85);border-color:var(--cr)}
+.car-signin:hover{background:var(--cr)}
+.car-dot{flex-shrink:0;width:9px;height:9px;border-radius:50%;background:#64748b}
+.car-dot[data-state="ok"]{background:var(--gr)}
+.car-dot[data-state="wait"]{background:var(--ye)}
+.car-dot[data-state="err"]{background:var(--cr)}
+.car-dz{margin-top:6px}
+
+/* best grades */
+.car-grid-wrap{overflow-x:auto}
+.car-grid{width:100%;min-width:430px;border-collapse:separate;border-spacing:4px;font-family:'Share Tech Mono',monospace;font-size:11px}
+.car-grid thead th{font-weight:400;letter-spacing:.05em;text-align:center;color:#94a3b8}
+.car-grid thead tr:first-child th{padding-bottom:3px;border-bottom:1px solid #334155;color:#e2e8f0}
+.car-grid tbody th{min-width:120px;padding-right:6px;font-size:12px;font-weight:400;line-height:1.25;text-align:left;color:#cbd5e1}
+.car-grid td{padding:0}
+.car-cell{display:flex;align-items:baseline;justify-content:center;gap:5px;width:100%;min-width:56px;min-height:42px;color:var(--g);background:color-mix(in srgb,var(--g) 10%,#020617);border:1px solid color-mix(in srgb,var(--g) 55%,transparent);cursor:pointer;transition:background .15s}
+.car-cell b{font-family:'Orbitron',sans-serif;font-size:18px;font-weight:800;line-height:40px}
+.car-cell small{font-family:'Orbitron',sans-serif;font-size:11px;font-weight:700}
+.car-cell:hover{background:color-mix(in srgb,var(--g) 22%,#020617)}
+.car-cell.empty{--g:#334155;align-items:center;font-size:16px;color:#475569}
+.car-cell.empty:hover{color:var(--cy);border-color:var(--cy)}
+
+/* chart */
+.car-chart-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px}
+.car-seg{display:flex}
+.car-seg .btn{min-height:40px}
+.car-seg .btn+.btn{border-left:0}
+.car-chart-box{min-height:40px;overflow:hidden}
+.car-chart-box svg{display:block}
+
+/* history */
+.car-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px;margin-bottom:10px}
+.car-f{display:grid;flex:1 1 150px;gap:3px;max-width:230px;font-family:'Share Tech Mono',monospace;font-size:10.5px;letter-spacing:.06em;color:#94a3b8}
+.car-f .sel{min-height:42px}
+.car-count{align-self:center;margin-left:auto;font-family:'Share Tech Mono',monospace;font-size:12px;color:#cbd5e1}
+.car-filters .btn{min-height:42px}
+.car-list{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.car-run{display:grid;grid-template-columns:118px minmax(0,1.3fr) 96px minmax(0,1.5fr) 132px auto;grid-template-areas:"when what grades nums xp again";align-items:center;gap:6px 12px;padding:8px 10px;border:1px solid #1e293b;border-left:3px solid rgba(0,240,255,.5);background:rgba(2,6,23,.55)}
+.car-run.drill{border-left-color:var(--pu)}
+.car-run:hover{border-color:#334155}
+.car-when{grid-area:when;font-family:'Share Tech Mono',monospace;font-size:12px;color:#94a3b8}
+.car-what{grid-area:what;display:grid;min-width:0}
+.car-kind{font-family:'Share Tech Mono',monospace;font-size:10.5px;letter-spacing:.08em;color:var(--cy)}
+.car-run.drill .car-kind{color:#d8b4fe}
+.car-what b{overflow:hidden;font-size:15px;font-weight:700;text-overflow:ellipsis;white-space:nowrap;color:#fff}
+.car-what small{font-family:'Share Tech Mono',monospace;font-size:11px;color:#94a3b8}
+.car-grades{grid-area:grades;display:flex;align-items:baseline;gap:6px}
+.car-g{display:inline-flex;align-items:baseline;gap:2px;font-family:'Orbitron',sans-serif;font-size:18px;font-weight:800;color:var(--g)}
+.car-g small{font-family:'Share Tech Mono',monospace;font-size:10px;font-weight:400;color:#64748b}
+.car-pct{font-family:'Orbitron',sans-serif;font-size:17px;font-weight:800;color:#e2e8f0}
+.car-pct small{font-size:11px}
+.car-pct-l{font-family:'Share Tech Mono',monospace;font-size:10.5px;color:#64748b}
+.car-nums{grid-area:nums;font-family:'Share Tech Mono',monospace;font-size:12px;line-height:1.45;color:#cbd5e1}
+.car-xp{grid-area:xp;display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;font-family:'Share Tech Mono',monospace;font-size:12px}
+.car-xp b{color:var(--ye)}
+.car-xp em{padding:0 5px;font-size:10.5px;font-style:normal;font-weight:700;color:#020617;background:var(--ye)}
+.car-xp i{font-style:normal;color:var(--ye)}
+.car-again{grid-area:again;min-height:42px;white-space:nowrap}
+.car-more{width:100%;min-height:44px;margin-top:10px}
+.car-empty{display:grid;justify-items:start;gap:10px;padding:16px;border:1px dashed #334155;font-size:15px;line-height:1.4;color:#cbd5e1}
+.car-empty .btn{min-height:44px}
+
+/* tablets and phones: each battle becomes a card */
+@media (max-width:1100px){
+  .car-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+  .car-run{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"what grades" "when when" "nums nums" "xp again";align-items:start;gap:4px 10px}
+  .car-grades{justify-content:flex-end}
+  .car-xp{align-self:center}
+}
+@media (max-width:480px){
+  .car-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .car-prof{gap:10px}
+  .car-emb svg{width:52px;height:52px}
+  .car-f{flex:1 1 40%;max-width:none}
+  .car-count{flex:1 1 100%;margin-left:0}
+  .car-grid tbody th{min-width:96px;font-size:11px}
+}
+/* the header chip on small phones: just the emblem and name, or only the emblem beside SIGN IN */
+@media (max-width:420px){
+  .acct-meta small{display:none}
+  .acct-chip{padding-right:9px}
+  .acct-chip.with-signin{padding-right:5px}
+  .acct-chip.with-signin .acct-meta{display:none}
+}

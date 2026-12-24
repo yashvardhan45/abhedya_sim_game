@@ -1,0 +1,592 @@
+// The player's career: every battle, personal bests, XP and rank.
+// Local-first: a finished battle is saved on this device straight away. Guests have one slot on the
+// device; each signed-in account gets its own slot, a cache of its history plus battles still waiting
+// to upload (cloud.ts does the syncing). Bests and XP survive trimming old battles from a slot.
+import { load, remove, save } from './storage';
+import { readSettings, type SimSettings } from './settings';
+import { better, isGrade, setupKey, type Best, type Grade, type SimCompleteDetail } from './records';
+
+export type GameMode = 'command' | 'gunner';
+export type RunKind = 'full' | 'drill';
+
+export interface RunStats {
+  /** defence score 0–1: the SHIELD % on the battle screen (salvos only) */
+  shield: number | null;
+  leak: number | null;
+  passed: number;
+  down: number;
+  shots: number;
+  decoys: number;
+  bm: number | null;
+  cm: number | null;
+  dr: number | null;
+  tgt: number | null;
+  hits: number;
+  crit: number;
+  jets: number;
+  jetsLost: number;
+  craters: number;
+  empty: string[];
+}
+
+export interface Run {
+  id: string;
+  at: string;
+  mode: GameMode;
+  kind: RunKind;
+  tier: number | null;
+  scenario: string;
+  asset: string;
+  posture: string;
+  /** names as the game showed them when the battle was fought */
+  labels: { scenario: string; asset: string; posture: string };
+  settings: SimSettings;
+  seed: number | null;
+  defence: Grade | null;
+  strike: Grade | null;
+  /** SHIELD % for a salvo, share of tracks stopped for a drill */
+  score: number | null;
+  xp: number;
+  pb: { defence: boolean; strike: boolean };
+  stats: RunStats;
+  /** uploaded to the signed-in account (always false for guests) */
+  synced: boolean;
+  /** moved over from the first save format, which kept only grades and leakers */
+  legacy?: boolean;
+}
+
+export interface Slot {
+  name: string;
+  /** newest first */
+  runs: Run[];
+  best: Record<string, Best>;
+  /** XP and battles no longer listed here (trimmed, or kept only online) */
+  xpBase: number;
+  battlesBase: number;
+  pulledAt: string | null;
+}
+
+interface Store {
+  active: string;
+  slots: Record<string, Slot>;
+}
+
+export interface RankInfo {
+  i: number;
+  name: string;
+  min: number;
+  next: number | null;
+  nextName: string | null;
+  /** 0–1 through the current rank */
+  progress: number;
+}
+
+/** Sent as 'records:saved' after a battle is stored. */
+export interface RecordSaved {
+  key: string;
+  improved: { defence: boolean; strike: boolean };
+  /** best grades for this setup (salvos only) */
+  best: Best | null;
+  run: Run;
+  xp: { gain: number; before: number; after: number; base: number; challenge: number };
+  rank: RankInfo;
+  rankUp: boolean;
+  /** saved to a signed-in account (it uploads in the background) */
+  account: boolean;
+}
+
+export type CareerEvent = { type: 'run'; run: Run } | { type: 'change' };
+
+export const GUEST = 'guest';
+export const DEFAULT_NAME = 'Commander';
+export const MAX_RUNS = 1000;
+const KEY = 'career';
+const VERSION = 1;
+
+// ---------- XP and ranks ----------
+export const RANKS: readonly { name: string; xp: number }[] = [
+  { name: 'RECRUIT', xp: 0 },
+  { name: 'OPERATOR', xp: 150 },
+  { name: 'CONTROLLER', xp: 400 },
+  { name: 'BATTERY CHIEF', xp: 900 },
+  { name: 'SECTOR CHIEF', xp: 1800 },
+  { name: 'COMMANDER', xp: 3500 },
+  { name: 'MARSHAL', xp: 6500 },
+  { name: 'ABHEDYA', xp: 12000 },
+];
+
+const BATTLE_XP = 30;
+const DEF_XP: Record<Grade, number> = { A: 70, B: 50, C: 30, D: 15, F: 0 };
+const STR_XP: Record<Grade, number> = { A: 30, B: 22, C: 15, D: 8, F: 0 };
+export const PB_XP = { defence: 20, strike: 10 };
+
+/** How much harder each attack pattern is than the baseline raid (100-trial averages, default shield). */
+export const PATTERN_X: Record<string, number> = { raid: 1, mass: 1.15, ru: 1.25, ir: 1.4, ua: 1.6, us: 1.7 };
+/** The shield preset for each defended asset (BMD, SAM, counter-drone), as the sim's PRESET button sets it. */
+export const PRESET: Record<string, [number, number, number]> = { city: [2, 2, 3], base: [0.5, 1.5, 2] };
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+
+/**
+ * XP multiplier for a salvo: tougher patterns, the airbase, thin magazines and a smaller shield than the
+ * preset raise it; a bigger shield lowers it, so maxing the sliders never pays. Rounded to 0.05.
+ */
+export function challenge(r: Pick<Run, 'scenario' | 'asset' | 'posture' | 'settings'>): number {
+  const p = PRESET[r.asset];
+  const sliders = (['sim-bmd', 'sim-sam', 'sim-cuas'] as const).map((k) => Number(r.settings[k]));
+  const shield = p && sliders.every((v) => Number.isFinite(v) && v > 0) ? clamp(sum(p) / sum(sliders), 0.5, 1.5) : 1;
+  const x = (PATTERN_X[r.scenario] ?? 1) * (r.asset === 'base' ? 1.1 : 1) * (r.posture === 'thin' ? 1.3 : 1) * shield;
+  return Math.round(clamp(x, 0.5, 3) * 20) / 20;
+}
+
+/** XP before the challenge multiplier and best bonuses. */
+export function baseXp(r: Pick<Run, 'kind' | 'defence' | 'strike' | 'score'>): number {
+  if (r.kind === 'drill') return 10 + Math.round((r.score ?? 0) / 10); // 10–20: a drill is one tier, a few minutes
+  return BATTLE_XP + (r.defence ? DEF_XP[r.defence] : 0) + (r.strike ? STR_XP[r.strike] : 0);
+}
+
+export function xpFor(
+  r: Pick<Run, 'kind' | 'scenario' | 'asset' | 'posture' | 'settings' | 'defence' | 'strike' | 'score'>,
+  pb = { defence: false, strike: false },
+): number {
+  if (r.kind === 'drill') return baseXp(r);
+  return Math.round(baseXp(r) * challenge(r)) + (pb.defence ? PB_XP.defence : 0) + (pb.strike ? PB_XP.strike : 0);
+}
+
+export function rankFor(xp: number): RankInfo {
+  let i = 0;
+  while (i + 1 < RANKS.length && xp >= RANKS[i + 1].xp) i++;
+  const min = RANKS[i].xp, next = RANKS[i + 1];
+  return {
+    i,
+    name: RANKS[i].name,
+    min,
+    next: next?.xp ?? null,
+    nextName: next?.name ?? null,
+    progress: next ? clamp((xp - min) / (next.xp - min), 0, 1) : 1,
+  };
+}
+
+// ---------- building runs ----------
+export function uuid(): string {
+  const c = globalThis.crypto;
+  if (typeof c?.randomUUID === 'function') return c.randomUUID();
+  // plain-http pages (a phone testing over the LAN) have no randomUUID; getRandomValues still works there
+  const b = new Uint8Array(16);
+  if (typeof c?.getRandomValues === 'function') c.getRandomValues(b);
+  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+export const emptyStats = (): RunStats => ({
+  shield: null, leak: null, passed: 0, down: 0, shots: 0, decoys: 0, bm: null, cm: null, dr: null, tgt: null,
+  hits: 0, crit: 0, jets: 0, jetsLost: 0, craters: 0, empty: [],
+});
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** A history entry from the sim's report (XP and best flags are added by addRun). */
+export function runFromDetail(d: SimCompleteDetail, settings: SimSettings, now: Date, id: string): Omit<Run, 'xp' | 'pb' | 'synced'> {
+  const m = d.metrics, i = d.info, full = d.mode === 'full';
+  const stats: RunStats = {
+    shield: full ? num(m.def) : null,
+    leak: full ? num(m.leak) : null,
+    passed: i?.passed ?? 0,
+    down: i?.down ?? 0,
+    shots: i?.shots ?? 0,
+    decoys: i?.decoys ?? 0,
+    bm: num(m.bm),
+    cm: num(m.cm),
+    dr: num(m.dr),
+    tgt: full ? num(m.tgt) : null,
+    hits: i?.dmg.hits ?? 0,
+    crit: i?.dmg.crit ?? 0,
+    jets: i?.jets ?? 0,
+    jetsLost: i?.dmg.jets ?? 0,
+    craters: i?.dmg.craters ?? 0,
+    empty: [...(i?.empty ?? [])],
+  };
+  const tracks = stats.down + stats.passed;
+  return {
+    id,
+    at: now.toISOString(),
+    mode: 'command',
+    kind: full ? 'full' : 'drill',
+    tier: full ? null : (d.tier ?? 1),
+    scenario: d.size,
+    asset: d.asset,
+    posture: d.posture,
+    labels: { scenario: i?.pattern ?? d.size, asset: i?.asset ?? d.asset, posture: i?.posture ?? d.posture },
+    settings: { ...settings },
+    seed: num(d.seed),
+    defence: full ? d.defence : null,
+    strike: full ? d.strike : null,
+    score: full ? (stats.shield === null ? null : Math.round(stats.shield * 100)) : tracks ? Math.round((stats.down / tracks) * 100) : null,
+    stats,
+  };
+}
+
+function addBest(prev: Best | undefined, r: Pick<Run, 'defence' | 'strike'>): Best {
+  const d = r.defence ?? 'F';
+  if (!prev) return { defence: d, strike: r.strike, runs: 1 };
+  return {
+    defence: better(d, prev.defence) ? d : prev.defence,
+    strike: better(r.strike, prev.strike) ? r.strike : prev.strike,
+    runs: prev.runs + 1,
+  };
+}
+
+const bestKey = (r: Pick<Run, 'asset' | 'scenario' | 'posture'>) => setupKey({ asset: r.asset, size: r.scenario, posture: r.posture });
+
+// ---------- the store ----------
+let store: Store | null = null;
+const subs = new Set<(e: CareerEvent) => void>();
+
+export function cleanName(s: string): string {
+  const t = String(s ?? '')
+    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24)
+    .trim();
+  return t || DEFAULT_NAME;
+}
+
+function newSlot(name = DEFAULT_NAME): Slot {
+  return { name, runs: [], best: {}, xpBase: 0, battlesBase: 0, pulledAt: null };
+}
+
+const isRun = (r: unknown): r is Run =>
+  !!r && typeof (r as Run).id === 'string' && typeof (r as Run).at === 'string' && typeof (r as Run).xp === 'number' && !!(r as Run).stats;
+
+function normSlot(s: Partial<Slot> | undefined): Slot {
+  return {
+    name: cleanName(typeof s?.name === 'string' ? s.name : ''),
+    runs: Array.isArray(s?.runs) ? s.runs.filter(isRun) : [],
+    best: s?.best && typeof s.best === 'object' ? s.best : {},
+    xpBase: Math.max(0, Number(s?.xpBase) || 0),
+    battlesBase: Math.max(0, Number(s?.battlesBase) || 0),
+    pulledAt: typeof s?.pulledAt === 'string' ? s.pulledAt : null,
+  };
+}
+
+interface RunV1 { at: string; asset: string; size: string; posture: string; defence: Grade; strike: Grade | null; leak: number | null }
+interface RecordsV1 { runs: RunV1[]; best: Record<string, Best> }
+
+/** The first save format kept the last 50 salvos and the bests per setup; carry both over. */
+export function migrateV1(v1: RecordsV1): Slot {
+  const slot = newSlot();
+  const old = Array.isArray(v1?.runs) ? v1.runs : [];
+  slot.runs = old
+    .filter((r) => r && isGrade(r.defence) && typeof r.at === 'string')
+    .map((r) => {
+      const base = {
+        kind: 'full' as const, scenario: String(r.size), asset: String(r.asset), posture: String(r.posture),
+        settings: {}, defence: r.defence, strike: isGrade(r.strike) ? r.strike : null, score: null,
+      };
+      return {
+        ...base, id: uuid(), at: r.at, mode: 'command' as const, tier: null,
+        labels: { scenario: base.scenario, asset: base.asset, posture: base.posture }, seed: null,
+        xp: xpFor(base), pb: { defence: false, strike: false },
+        stats: { ...emptyStats(), leak: num(r.leak) }, synced: false, legacy: true,
+      };
+    });
+  slot.best = v1?.best && typeof v1.best === 'object' ? { ...v1.best } : {};
+  // bests also count salvos older than the 50 that were kept: credit those with the base battle XP
+  const counted = Object.values(slot.best).reduce((a, b) => a + (Number(b?.runs) || 0), 0);
+  slot.battlesBase = Math.max(0, counted - slot.runs.length);
+  slot.xpBase = slot.battlesBase * BATTLE_XP;
+  return slot;
+}
+
+function db(): Store {
+  if (store) return store;
+  const saved = load<Partial<Store> | null>(KEY, VERSION, null);
+  const slots: Record<string, Slot> = {};
+  if (saved?.slots && typeof saved.slots === 'object') for (const [id, s] of Object.entries(saved.slots)) slots[id] = normSlot(s);
+  store = { active: typeof saved?.active === 'string' ? saved.active : GUEST, slots };
+  if (!saved) {
+    const v1 = load<RecordsV1 | null>('records', 1, null);
+    if (v1) {
+      store.slots[GUEST] = migrateV1(v1);
+      persist();
+      remove('records');
+    }
+  }
+  return store;
+}
+
+function slotOf(id: string): Slot {
+  const s = db();
+  return (s.slots[id] ??= newSlot(id === GUEST ? DEFAULT_NAME : (s.slots[GUEST]?.name ?? DEFAULT_NAME)));
+}
+
+/** Drops the oldest battles past `max`, keeping their XP; a signed-in slot never drops one not yet uploaded. */
+function trim(slot: Slot, guest: boolean, max = MAX_RUNS): void {
+  if (slot.runs.length <= max) return;
+  const keep: Run[] = [];
+  for (const [i, r] of slot.runs.entries()) {
+    if (i < max || (!guest && !r.synced)) keep.push(r);
+    else {
+      slot.xpBase += r.xp;
+      slot.battlesBase += 1;
+    }
+  }
+  slot.runs = keep;
+}
+
+function persist(): void {
+  const s = db();
+  if (save(KEY, VERSION, s)) return;
+  // storage is full: keep fewer old battles (bests and XP stay), then try once more
+  for (const [id, sl] of Object.entries(s.slots)) trim(sl, id === GUEST, 300);
+  save(KEY, VERSION, s);
+}
+
+function emit(e: CareerEvent): void {
+  for (const f of subs) f(e);
+}
+const changed = () => {
+  persist();
+  emit({ type: 'change' });
+};
+
+export function onCareer(fn: (e: CareerEvent) => void): () => void {
+  subs.add(fn);
+  return () => subs.delete(fn);
+}
+
+export const activeId = () => db().active;
+export const isGuest = () => db().active === GUEST;
+export const runs = (id = activeId()): readonly Run[] => slotOf(id).runs;
+export const bests = (id = activeId()): Readonly<Record<string, Best>> => slotOf(id).best;
+export const guestRuns = (): number => db().slots[GUEST]?.runs.length ?? 0;
+
+/** Switches whose career is shown: GUEST, or a signed-in account's id. */
+export function setActive(id: string): void {
+  const s = db();
+  slotOf(id);
+  if (s.active === id) return;
+  s.active = id;
+  changed();
+}
+
+export interface Summary {
+  id: string;
+  guest: boolean;
+  name: string;
+  xp: number;
+  battles: number;
+  salvos: number;
+  drills: number;
+  /** battles not yet uploaded to the account */
+  pending: number;
+  rank: RankInfo;
+}
+
+export function summary(id = activeId()): Summary {
+  const s = slotOf(id);
+  const xp = s.xpBase + sum(s.runs.map((r) => r.xp));
+  return {
+    id,
+    guest: id === GUEST,
+    name: s.name,
+    xp,
+    battles: s.battlesBase + s.runs.length,
+    salvos: s.runs.filter((r) => r.kind === 'full').length,
+    drills: s.runs.filter((r) => r.kind === 'drill').length,
+    pending: id === GUEST ? 0 : s.runs.filter((r) => !r.synced).length,
+    rank: rankFor(xp),
+  };
+}
+
+/** Stores a finished battle in the active career and reports XP, rank and bests. */
+export function addRun(d: SimCompleteDetail, settings: SimSettings = {}, now = new Date(), id = uuid()): RecordSaved {
+  const s = db(), slot = slotOf(s.active);
+  const before = summary().xp;
+  const base = runFromDetail(d, settings, now, id);
+  const full = base.kind === 'full', key = bestKey(base), prev = full ? slot.best[key] : undefined;
+  const improved = {
+    defence: !!prev && better(base.defence, prev.defence),
+    strike: !!prev && base.strike !== null && better(base.strike, prev.strike),
+  };
+  const run: Run = { ...base, xp: xpFor(base, improved), pb: improved, synced: false };
+  // newest first; normally it goes on top, but a clock that was set back must not scramble the history
+  const at = slot.runs.findIndex((r) => r.at <= run.at);
+  slot.runs.splice(at < 0 ? slot.runs.length : at, 0, run);
+  if (full) slot.best[key] = addBest(prev, run);
+  trim(slot, s.active === GUEST);
+  persist();
+  emit({ type: 'run', run });
+  const after = before + run.xp, rank = rankFor(after);
+  return {
+    key,
+    improved,
+    best: full ? slot.best[key] : null,
+    run,
+    xp: { gain: run.xp, before, after, base: baseXp(run), challenge: full ? challenge(run) : 1 },
+    rank,
+    rankUp: rank.i > rankFor(before).i,
+    account: s.active !== GUEST,
+  };
+}
+
+export function setName(name: string, id = activeId()): string {
+  const slot = slotOf(id), n = cleanName(name);
+  if (slot.name !== n) {
+    slot.name = n;
+    changed();
+  }
+  return n;
+}
+
+/** Moves the guest's battles into an account (they upload with the next sync). Returns how many moved. */
+export function moveGuestTo(uid: string): number {
+  const s = db(), g = s.slots[GUEST];
+  if (!g?.runs.length || uid === GUEST) return 0;
+  const u = slotOf(uid), have = new Set(u.runs.map((r) => r.id));
+  const moved = g.runs.filter((r) => !have.has(r.id)).map((r) => ({ ...r, synced: false }));
+  for (const r of [...moved].reverse()) if (r.kind === 'full') u.best[bestKey(r)] = addBest(u.best[bestKey(r)], r);
+  u.runs = [...moved, ...u.runs].sort((a, b) => b.at.localeCompare(a.at));
+  s.slots[GUEST] = newSlot(g.name);
+  trim(u, false);
+  changed();
+  return moved.length;
+}
+
+/**
+ * Merges an account's battles from the server into its slot. `totals` (all battles online, which may be
+ * more than were downloaded) keeps XP and the battle count exact.
+ */
+export function mergeRemote(uid: string, remote: Run[], totals?: { battles: number; xp: number }, now = new Date()): void {
+  const u = slotOf(uid), byId = new Map(u.runs.map((r) => [r.id, r]));
+  for (const r of remote) {
+    const mine = byId.get(r.id);
+    if (mine) {
+      mine.synced = true;
+      continue;
+    }
+    const run = { ...r, synced: true };
+    byId.set(r.id, run);
+    if (run.kind === 'full') u.best[bestKey(run)] = addBest(u.best[bestKey(run)], run);
+  }
+  u.runs = [...byId.values()].sort((a, b) => b.at.localeCompare(a.at));
+  trim(u, false);
+  if (totals) {
+    const listed = u.runs.filter((r) => r.synced);
+    u.xpBase = Math.max(0, totals.xp - sum(listed.map((r) => r.xp)));
+    u.battlesBase = Math.max(0, totals.battles - listed.length);
+  }
+  u.pulledAt = now.toISOString();
+  changed();
+}
+
+export const unsynced = (uid: string): Run[] => (uid === GUEST ? [] : slotOf(uid).runs.filter((r) => !r.synced));
+
+export function markSynced(uid: string, ids: string[]): void {
+  const set = new Set(ids);
+  let n = 0;
+  for (const r of slotOf(uid).runs) {
+    if (!set.has(r.id) || r.synced) continue;
+    r.synced = true;
+    n++;
+  }
+  if (n) changed();
+}
+
+/** After signing out: forget the account's history on this device, except battles still waiting to upload. */
+export function leaveSlot(uid: string): void {
+  const s = db(), u = s.slots[uid];
+  if (!u || uid === GUEST) return;
+  const keep = u.runs.filter((r) => !r.synced);
+  if (!keep.length) delete s.slots[uid];
+  else {
+    const rest = newSlot(u.name);
+    rest.runs = keep;
+    for (const r of [...keep].reverse()) if (r.kind === 'full') rest.best[bestKey(r)] = addBest(rest.best[bestKey(r)], r);
+    s.slots[uid] = rest;
+  }
+  if (s.active === uid) s.active = GUEST;
+  changed();
+}
+
+/** After deleting the account: remove everything of it from this device. */
+export function deleteSlot(uid: string): void {
+  const s = db();
+  if (uid === GUEST) return;
+  delete s.slots[uid];
+  if (s.active === uid) s.active = GUEST;
+  changed();
+}
+
+/** Clears the guest history on this device (the name stays). */
+export function clearGuest(): void {
+  const s = db();
+  s.slots[GUEST] = newSlot(s.slots[GUEST]?.name ?? DEFAULT_NAME);
+  changed();
+}
+
+// ---------- browsing the history ----------
+export interface RunFilter {
+  kind: 'all' | RunKind;
+  scenario: string;
+  asset: string;
+  period: 'all' | 'day' | 'week' | 'month';
+}
+export const NO_FILTER: RunFilter = { kind: 'all', scenario: 'all', asset: 'all', period: 'all' };
+
+export function filterRuns(list: readonly Run[], f: RunFilter, now = new Date()): Run[] {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  const since = { all: 0, day: day.getTime(), week: now.getTime() - 7 * 864e5, month: now.getTime() - 30 * 864e5 }[f.period];
+  return list.filter(
+    (r) =>
+      (f.kind === 'all' || r.kind === f.kind) &&
+      (f.scenario === 'all' || r.scenario === f.scenario) &&
+      (f.asset === 'all' || r.asset === f.asset) &&
+      (!since || Date.parse(r.at) >= since),
+  );
+}
+
+// ---------- wiring ----------
+/** Saves every finished battle (salvos and drills) and tells the battle screen what it earned. */
+export function initCareer(): void {
+  db(); // loads, and carries over the first save format
+  addEventListener('sim:complete', (e) => {
+    const d = (e as CustomEvent<SimCompleteDetail>).detail;
+    if (!d || (d.mode !== 'full' && d.mode !== 'drill')) return;
+    const res = addRun(d, readSettings());
+    dispatchEvent(new CustomEvent<RecordSaved>('records:saved', { detail: res }));
+    summaryLine(res);
+  });
+}
+
+function summaryLine(res: RecordSaved): void {
+  const el = document.getElementById('sim-summary');
+  if (!el) return;
+  const line = document.createElement('div');
+  line.className = 'mt-2 border-t border-slate-800 pt-2 text-[#FCEE09]';
+  const parts: string[] = [];
+  if (res.best) {
+    const tags = [res.improved.defence && 'NEW BEST DEFENCE', res.improved.strike && 'NEW BEST STRIKE'].filter(Boolean);
+    parts.push(
+      `Personal best for this setup: defence ${res.best.defence}` +
+        (res.best.strike ? ` · strike ${res.best.strike}` : '') +
+        ` · ${res.best.runs} run${res.best.runs === 1 ? '' : 's'}` +
+        (tags.length ? ` — ${tags.join(' · ')}!` : ''),
+    );
+  }
+  parts.push(`+${res.xp.gain} XP · ${res.rank.name}${res.rankUp ? ' (rank up!)' : ''}`);
+  line.textContent = parts.join(' · ');
+  el.appendChild(line);
+}
+
+/** Tests only: forget the loaded store so the next call reads storage again. */
+export function _resetCareer(): void {
+  store = null;
+  subs.clear();
+}

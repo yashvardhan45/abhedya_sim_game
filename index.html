@@ -23,10 +23,12 @@
         <p class="font-mono-tech text-[11px] text-slate-400 hidden sm:block">DEFEND · MONITOR · STRIKE · RETURN — concept visualiser, target state 2035</p>
       </div>
     </div>
-    <div class="flex items-center gap-2 font-mono-tech text-[11px] shrink-0">
+    <div class="flex flex-wrap items-center justify-end gap-2 font-mono-tech text-[11px] max-w-full">
       <span class="tag" style="color:#FCEE09;border-color:#FCEE0966;background:#FCEE0912">NOTIONAL DATA · NOT LIVE</span>
       <span class="tag hidden md:inline-block" style="color:#05D5AA;border-color:#05D5AA66">29 SYSTEMS</span>
       <span class="tag hidden lg:inline-block" style="color:#00F0FF;border-color:#00F0FF66">5 SHIELD TIERS</span>
+      <button id="acct-chip" type="button" class="acct-chip" title="Your career: rank, XP and battle history"><span class="acct-emb" aria-hidden="true"></span><span class="acct-meta"><b id="acct-name">Commander</b><small id="acct-sub">RECRUIT · GUEST</small></span><i class="acct-dot" aria-hidden="true"></i></button>
+      <button id="acct-signin" type="button" class="btn acct-signin" hidden>SIGN IN</button>
     </div>
   </div>
   <nav class="max-w-[1440px] mx-auto px-2 sm:px-4 flex flex-wrap border-t border-[#00F0FF]/20 bg-[#050B18]/90" role="tablist" aria-label="Dashboard sections">
@@ -35,6 +37,7 @@
     <button role="tab" onclick="switchTab('armory')" id="btn-armory" class="nav-tab">03 // ARMORY (29)</button>
     <button role="tab" onclick="switchTab('bases')" id="btn-bases" class="nav-tab">04 // BUNKERS · FLEET · CYBER</button>
     <button role="tab" onclick="switchTab('reality')" id="btn-reality" class="nav-tab">05 // REALITY CHECK</button>
+    <button role="tab" onclick="switchTab('career')" id="btn-career" class="nav-tab">06 // CAREER</button>
   </nav>
 </header>
 
@@ -104,6 +107,7 @@
       <div class="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 shrink-0">
         <button id="sim-go" class="col-span-3 px-4 py-2.5 bg-[#FF2A6D] hover:bg-[#FF2A6D]/80 text-white font-orbitron text-xs font-bold tracking-wider shadow-[0_0_15px_rgba(255,42,109,.5)]">▶ LAUNCH SALVO</button>
         <button id="sim-drill" class="btn">▶ DRILL T1</button>
+        <button id="sim-popout" class="btn hidden" title="Open the battle in its own window, e.g. on a second screen">⧉ NEW WINDOW</button>
         <button id="sim-pause" class="btn" disabled>⏸ PAUSE</button>
         <button id="sim-reset" class="btn">↺ RESET</button>
       </div>
@@ -142,7 +146,7 @@
         <div class="flex gap-1" id="view-btns" aria-label="Camera"></div>
       </div>
       <div id="sim-status" class="font-mono-tech text-xs text-[#05D5AA] min-h-[18px] mb-1 truncate" aria-live="polite">STANDBY</div>
-      <div class="relative"><canvas id="sim-canvas" class="block w-full bg-[#030916] border border-slate-800 rounded cursor-crosshair" style="height:auto" role="img" aria-label="Animated cross-section: hostile salvo from the west, five interception tiers, and the Indian counter-strike. Tap a track to inspect it. Every event is also listed in the text log."></canvas>
+      <div id="sim-stage" class="relative"><canvas id="sim-canvas" class="block w-full bg-[#030916] border border-slate-800 rounded cursor-crosshair" style="height:auto" role="img" aria-label="Animated cross-section: hostile salvo from the west, five interception tiers, and the Indian counter-strike. Tap a track to inspect it. Every event is also listed in the text log."></canvas>
         <div id="sim-pick" class="hidden absolute z-10 w-[250px] max-w-[85%] bg-[#030712]/95 border border-[#00F0FF]/60 p-2 font-mono-tech text-[11.5px] text-slate-200 leading-snug shadow-[0_0_18px_rgba(0,240,255,.25)] space-y-0.5"></div></div>
       <div class="font-mono-tech text-[11px] text-slate-400 mt-2 mb-1">COMMANDER ACTIONS <span class="text-slate-500">· live, during a full salvo</span></div>
       <div id="sim-actions" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5"></div>
@@ -270,6 +274,23 @@
     <div class="font-orbitron text-sm font-bold text-[#FF2A6D] mb-3">RED FLAGS IN THE CONCEPT</div>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="red-flags"></div>
   </div>
+</section>
+
+<!-- ================= TAB 6: CAREER ================= -->
+<section id="tab-career" class="hidden space-y-4">
+  <div class="cyber-panel p-3 sm:p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+    <div class="min-w-0">
+      <span class="font-mono-tech text-xs text-[#00F0FF]">CAREER · EVERY BATTLE YOU HAVE FOUGHT</span>
+      <h2 class="font-orbitron text-sm sm:text-lg font-bold text-white leading-snug">YOUR RECORD: RANK, BEST GRADES AND BATTLE HISTORY</h2>
+    </div>
+    <p id="car-where" class="font-mono-tech text-xs text-slate-400 lg:text-right"></p>
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+    <div id="car-profile" class="lg:col-span-5 cyber-panel p-4" aria-live="polite"></div>
+    <div id="car-bests" class="lg:col-span-7 cyber-panel p-3 sm:p-4 min-w-0"></div>
+  </div>
+  <div id="car-chart" class="cyber-panel p-3 sm:p-4"></div>
+  <div id="car-history" class="cyber-panel p-3 sm:p-4"></div>
 </section>
 </main>
 

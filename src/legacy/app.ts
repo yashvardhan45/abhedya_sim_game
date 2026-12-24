@@ -8,13 +8,14 @@ import { ZBTN } from './zoom';
 import { SIM } from './sim';
 
 // ===================== APP SHELL =====================
-const TABS=['map','sim','armory','bases','reality'];
+const TABS=['map','sim','armory','bases','reality','career'];
 // tap-to-enlarge for diagrams: opens a copy of the drawing large in a scrollable overlay (pinch-zoom works there too)
 function switchTab(t){
   TABS.forEach(id=>{document.getElementById('tab-'+id).classList.toggle('hidden',id!==t);
     const b=document.getElementById('btn-'+id),on=id===t;b.setAttribute('aria-selected',on);
     b.className='nav-tab px-2.5 sm:px-4 py-2 sm:py-2.5 font-orbitron text-[10px] sm:text-[11px] font-bold tracking-wide border-b-2 whitespace-nowrap transition '+(on?'border-[#00F0FF] text-[#00F0FF] bg-[#00F0FF]/10':'border-transparent text-slate-400 hover:text-white')});
   if(t==='sim')SIM.wake();if(t==='map')MAP.draw();
+  dispatchEvent(new CustomEvent('tab:change',{detail:t})); // lets newer modules (the Career tab) render on show
   scrollTo({top:0});
 }
 const ARM=(()=>{

@@ -1,11 +1,15 @@
 # Abhedya — Air Defence Command
 
+[![CI](https://github.com/yashvardhan45/abhedya_sim_game/actions/workflows/ci.yml/badge.svg)](https://github.com/yashvardhan45/abhedya_sim_game/actions/workflows/ci.yml)
+
 **A fictional air-defence strategy and tower-defence simulation game.**
 *Abhedya* (अभेद्य) is Sanskrit for "impenetrable".
 Build a layered shield, survive realistic missile and drone salvos, hunt the launchers, and strike back.
 
+**Play in your browser: [yashvardhan45.github.io/abhedya_sim_game](https://yashvardhan45.github.io/abhedya_sim_game/)**
+
 > Status: **pre-alpha**. The game is being grown out of a concept dashboard for India's *Mission Sudarshan Chakra*.
-> Today it runs as a playable battle simulator; the strategy, progression and campaign layers are in development.
+> Today it runs as a playable battle simulator with ranks, XP and a battle history; the strategy and campaign layers are in development.
 
 ---
 
@@ -23,6 +27,14 @@ launch on warning or wait for a confirmed back-plot.
 The setting is **fictional**. Defence systems are inspired by real Indian programmes, but the world,
 nations and campaign are invented. This project is not affiliated with the Government of India, DRDO
 or any armed force, and none of its numbers are official.
+
+### Two ways to play
+
+- **Command mode** *(playable)*: run the five-tier shield from a full-screen strategic battle screen.
+- **Gunner mode** *(planned)*: first-person 3D. Take the anti-aircraft gun or the counter-drone kit and stop a drone swarm yourself.
+- **Career** *(built for Command mode)*: every battle is saved to your history with XP and a rank. Sign in to keep it on any device.
+
+Full design: [docs/GAME_PLAN.md](docs/GAME_PLAN.md).
 
 ### Core loop (target design)
 
@@ -53,37 +65,42 @@ or any armed force, and none of its numbers are official.
   cluster warheads, battery damage, and a counter-strike with CEP-based impacts.
 - **Live commander actions**: scramble CAP, radars dark, EW surge, strike now, per-tier rules of engagement,
   tap-to-inspect any track or site.
-- **After-action grades** for defence and strike, a 100-trial averaging mode, and **saved settings and personal bests**.
+- **Full-screen battle screen**: launch a salvo or a tier drill and the battle fills the window. A live shield
+  score and per-tier magazines, a kill feed, stage banners, screen flashes and shake; a pause menu (Esc),
+  speed 0.5–4× (1× runs at half the model's speed, so there is time to follow and react), fullscreen,
+  large touch-friendly controls with keyboard shortcuts (1–4 actions, C camera), a "turn your phone sideways"
+  prompt, and a **New window** pop-out for a second screen. Browser Back leaves the battle; `?battle=full`
+  links open on it.
+- **Layered, positional sound**: each launch, intercept and impact is placed left to right and near to far
+  from the defended asset, with a generated reverb; an ambience and tension drone that swell with the raid;
+  and a mixer that keeps big moments clear in a swarm. Frequent sounds are pre-rendered once so phones keep up.
+- **Debrief** with defence and strike grades, key stats, your personal best for that setup, a tip for next time,
+  and the XP you earned and how it was worked out; a 100-trial averaging mode, and saved settings.
+- **Career tab**: rank and XP across eight ranks (Recruit to Abhedya), a best-grades grid for all 24 setups,
+  a chart of grades over time, and a history of every battle with filters (salvo or drill, pattern, place, date).
+  **Play again** loads any past battle's setup. XP rewards harder patterns, the airbase, thin magazines and a
+  smaller shield, so maxing every slider earns less, not more.
+- **Sign-in (optional)** with Google or an emailed link, no passwords. Guests keep playing as before, with their
+  history on the device; on first sign-in they choose whether to move it into the account. Battles fought offline
+  upload later. Players can rename themselves and delete the account and all its data. Needs a Supabase project:
+  see [Online accounts](#online-accounts-optional).
 - **Interactive India map** built from real boundary data, with true-scale range rings.
 - **Armory**: 29 to-scale schematics with specifications; **fleet and missile-city** cutaways.
 - Works on phones (adaptive canvas camera, tap-to-enlarge diagrams).
 
 ## Roadmap
 
-**Phase 1: first playable slice**
-- [ ] Top-down battlefield on the map: place batteries within a budget, terrain masks low flyers
-- [ ] Three-mission mini-campaign with fictional briefings
-- [ ] Mission save/resume
-- [ ] Sound and impact feedback (flashes, shake, kill feed)
-- [ ] Guided tutorial missions replacing explanatory text
+Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playable build.
 
-**Phase 2: depth and progression**
-- [ ] Research tree following real development timelines (e.g. long-range SAM M1 → M3, 30 kW → 300 kW laser)
-- [ ] Arsenal shop and upgrades, using the existing blueprints
-- [ ] Fog of war and track classification
-- [ ] Supply chain: factories, convoys, reloads (and enemy strikes on them)
-- [ ] Star ratings, commander perks, persistent base damage
-
-**Phase 3: variety and replayability**
-- [ ] Theatres: western desert, high Himalaya, maritime/island chain, space (ASAT duels)
-- [ ] Modifiers: monsoon, night, GPS jamming, two-front attacks, sabotage
-- [ ] Attacker mode: design a salvo to beat an AI shield
-- [ ] Endless mode, daily seeded challenge, local leaderboard
-- [ ] Scenario editor with shareable codes
-
-**Later**
-- [ ] Asynchronous multiplayer (your defence vs a friend's salvo)
-- [ ] Installable desktop/mobile builds
+| Phase | Goal | Highlights |
+|---|---|---|
+| 0 | Foundations **(tests and deploy built)** | Tests and deploy on every push, hosted playable build; code style tools to come |
+| 1 | Battle screen **(built)** | Briefing → full-screen battle → debrief; pause menu; fullscreen; sound and impact effects |
+| 2 | Sign-in and history **(built)** | Google or email-link sign-in, guest mode, battle history, personal bests, grade chart, XP and ranks |
+| 3 | Gunner mode prototype | First-person AA gunner, four drone types, five waves, score saved to history |
+| 4 | Gunner mode, full | Counter-drone specialist role, night and weather, phone and gamepad controls, XP and unlocks |
+| 5 | Command mode depth | Place batteries on the map within a budget, fictional campaign, research tree, fog of war |
+| 6 | Variety and community | New theatres, modifiers, attacker mode, scenario editor, leaderboards, installable app |
 
 ---
 
@@ -99,31 +116,35 @@ or any armed force, and none of its numbers are official.
 | Map and diagrams | **SVG** | Crisp, zoomable vector art for the India map and to-scale schematics. |
 | UI styling | **Tailwind CSS 3** + custom theme | Fast cyberpunk HUD styling, compiled at build time. |
 | Fonts | **Fontsource** (Orbitron, Rajdhani, Share Tech Mono) | Bundled locally, so the game works offline. |
-| Saves | **localStorage** with a versioned wrapper | Settings and records survive reloads; format changes never crash the game. |
-| Tests | **Vitest** + **jsdom** | Headless runs of the battle model guard its calibration bands. |
+| Saves | **localStorage** with a versioned wrapper | Settings and the career survive reloads; format changes never crash the game. |
+| Accounts and database | **Supabase** (Postgres, Auth) via `@supabase/supabase-js` | Optional. Google and email-link sign-in, row-level security so each player reaches only their own rows. Loaded only when configured. |
+| Charts and emblems | **SVG** in our own code | The grade chart and rank emblems: no chart library. |
+| Audio | **Web Audio API** | Every sound is synthesised in code (layers, stereo placement, generated reverb, adaptive ambience): nothing to download or license. |
+| Battle screen | **Fullscreen API**, **History API** | Full-window play; Back leaves a battle; shareable battle links. |
+| Tests | **Vitest** + **jsdom** | Headless runs of the battle model guard its calibration bands; UI and sync tests run against a stand-in server. |
+| Tests and hosting | **GitHub Actions** + **GitHub Pages** | Every push and pull request is tested and built on a clean machine; `main` deploys itself. |
 | Version control | **Git** / GitHub | |
 
 ### Planned or under evaluation
 
 | Area | Candidate | When / why |
 |---|---|---|
-| Game rendering | **PixiJS** (WebGL) or **Phaser 3** | Phase 1: map-based battlefield, particles, sprites, camera. |
-| Audio | **Web Audio API** / **Howler.js** | Phase 1: layered SFX and alerts. |
-| Game state | Small typed store (e.g. **Zustand** vanilla) or ECS (**bitECS**) | As missions and progression add shared state. |
-| Heavy simulation | **Web Workers** | Monte Carlo trials and AI planning off the main thread. |
-| Saves at scale | **IndexedDB** (via **idb**) | Campaign saves, replays, scenario libraries. |
-| Code quality | **ESLint** + **Prettier** | Consistent style across contributors. |
-| End-to-end tests | **Playwright** | Click-through tests of missions on desktop and phone sizes. |
-| CI / hosting | **GitHub Actions** + **GitHub Pages** | Test on every push; auto-deploy a playable build. |
-| Offline / install | **vite-plugin-pwa** | Installable web app that plays offline. |
-| Native builds | **Tauri** (desktop), **Capacitor** (Android/iOS) | Store-ready builds from the same code. |
-| Multiplayer | **Supabase** or **Firebase** | Async challenges and leaderboards. |
+| Pages | **Vite multi-page** (Gunner mode) | Phase 3: a separate page, so the 3D engine never loads with the briefing. |
+| Code quality | **ESLint** + **Prettier** | Phase 0: consistent style. |
+| End-to-end tests | **Playwright** | Phase 1: click-through tests on desktop and phone sizes. |
+| 3D audio | **Web Audio API** panner nodes | Phase 3: positional sound in Gunner mode. |
+| 3D engine | **Babylon.js** (or Three.js) | Phase 3: first-person Gunner mode. |
+| 3D models | **glTF** from CC0 packs + **Blender** | Phase 3: guns, drones, locations. |
+| Input | **Pointer Lock**, **Gamepad**, touch, device tilt | Phase 3–4: aiming on desktop, controllers and phones. |
+| Heavy simulation | **Web Workers** | Monte Carlo trials and AI off the main thread. |
+| Offline / install | **vite-plugin-pwa** | Phase 6: installable web app. |
+| Store builds | **Tauri** (desktop), **Capacitor** (Android/iOS) | Phase 6: store-ready builds from the same code. |
 
 ---
 
 ## Getting started
 
-Requires **Node.js 20+**.
+Requires **Node.js 20 or newer**; 22 or 24 is recommended (Node 20 reached end of life in April 2026, and CI runs on 24).
 
 ```bash
 git clone https://github.com/yashvardhan45/abhedya_sim_game.git
@@ -135,10 +156,55 @@ npm run dev        # play at http://localhost:5173
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server with hot reload |
-| `npm test` | Battle-model calibration and save tests |
+| `npm test` | Battle-model calibration, career, sync and screen tests |
 | `npm run typecheck` | TypeScript check |
 | `npm run build` | Production build into `dist/` |
 | `npm run preview` | Serve the production build locally |
+
+### Deployment
+
+Every push and pull request runs the [CI workflow](.github/workflows/ci.yml) on a fresh Linux machine:
+a clean `npm ci`, the tests, the type check and a production build. Each push to `main` then publishes the
+build to GitHub Pages at **https://yashvardhan45.github.io/abhedya_sim_game/**. Pull requests are checked but
+never deployed.
+
+One-time setup: in the repository's **Settings → Pages**, set *Build and deployment → Source* to
+**GitHub Actions**. A failed run can be retried from the Actions tab.
+
+### Online accounts (optional)
+
+The game runs fully without this: battles and the career are saved on the device. To let players sign in and
+keep their career on any device, connect a free [Supabase](https://supabase.com) project:
+
+1. **Create a project** at supabase.com.
+2. **Create the tables:** open the dashboard's SQL Editor, paste [`supabase/schema.sql`](supabase/schema.sql)
+   and run it. It creates `profiles` and `runs` with row-level security (each player reaches only their own
+   rows) and two functions: `my_totals` (battle count and XP) and `delete_my_account`. Running it again is safe.
+3. **Allow the game's addresses:** in Authentication → URL Configuration, set the Site URL to
+   `https://yashvardhan45.github.io/abhedya_sim_game/`, and add both that address and `http://localhost:5173/**`
+   to the redirect URLs.
+4. **Google sign-in:** in Google Cloud Console create an OAuth client (type *Web application*) and add the
+   callback URL shown on Supabase's Google provider page (`https://<project-ref>.supabase.co/auth/v1/callback`)
+   as an authorised redirect URI. Then enable the Google provider in Supabase and paste the client ID and
+   secret there. The secret stays in the Supabase dashboard, never in this repository.
+5. **Email links** work out of the box, with two limits of Supabase's built-in email: it only delivers to
+   members of your Supabase team, and only 2 emails an hour. Before inviting players, set up custom SMTP
+   (Authentication → Emails), which lifts both. To also send a 6-digit code (handy when the email is opened on
+   another device), add `{{ .Token }}` to the *Magic Link* and *Confirm signup* templates; on new free projects
+   the templates can only be edited once custom SMTP is set up.
+6. **Connect the game:** copy `.env.example` to `.env.local` and fill in the Project URL and the
+   **publishable** key (`sb_publishable_…`, or the older *anon* key). Restart `npm run dev`; a SIGN IN button
+   appears in the header.
+
+Both values in `.env.local` are public by design: they end up in the game's JavaScript, and row-level security
+is what protects the data. `.env.local` is still git-ignored. **Never** put a `service_role` or secret key in it,
+or in any `VITE_` variable.
+
+**On the hosted game:** add the same two values as repository **variables** (Settings → Secrets and variables →
+Actions → *Variables* tab), named `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. The next deploy
+switches sign-in on; without them the hosted game simply has no SIGN IN button.
+
+Without `.env.local`, `npm run dev` shows the sign-in screen as a greyed-out preview, and production builds hide it.
 
 ## Project structure
 
@@ -148,7 +214,17 @@ src/main.ts           entry point: fonts, styles, boot
 src/core/             typed game layer (new code goes here)
   storage.ts            versioned localStorage saves
   settings.ts           remembered simulator setup
-  records.ts            run history and personal bests
+  records.ts            grade types and helpers
+  career.ts             local-first career: battle history, bests, XP and ranks, guest and account slots
+  cloud.ts              optional Supabase sign-in and sync (loaded only when configured)
+src/game/             the game screens
+  battle.ts             full-screen battle screen: layout, pause menu, links, pop-out
+  feedback.ts           kill feed, banners, flashes, shake
+  audio.ts              synthesised sound: mixer, positional effects, ambience
+  debrief.ts            after-action screen, tips and XP
+  career-page.ts        Career tab: profile, best-grades grid, grade chart, history
+  account.ts            header chip, sign-in screen, confirmations
+  chart.ts              SVG grade chart and rank emblems
 src/legacy/           modules ported from the original dashboard
   sim.ts                battle model + canvas renderer
   map.ts, geo.ts        interactive India map and boundary data
@@ -156,7 +232,10 @@ src/legacy/           modules ported from the original dashboard
   blueprints.ts         to-scale schematics
   fleet.ts              transport-fleet roles and missile city
   app.ts, zoom.ts       tabs, armory, reality check, enlarge overlay
-src/styles/main.css   theme
+src/styles/            theme (main.css), battle screen (battle.css), career and sign-in (career.css)
+supabase/schema.sql   tables, row-level security and functions for online accounts
+.github/workflows/    CI: tests and build on every push, deploy to GitHub Pages
+.env.example          the two settings that switch online accounts on
 tests/                Vitest tests
 docs/CALIBRATION.md   real-world benchmarks behind the model
 original/index.html   the original single-file dashboard, for reference
@@ -165,8 +244,16 @@ original/index.html   the original single-file dashboard, for reference
 ### Architecture notes
 
 - **Model and game are decoupled.** The battle model announces each finished run with a `sim:complete`
-  window event (`{ mode, asset, size, posture, defence, strike, metrics }`). Progression, rewards and
-  saves listen to that event rather than editing the model.
+  window event (`{ mode, tier, seed, asset, size, posture, defence, strike, metrics, info }`). Progression,
+  rewards and saves listen to that event rather than editing the model.
+- **Local first.** Every battle is saved on the device before anything else happens, so the game never waits
+  on the network. Online sync is an adapter on top: it uploads in batches with ids made on the device (so a
+  retry can never double a battle), retries every 30 seconds and when the connection returns, and on sign-out
+  keeps only battles that have not uploaded yet.
+- **The battle screen reuses the sim's own markup.** Entering a battle moves the canvas and live panels
+  into a full-window layout and puts each back on exit. The sim reports what happens through
+  presentation-only hooks (`SIM.onFx`, `SIM.snap`) that never touch its random draws, so the kill feed,
+  sound and effects cannot change a result.
 - **Deterministic runs.** Simulations are seeded, so tests, replays and daily challenges are reproducible.
 - **Gradual typing.** Files in `src/legacy/` carry `// @ts-nocheck`; remove it and add types when a file is reworked.
 - **Calibration is guarded.** If you change kill probabilities or attack patterns, run `npm test`

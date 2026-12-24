@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { better, recordRun, type Records, type SimCompleteDetail } from '../src/core/records';
+import { better, isGrade, setupKey } from '../src/core/records';
 import { load, save } from '../src/core/storage';
 
-const run = (defence: SimCompleteDetail['defence'], strike: SimCompleteDetail['strike']): SimCompleteDetail => ({
-  mode: 'full', asset: 'city', size: 'ru', posture: 'full', defence, strike, metrics: { leak: 3 },
-});
-
-describe('records', () => {
+describe('grades', () => {
   it('ranks grades', () => {
     expect(better('A', 'B')).toBe(true);
     expect(better('F', 'D')).toBe(false);
@@ -14,19 +10,11 @@ describe('records', () => {
     expect(better(null, 'C')).toBe(false);
   });
 
-  it('first run sets the best without calling it an improvement', () => {
-    const r = recordRun({ runs: [], best: {} }, run('C', 'B'));
-    expect(r.best).toEqual({ defence: 'C', strike: 'B', runs: 1 });
-    expect(r.improved).toEqual({ defence: false, strike: false });
-  });
-
-  it('keeps the better grade of each kind and flags improvements', () => {
-    let rec: Records = { runs: [], best: {} };
-    rec = recordRun(rec, run('C', 'B')).records;
-    const r = recordRun(rec, run('A', 'D'));
-    expect(r.best).toEqual({ defence: 'A', strike: 'B', runs: 2 });
-    expect(r.improved).toEqual({ defence: true, strike: false });
-    expect(r.records.runs).toHaveLength(2);
+  it('knows a grade and builds setup keys', () => {
+    expect(isGrade('B')).toBe(true);
+    expect(isGrade('E')).toBe(false);
+    expect(isGrade(null)).toBe(false);
+    expect(setupKey({ asset: 'city', size: 'ru', posture: 'thin' })).toBe('city|ru|thin');
   });
 });
 
