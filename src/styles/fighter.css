@@ -1,0 +1,159 @@
+/* The cockpit. Panels and round buttons come from gunner.css. */
+#f-root,
+#f-3d,
+#f-hud {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#f-3d {
+  touch-action: none;
+  outline: none;
+}
+#f-hud {
+  pointer-events: none;
+}
+.green {
+  color: #5dff9b;
+}
+#f-feed {
+  position: fixed;
+  top: 64px;
+  right: calc(14px + env(safe-area-inset-right));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: right;
+  font-size: 13px;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+#f-banner {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+  font:
+    800 24px Orbitron,
+    sans-serif;
+  color: #fcee09;
+  text-shadow: 0 0 14px #000;
+}
+#f-banner.bad {
+  color: #ff5a72;
+}
+#f-touch {
+  display: none;
+}
+body.touch:not(:has(#f-menu:not([hidden]))) #f-touch {
+  display: block;
+}
+#f-touch .tb.pause {
+  left: auto;
+  right: calc(14px + env(safe-area-inset-right));
+  transform: none;
+}
+#f-touch .tb.fire {
+  right: calc(64px + env(safe-area-inset-right));
+}
+#f-touch .flare {
+  position: fixed;
+  right: calc(166px + env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  color: #fff;
+  background: #ff9a2e66;
+  border-color: #ff9a2e;
+}
+#f-touch .row-a {
+  position: fixed;
+  right: calc(64px + env(safe-area-inset-right));
+  bottom: calc(118px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 8px;
+}
+#f-gas {
+  position: fixed;
+  right: calc(10px + env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  width: 42px;
+  height: min(46vh, 260px);
+  border: 1px solid #00f0ff88;
+  border-radius: 8px;
+  background: linear-gradient(#ff9a2e44 8%, #02061799 8%);
+  overflow: hidden;
+  touch-action: none;
+}
+#f-gas i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 80%;
+  background: #00f0ff66;
+  border-top: 2px solid #00f0ff;
+}
+#f-gas b {
+  position: absolute;
+  top: 3px;
+  width: 100%;
+  text-align: center;
+  font-size: 9px;
+  color: #ffce8a;
+}
+#f-stick {
+  position: fixed;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border: 2px solid #5dff9b66;
+  border-radius: 50%;
+  pointer-events: none;
+}
+#f-stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  background: #5dff9b55;
+  border: 1px solid #5dff9b;
+}
+#f-leave {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  left: calc(14px + env(safe-area-inset-left));
+  width: auto;
+  height: 44px;
+  padding: 0 14px;
+  display: none;
+}
+body.duty:has(#f-menu[hidden]) #f-leave {
+  display: block;
+}
+body.duty .solo {
+  display: none;
+}
+@media (max-height: 420px) {
+  .panel h1 {
+    margin: 0 0 4px;
+    font-size: 18px;
+  }
+  #f-banner {
+    font-size: 16px;
+  }
+  #f-touch .tb.fire {
+    width: 78px;
+    height: 78px;
+  }
+  #f-touch .row-a {
+    bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+  #f-touch .flare {
+    right: calc(150px + env(safe-area-inset-right));
+  }
+}

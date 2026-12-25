@@ -1,43 +1,29 @@
-// Grades over time as a small SVG chart: one dot per salvo, placed inside A–F bands, plus the rank emblem.
+// Grades over time as a small SVG chart: one dot per game, placed inside A–F bands, plus the rank emblem.
 // Plain SVG strings, sized in pixels by the caller, so text stays readable on a phone.
 import { COL } from '../legacy/data';
 import type { Grade } from '../core/records';
 import type { Run } from '../core/career';
 import { esc } from './html';
 
-export type Series = 'defence' | 'strike';
-
 export const GRADE_C: Record<Grade, string> = { A: COL.gr, B: COL.gr, C: COL.ye, D: COL.or, F: COL.cr };
 const BANDS: Grade[] = ['F', 'D', 'C', 'B', 'A']; // bottom to top
-// the sim's grade cut-offs: defence on the shield score (0–1), strike on targets destroyed (of 7)
-const DEF_CUTS = [0, 0.65, 0.78, 0.88, 0.95, 1];
-const STR_CUTS = [0, 3, 4, 5, 6, 8];
+// where each grade starts, in % of shield; a lost defence is F whatever is left
+const CUTS = [0, 50, 78, 88, 95, 100];
 
-/** Height on the band scale, 0 (bottom of F) to 5 (top of A); null when the run has no grade of that kind. */
-export function bandPos(r: Run, s: Series): number | null {
-  const g = s === 'defence' ? r.defence : r.strike;
-  if (!g) return null;
-  const i = BANDS.indexOf(g);
-  const v = s === 'defence' ? r.stats.shield : r.stats.tgt;
-  if (v === null) return i + 0.5; // saved before scores were kept: middle of its band
-  const cuts = s === 'defence' ? DEF_CUTS : STR_CUTS;
-  const lo = cuts[i],
-    hi = cuts[i + 1];
-  // targets are whole numbers: centre each one in its slice of the band
-  const f = s === 'defence' ? (v - lo) / (hi - lo) : (v - lo + 0.5) / (hi - lo);
+/** Height on the band scale, 0 (bottom of F) to 5 (top of A); null when the run has no grade. */
+export function bandPos(r: Pick<Run, 'defence' | 'score'>): number | null {
+  if (!r.defence) return null;
+  const i = BANDS.indexOf(r.defence);
+  const f = ((r.score ?? 0) - CUTS[i]) / (CUTS[i + 1] - CUTS[i]);
   return i + Math.min(0.94, Math.max(0.06, f));
 }
 
 /**
- * runs: salvos oldest first. label(run) is the tooltip for its dot.
+ * runs: games oldest first. label(run) is the tooltip for its dot.
  * Returns an <svg> sized w × h pixels, or '' when no run has a grade to plot.
  */
-export function gradeChart(
-  runs: Run[],
-  o: { w: number; h: number; series: Series },
-  label: (r: Run) => string,
-): string {
-  const pts = runs.map((r) => ({ r, p: bandPos(r, o.series) })).filter((x): x is { r: Run; p: number } => x.p !== null);
+export function gradeChart(runs: Run[], o: { w: number; h: number }, label: (r: Run) => string): string {
+  const pts = runs.map((r) => ({ r, p: bandPos(r) })).filter((x): x is { r: Run; p: number } => x.p !== null);
   if (!pts.length) return '';
   const w = Math.max(200, Math.round(o.w)),
     h = Math.max(120, Math.round(o.h));
@@ -62,7 +48,7 @@ export function gradeChart(
       : '';
   const dots = pts
     .map((q, i) => {
-      const g = (o.series === 'defence' ? q.r.defence : q.r.strike)!;
+      const g = q.r.defence!;
       return `<circle cx="${x(i).toFixed(1)}" cy="${y(q.p).toFixed(1)}" r="${pts.length > 60 ? 3 : 4.5}" fill="${GRADE_C[g]}" stroke="#020617" stroke-width="1.5"><title>${esc(label(q.r))}</title></circle>`;
     })
     .join('');
@@ -72,9 +58,7 @@ export function gradeChart(
     (pts.length > 1
       ? `<text x="${w - pad.r}" y="${h - 6}" text-anchor="end" fill="#64748b" ${font}>${esc(day(pts[pts.length - 1].r))}</text>`
       : '');
-  const last = pts[pts.length - 1].r,
-    lastG = o.series === 'defence' ? last.defence : last.strike;
-  const aria = `${o.series === 'defence' ? 'Defence' : 'Strike'} grade over your last ${pts.length} salvo${pts.length === 1 ? '' : 's'}; latest ${lastG}.`;
+  const aria = `Grades of your last ${pts.length} game${pts.length === 1 ? '' : 's'}; latest ${pts[pts.length - 1].r.defence}.`;
   return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(aria)}">${bands}${line}${dots}${axis}</svg>`;
 }
 

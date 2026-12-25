@@ -14,7 +14,7 @@ create table if not exists public.runs (
   id uuid primary key,                       -- made on the device, so a retried upload never duplicates a battle
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   mode text not null check (mode in ('command', 'gunner')),
-  kind text not null check (char_length(kind) <= 16),           -- 'full' salvo or 'drill' today
+  kind text not null check (char_length(kind) <= 16),           -- 'theatre', 'gunner'; 'full' and 'drill' are old
   tier smallint check (tier between 1 and 5),                    -- drills only
   scenario text not null check (char_length(scenario) <= 32),    -- attack pattern
   asset text not null check (char_length(asset) <= 32),          -- what was defended
@@ -22,7 +22,7 @@ create table if not exists public.runs (
   settings jsonb not null default '{}'::jsonb check (pg_column_size(settings) <= 4096),  -- the whole setup
   seed integer,                                                  -- with settings and actions, replays the battle
   grades jsonb not null default '{}'::jsonb,                     -- { defence, strike }
-  score smallint check (score between 0 and 100),                -- SHIELD % (salvo) or share stopped (drill)
+  score smallint check (score between 0 and 100),                -- shield left, or share stopped, in %
   xp integer not null default 0 check (xp between 0 and 1000),
   stats jsonb not null default '{}'::jsonb check (pg_column_size(stats) <= 8192),
   created_at timestamptz not null default now()
@@ -73,6 +73,18 @@ language sql stable security invoker set search_path = '' as $$
 $$;
 revoke execute on function public.my_totals() from public, anon;
 grant execute on function public.my_totals() to authenticated;
+
+-- The signed-in player's best run of each campaign mission, however old: campaign progress is read from these
+create or replace function public.my_missions()
+returns setof public.runs
+language sql stable security invoker set search_path = '' as $$
+  select distinct on (r.scenario) r.* from public.runs r
+  where r.user_id = (select auth.uid()) and r.kind = 'theatre' and r.asset = 'campaign'
+    and jsonb_typeof(r.stats -> 'points') = 'number'
+  order by r.scenario, r.stats -> 'points' desc, r.created_at desc;
+$$;
+revoke execute on function public.my_missions() from public, anon;
+grant execute on function public.my_missions() to authenticated;
 
 -- "Delete account and all data": removes the signed-in user; their profile and battles go with it.
 -- It takes no arguments on purpose: it can only ever delete the caller.

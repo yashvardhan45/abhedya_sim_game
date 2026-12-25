@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#030712" />
+    <title>Abhedya</title>
+    <!-- the cockpit belongs inside the game: a link straight to this page opens its training flight instead -->
+    <script>
+      if (window.parent === window) location.replace('./?flight&' + location.search.slice(1));
+    </script>
+  </head>
+  <body>
+    <main id="f-root">
+      <canvas id="f-3d" aria-label="View from the cockpit of a fighter"></canvas>
+      <canvas id="f-hud" aria-hidden="true"></canvas>
+
+      <div id="f-touch">
+        <button type="button" class="tb pause" data-act="pause" aria-label="Pause">Ⅱ</button>
+        <div id="f-gas" data-act="gas" role="slider" aria-label="Throttle"><i></i><b>BURNER</b></div>
+        <div class="row-a">
+          <button type="button" class="tb" data-act="look">TRACK</button>
+          <button type="button" class="tb" data-act="next">NEXT</button>
+          <button type="button" class="tb" data-act="arm" id="f-arm">RADAR</button>
+        </div>
+        <button type="button" class="tb flare" data-act="flare">FLARE</button>
+        <button type="button" class="tb fire" data-act="fire">FIRE</button>
+        <div id="f-stick" hidden><i></i></div>
+      </div>
+      <button type="button" id="f-leave" class="tb">◀ MAP<span class="for-mouse"> (G)</span></button>
+      <ol id="f-feed" aria-live="polite"></ol>
+      <div id="f-banner" aria-live="assertive"></div>
+
+      <section id="f-menu" class="panel" aria-labelledby="f-title">
+        <div class="kicker" id="f-kicker">FLIGHT TRAINING</div>
+        <h1 id="f-title">TAKE THE STICK</h1>
+        <p id="f-text">Practise in the cockpit. Nothing is at stake and nothing is scored.</p>
+        <div class="picks solo">
+          <label for="f-who"
+            >ENEMY
+            <select id="f-who">
+              <option value="jet" selected>One jet</option>
+              <option value="jet,jet">Two jets</option>
+              <option value="cruise,cruise,cruise">Cruise missiles</option>
+              <option value="drone,drone,drone,drone,drone">Drones</option>
+              <option value="jet,jet,cruise,cruise,drone,drone">Everything</option>
+            </select></label
+          >
+          <label for="f-land"
+            >OVER
+            <select id="f-land">
+              <option value="mountain" selected>Mountains</option>
+              <option value="desert">Desert</option>
+              <option value="plain">Farmland</option>
+              <option value="coast">Coast</option>
+            </select></label
+          >
+          <label for="f-time"
+            >TIME
+            <select id="f-time">
+              <option value="day" selected>Day</option>
+              <option value="dusk">Dusk</option>
+              <option value="night">Night</option>
+            </select></label
+          >
+        </div>
+        <details id="f-how" open>
+          <summary>HOW TO FLY</summary>
+          <ul class="for-mouse">
+            <li><b>Mouse</b> or <b>arrows</b> steer: sideways to turn, up to climb</li>
+            <li>
+              <b>Left button</b> or <b>Space</b> fires. <b>1</b> radar missile, <b>2</b> heat seeker, <b>3</b> gun
+            </li>
+            <li><b>E</b> flares · <b>T</b> next target · <b>W / S</b> or the wheel: throttle</li>
+            <li><b>V</b> keep eyes on the target · <b>right button</b> look round</li>
+          </ul>
+          <ul class="for-touch">
+            <li><b>Left thumb</b> steers: sideways to turn, up to climb</li>
+            <li><b>FIRE</b> shoots; the button above it changes the weapon</li>
+            <li><b>TRACK</b> keeps your eyes on the target. The bar on the right edge is the throttle</li>
+          </ul>
+          <ul>
+            <li>
+              Point the nose near a box and wait for <b class="green">SHOOT</b>. Under 1.5 km, use the gun: cross on the
+              ring
+            </li>
+            <li><b class="pink">MISSILE:</b> turn hard across it and drop flares as it closes in</li>
+            <li>Hard turns cost speed. Dive or use the burner to win it back</li>
+          </ul>
+        </details>
+        <label class="opt"><input type="checkbox" id="f-assist" checked /> Flying help (keeps turns level)</label>
+        <label class="opt"><input type="checkbox" id="f-back" /> Real stick: pull back to climb</label>
+        <label class="opt"><input type="checkbox" id="f-easy" /> Gentler enemies</label>
+        <label class="opt"><input type="checkbox" id="f-mute" /> Mute sound</label>
+        <div class="picks">
+          <label for="f-sens">STICK <input type="range" id="f-sens" min="0.5" max="1.8" step="0.1" value="1" /></label>
+          <label for="f-quality"
+            >GRAPHICS
+            <select id="f-quality">
+              <option value="auto" selected>Auto</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select></label
+          >
+        </div>
+        <div class="row">
+          <button type="button" id="f-go">▶ TAKE OFF</button>
+          <button type="button" id="f-restart" hidden>↺ RESTART</button>
+          <button type="button" id="f-full">⛶ FULL SCREEN</button>
+          <button type="button" id="f-exit" class="solo">◀ MAIN MENU</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/fighter/main.ts"></script>
+  </body>
+</html>

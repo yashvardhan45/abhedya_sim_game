@@ -230,7 +230,7 @@ describe('gunner runs in the career', () => {
     const second = addGunnerRun({ ...game, points: 9500 });
     expect(second.newBest).toBe(true);
     expect(runs()[0]).toMatchObject({ mode: 'gunner', kind: 'gunner', score: 94 });
-    expect(summary()).toMatchObject({ gunner: 2, salvos: 0, drills: 0, xp: first.xp + second.xp });
+    expect(summary()).toMatchObject({ range: 2, free: 0, xp: first.xp + second.xp });
   });
 
   it('keeps a best per role, and names the conditions', () => {

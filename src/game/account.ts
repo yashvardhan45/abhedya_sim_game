@@ -1,6 +1,5 @@
-// Who is playing: the header chip, the sign-in dialog, confirmations and short notices.
+// Who is playing: the chip on the main menu, the sign-in dialog, confirmations and short notices.
 // Signing in is optional; without an account every battle is saved on this device as a guest.
-import { switchTab } from '../legacy/app';
 import { clearGuest, guestRuns, onCareer, summary } from '../core/career';
 import {
   cloudState,
@@ -15,6 +14,7 @@ import {
 } from '../core/cloud';
 import { emblem } from './chart';
 import { esc } from './html';
+import { openSheet } from './layers';
 
 const $ = (id: string) => document.getElementById(id);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
@@ -95,7 +95,7 @@ function signInHtml(c: CloudState): string {
     ${code}
     ${n ? `<label class="acct-move"><input type="checkbox" id="acct-move" ${move ? 'checked' : ''} ${off}><span>Move my ${plural(n, 'guest battle')} on this device into the account</span></label>` : ''}
     <p class="acct-err" role="alert" hidden></p>
-    <p class="acct-privacy">The game keeps your email (to sign you in), your display name and your battle results. No ads, no tracking. Delete your account and all of it any time from the Career tab.</p>
+    <p class="acct-privacy">The game keeps your email (to sign you in), your display name and your battle results. No ads, no tracking. Delete your account and all of it any time from My Record.</p>
     <button type="button" class="acct-guest" data-cmd="close">KEEP PLAYING AS GUEST</button>
   </div>`;
 }
@@ -220,7 +220,7 @@ export function confirmAction(o: {
   });
 }
 
-// ---------- account actions (the Career tab's buttons) ----------
+// ---------- account actions (the buttons in My Record) ----------
 export async function askSignOut(): Promise<void> {
   const p = summary().pending;
   if (
@@ -276,7 +276,7 @@ export async function rename(name: string): Promise<void> {
   toast(`You are now ${n}.`);
 }
 
-// ---------- the header chip ----------
+// ---------- the chip on the main menu ----------
 function sync(): void {
   const s = summary(),
     c = cloudState();
@@ -285,7 +285,7 @@ function sync(): void {
   $('acct-name')!.textContent = s.name;
   $('acct-sub')!.textContent = `${s.rank.name} · ${s.xp.toLocaleString('en-IN')} XP`;
   chip.querySelector('.acct-emb')!.innerHTML = emblem(s.rank.i, 26);
-  chip.title = `${s.name}: ${s.rank.name}, ${s.xp.toLocaleString('en-IN')} XP, ${plural(s.battles, 'battle')}${s.guest ? ', playing as a guest' : ''}. Open your career.`;
+  chip.title = `${s.name}: ${s.rank.name}, ${s.xp.toLocaleString('en-IN')} XP, ${plural(s.battles, 'battle')}${s.guest ? ', playing as a guest' : ''}. Open your record.`;
   chip.setAttribute('aria-label', chip.title); // stays meaningful when a small screen hides the text
   const dot = chip.querySelector<HTMLElement>('.acct-dot')!;
   dot.dataset.state = s.guest ? '' : c.error ? 'err' : s.pending || c.syncing ? 'wait' : 'ok';
@@ -329,7 +329,7 @@ export function initAccount(): void {
   toastEl.hidden = true;
   guestBefore = guestRuns();
   wireSignIn();
-  $('acct-chip')?.addEventListener('click', () => switchTab('career'));
+  $('acct-chip')?.addEventListener('click', () => openSheet('career'));
   $('acct-signin')?.addEventListener('click', openSignIn);
   onCareer(sync);
   onCloud(onCloudChange);

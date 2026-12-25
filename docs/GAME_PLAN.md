@@ -1,23 +1,31 @@
 # Abhedya — Game Plan
 
-*Draft 1 · 24 December 2026; Phase 2 "as built" notes and Phase 0 completed 25 December 2026.* Merges the owner's three feature ideas with the earlier design review.
+*Draft 1 · 24 December 2026; one game on one map since 26 December 2026 (section 1).* Merges the owner's three feature ideas with the earlier design review.
 Choices marked **(proposed)** are recommendations awaiting a decision (see [section 5](#5-decisions-needed)).
 
 ---
 
 ## 1. Vision
 
-**One game, two ways to play, one career.**
+**One game, on one map, with one career.**
 
-| | Command mode | Gunner mode *(new)* |
+Decided 26 December 2026: the dashboard, the Salvo Sim, Map Defence and Gunner mode had grown into separate things on
+separate pages. They are now one game. The map of India is the main menu and the battlefield:
+
+| Step | What the player does | Came from |
 |---|---|---|
-| You are | The air-defence commander | The gunner or counter-drone specialist on the ground |
-| View | Strategic battle screen (today's Salvo Sim) | First-person 3D |
-| Threats | Mixed salvos: ballistic, cruise, aircraft, drones | Drone swarms: loitering drones and FPV drones |
-| Skill | Planning, rules of engagement, timing | Aim, target priority, managing heat, ammo and battery |
-| Realism | Calibrated to real-world rates | Arcade-realistic: tuned for fun, not a training tool |
+| Plan | Buys and places units against what intel shows | Map Defence |
+| Defend | Runs the raid in real time, scrambles fighters | Map Defence |
+| Take the gun or the C-UAS kit | Switches to first person when a swarm nears any city, any number of times a raid | Gunner mode |
+| Fly the fighter | Takes the lead jet of a scramble and fights the bogeys from the cockpit | New, section 2.4 |
+| Strike back | Hits a launch site that the sensors traced, for credits | Salvo Sim |
 
-**Career** ties them together: sign in, and every battle in either mode lands in your history, earns XP and unlocks.
+- **Removed:** the Geo-Map and Reality Check tabs, the missile cities (an idea, not something found in India), the cyber
+  chart, and the Salvo Sim with its drills, 100-trial averages and calibration notes.
+- **Kept beside the game:** the gun range (the old Gunner mode menu: waves, survival, daily challenge), the armory,
+  and the record. Salvos already in a player's history stay there, with their XP.
+
+Sections 2.1 to 2.3 describe how the parts were first built, and are kept as a record.
 
 **Design principles**
 1. Fiction first: real systems as inspiration, invented adversaries, places and story.
@@ -29,7 +37,7 @@ Choices marked **(proposed)** are recommendations awaiting a decision (see [sect
 
 ## 2. The three new features
 
-### 2.1 Full-screen battle screen
+### 2.1 Full-screen battle screen *(replaced by the map, 26 December 2026)*
 
 **Today:** the battle is one section of a long page, with the canvas and controls spread out.
 
@@ -122,6 +130,7 @@ are never committed.
 | `replays` *(later)* | run_id, actions (JSON) |
 
 XP and rank are not stored in `profiles`: the `my_totals` function adds them up from `runs`, so they cannot drift.
+The game downloads the newest 1000 battles, plus the best run of each campaign mission (`my_missions`), so stars are never lost.
 Battle rows can be added but not edited, and `delete_my_account` removes the account and, through cascades, every row.
 
 Sign-in needs the game hosted at a real web address: CI deploys it to GitHub Pages at
@@ -170,13 +179,30 @@ optional tilt-to-aim.
 
 **(proposed)** Stylised low-poly cyberpunk art: it matches the HUD, runs on phones, and free assets exist.
 
-**Bridge to Command mode (later):** when a swarm reaches Tier 5 in a Command battle, **Take the gun** drops
-you into Gunner mode; how many drones you stop decides how many leak through.
+**In the game:** when a swarm closes in on a city, a card on the map offers **AA GUN** or **C-UAS**;
+how many drones you stop decides how many leak through.
 
 **Engineering:** **(proposed)** Babylon.js, a 3D engine written in TypeScript with particles, on-screen UI,
 sound and physics built in. Gunner mode gets its own page and loads the engine only there, so the dashboard
 stays light. Models in glTF from free CC0 packs (Kenney, Quaternius) or Blender. Swarms use instancing and
 object pools to hold 60 fps.
+*Built differently, 26 December 2026:* the owner asked for a more real-world look, so the low-poly art gave way to
+generated scenes with our own shaders (`src/world3d/`); still nothing downloaded.
+
+### 2.4 Fighter mode (cockpit)
+
+**The fantasy:** you scrambled the fighters; now you are the pilot who has to stop what is coming.
+
+- **On the map:** scramble, and the map offers the lead jet while bogeys are within reach. The raid waits. Up to six
+  bogeys, three of them jets, become the sortie; the patrol's missiles are the ones you carry.
+- **Flying:** turns cost speed, G builds up and darkens the view, slow flight leaves no lift. Flying help keeps turns
+  level and is on by default; a system pulls the aircraft up before it hits the ground.
+- **Weapons:** radar-guided missiles (far, needs the target ahead), heat seekers (close), a gun with a lead ring.
+  Flares and a hard turn across it beat a missile fired at you.
+- **Enemies:** jets break, drop flares and shoot back; cruise missiles run low; drones are slow; decoys waste time.
+- **Cockpit:** head-up display, radar, attitude and stores screens, side-stick, head look and target tracking.
+- **Places and light** follow the map: mountains, desert, farmland or coast; day, dusk or night.
+- **Honest limits:** arcade-realistic. Aircraft, ranges and performance are invented; it is not a flight simulator.
 
 ---
 
@@ -218,10 +244,50 @@ Each phase ends with a playable build, pushed and hosted.
 - [ ] Playtest with people: survival length, upgrade balance, XP thresholds
 
 **Phase 5: Command mode depth** *(from the earlier review)*
-- [ ] Place batteries on the India map within a budget; terrain hides low flyers
-- [ ] Three-mission fictional campaign with tutorial missions
-- [ ] Research tree; fog of war and track classification
-- [ ] Tier 5 "Take the gun" bridge to Gunner mode
+- [x] Map defence, now the game itself: place batteries on the India map within a budget; terrain hides low flyers
+  - Three fronts (West, Peninsula, All India), two budgets, six raids that grow; intel shows what is coming and where
+  - Six units and five threat types; mountain lines block low cover, a radar on a ridge sees over it and farther
+  - Cruise missiles pick the least-watched of five routes; radar hunters knock radars out; one fighter scramble a raid
+  - Saved between raids; graded and stored in the career like a salvo (XP: 10, +8 a raid, up to 60 for the grade, times
+    the front and budget, +15 new best)
+- [x] After the first phone playtest (placing and aiming awkward, pace too hard or fast): drag units off their cards,
+      raids run at 0.65 of their old speed, more mission credits, a generous budget; in Gunner mode a wider view upright,
+      finer thumb aiming, firing by itself on target and a relaxed pace (both the default on touch screens)
+- [ ] Playtest map defence with people: difficulty, prices, length of a raid
+- [x] Three-mission fictional campaign with tutorial missions (`src/theatre/campaign.ts`), on the map defence rules
+  - First light (3 raids: radars, guns, medium missiles), The blind side (4: hills, fighters, radar aircraft),
+    Iron rain (5: missile shield, radar hunters); fixed raids, and units released mission by mission
+  - Lotus, the controller, gives one tip at a time, points at the map and the button, and can be switched off
+  - Three stars a mission (win, 85% shield, a goal of its own); a win opens the next, each star brings 30 credits
+  - Progress is read from the career history, so it syncs with an account
+- [ ] Playtest the campaign with people who have never seen the game: do the tips teach enough?
+- [x] Fog of war and track classification (free play, XP ×1.3): the map shows only what sensors see
+  - A new track is only "low" or "high" until sensors identify it: 3 s for a radar, 1.5 s for a radar aircraft, less
+    when several look at once; fighters know at a glance, ballistic missiles give themselves away
+  - Decoys fly with the cruise missiles and look like them; intel gives ranges and cannot tell them apart
+  - Fire rule: on sight (45% less likely to hit, wastes rounds on decoys) or identified only (loses seconds)
+- [x] Research tree (`src/theatre/research.ts`): 12 steps in three branches, 24 points, one point per 60 career XP
+  - Steps can be swapped between games; the choice is kept on the device, the points come from the career
+  - It applies to map defence and the campaign, so later best shields come easier: watch this in playtests
+- [ ] Playtest fog with people: is waiting to identify a real choice? Is the XP price of research right?
+- [x] "Take the gun" bridge to Gunner mode (`src/core/duty.ts`), in Map Defence and the campaign
+  - Offered whenever at least 3 drones head for any city, with or without a gun battery there, and one is close and
+    known: a card names the city and both kits, and the city pulses on the map; you get up to 16. Time slows for 7 seconds, once for each city, and the raid waits while you shoot
+  - One drone in Gunner mode for each on the map: stopped ones are gone, ones that get past hit the city (−5% each),
+    and handing the gun back leaves the rest to the battery
+  - Daylight, dusk and night take turns; raids 2 and up bring jam-proof drones, raids 3 and up loiterers
+- [x] One game (section 1): the map of India as the main menu, the gun as a frame over the map that opens at once and
+      can be taken again and again, Back button for every layer, armory and record as sheets
+- [x] Strike back: raids tracked by sensors give their launch sites away; one strike between raids thins what comes from
+      there by about a third. Not in the first mission; taught in the second. In tests it barely moves the average
+      shield (88.0% against 87.6%), so it is a choice, not a must
+- [x] Fighter mode (section 2.4): the cockpit offered on every scramble, and flight training from the menu. In tests a
+      steady pilot wins small fights (a jet and a cruise missile) and about half of those against six bogeys
+- [x] Real-world look: satellite-style relief map with day, dusk and city lights at night, aircraft outlines, trails
+      and explosions; lit terrain, clouds, haze, cities and detailed weapons in the 3D scenes
+- [ ] Playtest the cockpit with people, on phones too: mouse feel, difficulty, frame rate on older phones
+- [ ] Playtest the gun with people: is it better than the battery for an average player, and is it offered too often?
+- [ ] Playtest strike back: is it worth its price next to another battery?
 
 **Phase 6: variety and community**
 - [ ] Theatres: western desert, high Himalaya, maritime, space
@@ -237,7 +303,7 @@ Each phase ends with a playable build, pushed and hosted.
 
 | Need | Choice | Alternative | Phase |
 |---|---|---|---|
-| Pages | Battle screen: full-window layer of the briefing page (built). History: a Career tab of the same page (built). Vite multi-page for Gunner mode | Single-page router | 1–3 |
+| Pages | One page for the whole game, with layers for sheets; Vite pages of their own for the gun and the cockpit, shown in a frame (built) | Single-page router | 1–3 |
 | Code quality | ESLint (typescript-eslint, type-checked) + Prettier (built) | Biome | 0 |
 | Tests and deploy | GitHub Actions + GitHub Pages (built) | Vercel or Netlify | 0 |
 | End-to-end tests | Playwright | — | 1 |
@@ -245,7 +311,7 @@ Each phase ends with a playable build, pushed and hosted.
 | Sign-in and database | Supabase (built; needs a project to switch on) | Firebase | 2 |
 | History charts | Small SVG charts in our own code (built) | Chart.js | 2 |
 | 3D engine | Babylon.js (built) | Three.js | 3 |
-| 3D models | glTF: CC0 packs + Blender | — | 3 |
+| 3D models | Generated in code, with our own shaders (built) | glTF: CC0 packs + Blender | 3 |
 | Input | Pointer Lock, Gamepad, touch, device tilt | — | 3–4 |
 | Offline and install | vite-plugin-pwa | — | 6 |
 | Store builds | Tauri (desktop), Capacitor (phones) | — | 6 |
@@ -256,11 +322,11 @@ Each phase ends with a playable build, pushed and hosted.
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | Battle opens in the same tab or a new window | Same tab, full-screen, with optional pop-out (built this way) |
+| 1 | Separate modes or one game | One game on the map of India (decided 26 December 2026) |
 | 2 | Sign-in provider | Supabase, with Google and email-link sign-in (built) |
 | 3 | Hosting | GitHub Pages (built) |
 | 4 | 3D engine | Babylon.js (built this way) |
-| 5 | Gunner mode art style | Stylised low-poly (built this way) |
+| 5 | 3D art style | Realistic look, generated in code (asked for 26 December 2026; replaced the low-poly art) |
 | 6 | Build order | Battle screen → sign-in → Gunner mode, as in the roadmap |
 
 ---
@@ -274,4 +340,5 @@ Each phase ends with a playable build, pushed and hosted.
   player's data; the sign-in screen carries a short privacy note.
 - **Email limits:** Supabase's built-in email is for testing only (team members, 2 an hour); set up custom
   SMTP before inviting players.
-- **Fiction:** adversaries, places and story stay invented. Gunner mode is arcade-realistic, not a training tool.
+- **Fiction:** adversaries, places and story stay invented. Gunner and fighter mode are arcade-realistic, not
+  training tools.

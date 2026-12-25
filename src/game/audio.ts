@@ -1067,6 +1067,102 @@ export function ambient(on: boolean): void {
   applyIntensity();
 }
 
+/** What the pilot hears: engine and wind, the seeker's growl, and the warning of a missile. */
+export interface CockpitSound {
+  /** 0 to 1, above 0.92 with the afterburner */
+  throttle: number;
+  /** metres a second */
+  speed: number;
+  g: number;
+  /** seeker: 0 nothing, 0.5 searching on a target, 1 locked */
+  seek: number;
+  /** 0 to 1: how near a missile is */
+  warn: number;
+}
+let cabin: { set(o: CockpitSound): void; stop(): void } | null = null;
+export function cockpit(on: boolean): void {
+  if (!on) {
+    cabin?.stop();
+    cabin = null;
+    return;
+  }
+  if (cabin || prefs.muted || !unlocked || !live || ctxOf(live).state === 'closed') return;
+  const b = live.bus,
+    c = b.c,
+    t0 = c.currentTime,
+    srcs: AudioScheduledSourceNode[] = [];
+  const out = c.createGain();
+  out.gain.setValueAtTime(0.0001, t0);
+  out.gain.exponentialRampToValueAtTime(1, t0 + 0.8);
+  out.connect(b.amb);
+  const noiseBand = (buf: AudioBuffer, type: BiquadFilterType, f: number, q: number) => {
+    const s = c.createBufferSource(),
+      fl = c.createBiquadFilter(),
+      g = c.createGain();
+    s.buffer = buf;
+    s.loop = true;
+    fl.type = type;
+    fl.frequency.value = f;
+    fl.Q.value = q;
+    g.gain.value = 0.0001;
+    s.connect(fl).connect(g).connect(out);
+    srcs.push(s);
+    return { f: fl.frequency, g: g.gain };
+  };
+  const osc = (type: OscillatorType, f: number) => {
+    const o = c.createOscillator(),
+      g = c.createGain();
+    o.type = type;
+    o.frequency.value = f;
+    g.gain.value = 0.0001;
+    o.connect(g).connect(out);
+    srcs.push(o);
+    return { f: o.frequency, g: g.gain, node: g };
+  };
+  const roar = noiseBand(b.brown, 'lowpass', 220, 0.4),
+    hiss = noiseBand(b.white, 'bandpass', 900, 0.5),
+    burner = noiseBand(b.brown, 'lowpass', 90, 0.8),
+    whine = osc('sine', 1500),
+    growl = osc('sawtooth', 190),
+    alert = osc('square', 1040);
+  // the growl rattles, the alert beeps faster the nearer the missile is
+  const beat = c.createOscillator(),
+    beatGain = c.createGain();
+  beat.type = 'square';
+  beat.frequency.value = 5;
+  beatGain.gain.value = 0;
+  beat.connect(beatGain).connect(alert.g);
+  srcs.push(beat);
+  srcs.forEach((s) => s.start(t0));
+  cabin = {
+    set(o) {
+      const t = c.currentTime,
+        to = (p: AudioParam, v: number, k = 0.12) => p.setTargetAtTime(v, t, k),
+        lit = o.throttle > 0.92 ? 1 : 0;
+      to(roar.g, 0.16 + 0.22 * o.throttle);
+      to(roar.f, 160 + 260 * o.throttle);
+      to(burner.g, 0.5 * lit);
+      to(hiss.g, Math.min(0.09, (o.speed / 400) ** 2 * 0.05 + Math.max(0, Math.abs(o.g) - 3) * 0.009));
+      to(hiss.f, 500 + o.speed * 2.6);
+      to(whine.g, 0.004 + 0.004 * o.throttle);
+      to(whine.f, 1100 + 900 * o.throttle, 0.4);
+      to(growl.g, o.seek > 0 ? 0.012 + 0.012 * o.seek : 0.0001, 0.04);
+      to(growl.f, o.seek >= 1 ? 620 : 170, 0.03);
+      const loud = o.warn > 0 ? 0.022 : 0;
+      to(alert.g, loud, 0.02);
+      beatGain.gain.setTargetAtTime(loud, t, 0.02);
+      to(beat.frequency, 4 + o.warn * 12, 0.05);
+    },
+    stop() {
+      const s = c.currentTime;
+      out.gain.cancelScheduledValues(s);
+      out.gain.setTargetAtTime(0.0001, s, 0.12);
+      srcs.forEach((o) => o.stop(s + 0.8));
+    },
+  };
+}
+export const setCockpit = (o: CockpitSound): void => cabin?.set(o);
+
 /** Tuning aid: renders sounds offline (no speakers needed) and reports peak and loudness. */
 export async function renderOffline(
   list: { name: Sfx; at: number; o?: PlayOpts }[],

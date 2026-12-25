@@ -1,0 +1,272 @@
+// Flying with a mouse, a keyboard, a thumb or a gamepad. read() turns it all into the input the rules understand.
+import { stick as curve } from '../gunner/controls';
+import { WEAPONS, type Input, type Weapon } from './sim';
+
+export interface Handlers {
+  playing(): boolean;
+  toggle(): void;
+  confirm(): void;
+  /** back to the map */
+  leave(): void;
+}
+const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, l3: 10, r3: 11 };
+
+export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Handlers) {
+  const keys = new Set<string>();
+  const stick = { x: 0, y: 0 }; // where the mouse or the thumb holds it
+  const arrows = { x: 0, y: 0 }; // keys move the stick smoothly rather than at once
+  const head = { yaw: 0, pitch: 0 };
+  let throttle = 0.8;
+  let looking = false;
+  let follow = false; // the head keeps the target in view
+  let fire = false,
+    padFire = false;
+  let once: Pick<Input, 'launch' | 'flare' | 'next' | 'weapon'> = {};
+  let weapon: Weapon = 'radar';
+  let touch = matchMedia('(pointer: coarse)').matches;
+  let padBefore: boolean[] = [];
+  let padOn = false;
+  const setTouch = (v: boolean) => {
+    touch = v;
+    document.body.classList.toggle('touch', v);
+  };
+  setTouch(touch);
+  const clampStick = () => {
+    const l = Math.hypot(stick.x, stick.y);
+    if (l > 1) {
+      stick.x /= l;
+      stick.y /= l;
+    }
+  };
+  const pull = () => {
+    fire = true;
+    once.launch = true;
+  };
+  const cycle = (by = 1) => (once.weapon = WEAPONS[(WEAPONS.indexOf(weapon) + by + 3) % 3]);
+  const turnHead = (dx: number, dy: number) => {
+    follow = false;
+    head.yaw = Math.max(-2.7, Math.min(2.7, head.yaw + dx));
+    head.pitch = Math.max(-0.9, Math.min(1.3, head.pitch + dy));
+  };
+
+  // ---------- mouse ----------
+  addEventListener('mousemove', (e) => {
+    if (!on.playing() || touch) return;
+    if (looking) return turnHead(e.movementX * 0.0032, -e.movementY * 0.0032);
+    stick.x += e.movementX * 0.0052;
+    stick.y -= e.movementY * 0.0052;
+    clampStick();
+  });
+  canvas.addEventListener('mousedown', (e) => {
+    if (!on.playing() || touch) return;
+    if (e.button === 0) pull();
+    if (e.button === 2) looking = true;
+  });
+  addEventListener('mouseup', (e) => {
+    if (e.button === 0) fire = false;
+    if (e.button === 2) looking = false;
+  });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (on.playing() && e.deltaY) throttle = Math.max(0, Math.min(1, throttle - Math.sign(e.deltaY) * 0.07));
+    },
+    { passive: false },
+  );
+
+  // ---------- keyboard ----------
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (!e.repeat) on.toggle();
+      return;
+    }
+    if (!on.playing() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (!e.repeat) {
+      if (e.code === 'Space') once.launch = true;
+      if (e.code === 'KeyE' || e.code === 'KeyF') once.flare = true;
+      if (e.code === 'KeyT' || e.code === 'Tab') once.next = true;
+      if (e.code === 'KeyQ') cycle();
+      if (e.code === 'KeyV') follow = !follow;
+      if (e.code === 'KeyG' || e.code === 'KeyM') return on.leave();
+      const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+      if (n >= 0) once.weapon = WEAPONS[n];
+    }
+    keys.add(e.code);
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+
+  // ---------- touch: the left thumb is the stick, the right thumb looks round ----------
+  interface Finger {
+    x: number;
+    y: number;
+    use: 'stick' | 'look' | 'fire' | 'gas';
+  }
+  const fingers = new Map<number, Finger>();
+  let base: { x: number; y: number } | null = null;
+  const REACH = () => Math.min(80, innerHeight * 0.2);
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault();
+    setTouch(true);
+    if (!on.playing()) return;
+    const left = e.clientX < innerWidth * 0.5;
+    if (left && !base) {
+      base = { x: e.clientX, y: e.clientY };
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, use: 'stick' });
+    } else fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, use: 'look' });
+  });
+  const gasTo = (el: HTMLElement, y: number) => {
+    const r = el.getBoundingClientRect();
+    throttle = Math.max(0, Math.min(1, 1 - (y - r.top) / Math.max(1, r.height)));
+  };
+  addEventListener('pointermove', (e) => {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    if (f.use === 'stick' && base) {
+      stick.x = (e.clientX - base.x) / REACH();
+      stick.y = -(e.clientY - base.y) / REACH();
+      clampStick();
+    } else if (f.use === 'look') turnHead((e.clientX - f.x) * 0.006, -(e.clientY - f.y) * 0.006);
+    else if (f.use === 'gas') gasTo(document.getElementById('f-gas')!, e.clientY);
+    f.x = e.clientX;
+    f.y = e.clientY;
+  });
+  const lift = (e: PointerEvent) => {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    fingers.delete(e.pointerId);
+    if (f.use === 'stick') {
+      base = null;
+      stick.x = stick.y = 0;
+    }
+    if (f.use === 'fire') fire = false;
+  };
+  addEventListener('pointerup', lift);
+  addEventListener('pointercancel', lift);
+  buttons.addEventListener('pointerdown', (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-act]');
+    if (!b) return;
+    e.preventDefault();
+    const act = b.dataset.act!;
+    if (act === 'pause') return on.toggle();
+    if (!on.playing()) return;
+    if (act === 'fire') {
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, use: 'fire' });
+      pull();
+    } else if (act === 'gas') {
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, use: 'gas' });
+      gasTo(b, e.clientY);
+    } else if (act === 'flare') once.flare = true;
+    else if (act === 'next') once.next = true;
+    else if (act === 'arm') cycle();
+    else if (act === 'look') follow = !follow;
+  });
+
+  // ---------- gamepad ----------
+  function pollPad(dt: number): void {
+    let p: Gamepad | null = null;
+    for (const x of navigator.getGamepads?.() ?? []) if (x?.connected && x.mapping === 'standard') p = x;
+    const now = p ? p.buttons.map((b) => b.pressed || b.value > 0.4) : [],
+      hit = (i: number) => now[i] && !padBefore[i];
+    padOn = false;
+    if (p) {
+      if (hit(PAD.start)) on.toggle();
+      else if (!on.playing() && hit(PAD.a)) on.confirm();
+      else if (on.playing()) {
+        const x = curve(p.axes[0]),
+          y = -curve(p.axes[1]);
+        if (x || y) {
+          stick.x = x;
+          stick.y = y;
+          padOn = true;
+        } else if (padWas) stick.x = stick.y = 0;
+        const lx = curve(p.axes[2]),
+          ly = curve(p.axes[3]);
+        if (lx || ly) turnHead(lx * 2.6 * dt, -ly * 2 * dt);
+        if (hit(PAD.rt) || hit(PAD.a)) once.launch = true;
+        if (hit(PAD.b) || hit(PAD.x)) once.flare = true;
+        if (hit(PAD.y)) once.next = true;
+        if (hit(PAD.lt)) cycle();
+        if (hit(PAD.r3)) follow = !follow;
+        if (now[PAD.rb]) throttle = Math.min(1, throttle + 0.7 * dt);
+        if (now[PAD.lb]) throttle = Math.max(0, throttle - 0.7 * dt);
+      }
+    }
+    padWas = padOn;
+    padFire = !!now[PAD.rt] && on.playing();
+    padBefore = now;
+  }
+  let padWas = false;
+
+  return {
+    pollPad,
+    head,
+    get touch() {
+      return touch;
+    },
+    /** what the head should turn to when it follows the target */
+    get follow() {
+      return follow;
+    },
+    get looking() {
+      return looking || [...fingers.values()].some((f) => f.use === 'look');
+    },
+    /** the on-screen stick: where it was put down, and where the thumb holds it */
+    get thumb() {
+      return base && { base, x: stick.x, y: stick.y, reach: REACH() };
+    },
+    stick,
+    get throttle() {
+      return throttle;
+    },
+    /** `back`: pulling back climbs, as on a real stick. `fresh` counts presses once per frame, not per step. */
+    read(input: Input, dt: number, back: boolean, sens: number): void {
+      if (keys.has('KeyW')) throttle = Math.min(1, throttle + 0.6 * dt);
+      if (keys.has('KeyS')) throttle = Math.max(0, throttle - 0.6 * dt);
+      const want = {
+        x: (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0),
+        y: (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0),
+      };
+      for (const k of ['x', 'y'] as const) arrows[k] += (want[k] - arrows[k]) * Math.min(1, dt * 5);
+      // a mouse has no spring, so the stick drifts back to the middle by itself
+      if (!base && !padOn && !touch) {
+        const d = Math.exp(-dt * 0.18);
+        stick.x *= d;
+        stick.y *= d;
+      }
+      const soft = (v: number) => Math.sign(v) * Math.min(1, Math.abs(v) * sens) ** 1.15;
+      const y = soft(stick.y) + arrows.y;
+      input.roll = Math.max(-1, Math.min(1, soft(stick.x) + arrows.x));
+      input.pitch = Math.max(-1, Math.min(1, back ? -y : y));
+      input.throttle = throttle;
+      input.gun = fire || padFire || keys.has('Space');
+      input.launch = once.launch;
+      input.flare = once.flare;
+      input.next = once.next;
+      input.weapon = once.weapon;
+      once = {};
+    },
+    /** The weapon now in use, so that the next press goes on from it. */
+    setWeapon(w: Weapon): void {
+      weapon = w;
+    },
+    release(): void {
+      keys.clear();
+      fingers.clear();
+      base = null;
+      fire = padFire = looking = false;
+      once = {};
+    },
+    reset(): void {
+      this.release();
+      stick.x = stick.y = arrows.x = arrows.y = 0;
+      head.yaw = head.pitch = 0;
+      throttle = 0.8;
+      follow = false;
+    },
+  };
+}
+export type Controls = ReturnType<typeof createControls>;

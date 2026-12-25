@@ -1,38 +1,56 @@
-// Shared test data: a finished battle as the sim reports it.
-import type { SimCompleteDetail } from '../src/core/records';
+// Shared test data: battles for the career.
+import { addTheatreRun, emptyStats, uuid, type Run, type TheatreResult } from '../src/core/career';
 
-export const CITY = { 'sim-bmd': '2', 'sim-sam': '2', 'sim-cuas': '3' };
-
-export const detail = (o: Partial<SimCompleteDetail> = {}): SimCompleteDetail => ({
-  mode: 'full',
-  asset: 'city',
-  size: 'raid',
-  posture: 'full',
-  defence: 'B',
-  strike: 'C',
-  seed: 12,
-  metrics: { def: 0.9, leak: 2, tgt: 4, bm: 0.75, cm: 0.9, dr: 0.95 },
-  info: {
-    asset: 'CITY',
-    pattern: 'Raid (baseline)',
-    posture: 'Layered, full magazines',
-    base: false,
-    shots: 40,
-    empty: ['Akash'],
-    early: false,
-    degraded: [],
-    passed: 0,
-    down: 30,
-    decoys: 2,
-    bm: [3, 4],
-    drEw: 3,
-    dmg: { hits: 1, crit: 0, jets: 0, craters: 0 },
-    jets: 0,
-    strike: { n: 30, fail: 1, shot: 2, arr: 27, eff: 20 },
-    sites: [],
-  },
+/** A free play game as the map reports it. */
+export const game = (o: Partial<TheatreResult> = {}): TheatreResult => ({
+  seed: 7,
+  front: 'west',
+  frontName: 'Western front',
+  budget: 'standard',
+  budgetName: 'Standard',
+  won: true,
+  cleared: 6,
+  shield: 93,
+  down: 30,
+  passed: 1,
+  shots: 50,
+  bonus: 1,
   ...o,
 });
+export const addGame = (o: Partial<TheatreResult> = {}, now?: Date) => addTheatreRun(game(o), now).run;
 
-export const drill = (passed: number, down: number) =>
-  detail({ mode: 'drill', tier: 3, strike: null, info: { ...detail().info!, passed, down } });
+/** A salvo as the first version of the game saved it. */
+export const salvo = (o: Partial<Run> = {}, at = new Date()): Run => ({
+  id: uuid(),
+  at: at.toISOString(),
+  mode: 'command',
+  kind: 'full',
+  tier: null,
+  scenario: 'raid',
+  asset: 'city',
+  posture: 'full',
+  labels: { scenario: 'Raid (baseline)', asset: 'CITY', posture: 'Layered, full magazines' },
+  settings: { 'sim-asset': 'city', 'sim-bmd': '2' },
+  seed: 12,
+  defence: 'B',
+  strike: 'C',
+  score: 90,
+  xp: 95,
+  pb: { defence: false, strike: false },
+  stats: { ...emptyStats(), shield: 0.9, leak: 2, shots: 40, decoys: 2, tgt: 4, down: 30, empty: ['Akash'] },
+  synced: false,
+  ...o,
+});
+export const drill = (passed: number, down: number, at = new Date()): Run =>
+  salvo(
+    {
+      kind: 'drill',
+      tier: 3,
+      defence: null,
+      strike: null,
+      score: Math.round((100 * down) / (passed + down)),
+      xp: 20,
+      stats: { ...emptyStats(), passed, down, shots: 40, decoys: 2 },
+    },
+    at,
+  );

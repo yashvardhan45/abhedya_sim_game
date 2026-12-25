@@ -1,5 +1,6 @@
 // Everything the player can aim and fire with: mouse, keyboard, touch and gamepad.
 // read() turns whatever happened since the last step into the input the rules understand.
+import { fovFor, swipeGain } from './aim';
 import { MAX_PITCH, MIN_PITCH, TOOLS, type Input, type Tool } from './sim';
 
 export interface Handlers {
@@ -29,6 +30,8 @@ const PAD = { a: 0, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, start: 9 };
 export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Handlers) {
   const keys = new Set<string>();
   let tool: Tool = 'jammer';
+  let tx = 0,
+    ty = 0; // the same from a finger, already to the scale of the picture
   let dx = 0,
     dy = 0; // aim movement waiting to be read, in radians before sensitivity
   let mouseFire = false,
@@ -95,22 +98,28 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   addEventListener('keyup', (e) => keys.delete(e.code));
 
   // ---------- touch: drag anywhere to aim, including from the fire button ----------
-  const fingers = new Map<number, { x: number; y: number; fire: boolean }>();
+  const fingers = new Map<number, { x: number; y: number; t: number; speed: number; fire: boolean }>();
   const down = (e: PointerEvent, fire: boolean) => {
     if (e.pointerType === 'mouse') return;
     e.preventDefault(); // no imitation mouse events afterwards
     setTouch(true);
     if (!on.playing()) return;
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, fire });
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, speed: 0, fire });
     if (fire) touchFire = true;
   };
   canvas.addEventListener('pointerdown', (e) => down(e, false));
   addEventListener('pointermove', (e) => {
     const f = fingers.get(e.pointerId);
     if (!f) return;
-    const k = 1.9 / Math.min(innerWidth, innerHeight); // a drag across the short side turns about 110 degrees
-    dx += (e.clientX - f.x) * k;
-    dy -= (e.clientY - f.y) * k;
+    const mx = e.clientX - f.x,
+      my = e.clientY - f.y,
+      ms = Math.max(1, e.timeStamp - f.t);
+    f.speed += (Math.hypot(mx, my) / ms - f.speed) * Math.min(1, ms / 40); // smoothed: events come unevenly
+    // a slow finger drags the picture along exactly; a swipe turns much farther
+    const k = ((2 * Math.tan(fovFor(innerWidth / innerHeight, zoomed) / 2)) / innerHeight) * swipeGain(f.speed);
+    tx += mx * k;
+    ty -= my * k;
+    f.t = e.timeStamp;
     f.x = e.clientX;
     f.y = e.clientY;
   });
@@ -177,6 +186,10 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     get thermal() {
       return thermal;
     },
+    /** A finger is on the screen or a gamepad is connected: aim that deserves some help. */
+    get thumbs() {
+      return fingers.size > 0 || !!pad();
+    },
     /** `speed` is the player's setting; `slow` (0–1) eases thumbs and sticks near a target. */
     read(input: Input, dt: number, speed: number, slow: number): void {
       const k = speed * (zoomed ? 0.45 : 1);
@@ -186,9 +199,9 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
       if (keys.has('ArrowRight')) dx += key;
       if (keys.has('ArrowUp')) dy += key;
       if (keys.has('ArrowDown')) dy -= key;
-      input.yaw += dx * k * thumb;
-      input.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, input.pitch + dy * k * thumb));
-      dx = dy = 0;
+      input.yaw += (dx * k + tx * speed) * thumb;
+      input.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, input.pitch + (dy * k + ty * speed) * thumb));
+      dx = dy = tx = ty = 0;
       input.fire = mouseFire || touchFire || padFire || keys.has('Space');
       input.reload = reload || keys.has('KeyR');
       input.tool = tool;
@@ -200,7 +213,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
       keys.clear();
       fingers.clear();
       mouseFire = touchFire = padFire = reload = false;
-      dx = dy = 0;
+      dx = dy = tx = ty = 0;
       setZoom(false);
     },
     reset(): void {

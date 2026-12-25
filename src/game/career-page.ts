@@ -1,18 +1,36 @@
-// The Career tab: profile and rank, best grades per setup, grades over time and the battle history.
-import { switchTab } from '../legacy/app';
-import { applySettings, persistSettings, type SimSettings } from '../core/settings';
-import { setupKey, type Grade } from '../core/records';
-import { NO_FILTER, RANKS, bests, filterRuns, onCareer, runs, summary, type Run, type RunFilter } from '../core/career';
+// My Record: profile and rank, campaign stars and best shields, grades over time and the battle history.
+import type { Grade } from '../core/records';
+import {
+  NO_FILTER,
+  RANKS,
+  bestPoints,
+  bestShield,
+  filterRuns,
+  missionStars,
+  onCareer,
+  partOf,
+  runs,
+  summary,
+  type Part,
+  type Run,
+  type RunFilter,
+} from '../core/career';
 import { cloudState, onCloud, syncNow } from '../core/cloud';
-import { enterBattle } from './battle';
-import { GRADE_C, emblem, gradeChart, type Series } from './chart';
+import { MISSIONS } from '../theatre/campaign';
+import { BUDGETS, FRONT_IDS, SCENARIOS, type BudgetId } from '../theatre/sim';
+import { GRADE_C, emblem, gradeChart } from './chart';
 import { askClear, askDelete, askSignOut, openSignIn, rename } from './account';
+import { closeSheet, sheetOpen } from './layers';
 import { esc } from './html';
 
 const PAGE = 20;
 const CHART_RUNS = 40;
-const ASSET_SHORT: Record<string, string> = { city: 'CITY', base: 'AIRBASE' };
-const POSTURE_SHORT: Record<string, string> = { full: 'FULL MAGS', thin: 'THIN MAGS' };
+const PART: Record<Part, string> = {
+  campaign: 'CAMPAIGN',
+  free: 'FREE PLAY',
+  range: 'GUN RANGE',
+  old: 'OLD SALVO',
+};
 
 const $ = (id: string) => document.getElementById(id);
 const fmt = (n: number) => n.toLocaleString('en-IN');
@@ -20,22 +38,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 
 
 let filter: RunFilter = { ...NO_FILTER };
 let shown = PAGE;
-let series: Series = 'defence';
 let editing = false;
 let dirty = true;
 let chartW = 0;
-
-// ---------- labels from the sim's own setup lists ----------
-function options(id: string): { v: string; t: string }[] {
-  const sel = $(id);
-  return sel instanceof HTMLSelectElement
-    ? [...sel.options].map((o) => ({ v: o.value, t: (o.textContent ?? '').split(':')[0].trim() }))
-    : [];
-}
-const label = (id: string, v: string, fallback: string) => options(id).find((o) => o.v === v)?.t || fallback || v;
-const patternName = (r: Pick<Run, 'scenario' | 'labels'>) => label('sim-size', r.scenario, r.labels.scenario);
-const assetName = (r: Pick<Run, 'asset' | 'labels'>) => ASSET_SHORT[r.asset] ?? r.labels.asset.toUpperCase();
-const postureName = (r: Pick<Run, 'posture' | 'labels'>) => label('sim-posture', r.posture, r.labels.posture);
 
 export function when(iso: string, now = new Date()): { short: string; full: string } {
   const d = new Date(iso);
@@ -61,7 +66,15 @@ export function numbers(r: Run): string[] {
   const s = r.stats,
     out: string[] = [];
   if (r.legacy) return s.leak === null ? [] : [`Leakers ${s.leak}`];
-  if (r.kind === 'gunner') {
+  if (r.kind === 'theatre')
+    out.push(
+      `Shield ${r.score ?? 0}%`,
+      `Raids held ${s.wave ?? 0}`,
+      `Stopped ${s.down}`,
+      `Passed ${s.passed}`,
+      `Interceptors ${s.shots}`,
+    );
+  else if (r.kind === 'gunner') {
     out.push(
       `Points ${fmt(s.points ?? 0)}`,
       `Wave ${s.wave ?? 0}${r.scenario === 'survival' ? '' : '/5'}`,
@@ -79,27 +92,23 @@ export function numbers(r: Run): string[] {
   return out;
 }
 
-// ---------- playing a setup again ----------
-function play(kind: 'full' | 'drill', tier: number, settings: SimSettings): void {
-  const s = { ...settings };
-  delete s['sim-speed']; // speed is a preference, not part of the setup
-  applySettings(s);
-  persistSettings();
-  enterBattle(kind, tier, { push: true, ready: true }); // the ready card shows what was loaded
+// ---------- playing it again ----------
+/** Asks the game to open a setup, once this page has closed. */
+function open(q: Record<string, string>): void {
+  closeSheet();
+  dispatchEvent(new CustomEvent('game:open', { detail: new URLSearchParams(q) }));
 }
-
-export function playAgain(r: Run): void {
+export function linkFor(r: Run): Record<string, string> | null {
   if (r.kind === 'gunner') {
-    const q = new URLSearchParams({ mode: r.scenario, site: r.asset, role: r.posture });
+    const q: Record<string, string> = { range: '', mode: r.scenario, site: r.asset, role: r.posture };
     for (const k of ['time', 'weather', 'day'] as const) {
       const v = r.settings[`gun-${k}`];
-      if (v) q.set(k, v);
+      if (typeof v === 'string') q[k] = v;
     }
-    return location.assign(`./gunner.html?${q}`);
+    return q;
   }
-  // what the sim reported fighting wins over the settings snapshot, should the two ever disagree
-  const base: SimSettings = { 'sim-asset': r.asset, 'sim-size': r.scenario, 'sim-posture': r.posture };
-  play(r.kind, r.tier ?? 1, { ...r.settings, ...base });
+  if (r.kind === 'theatre') return { front: r.scenario, budget: r.posture, seed: String(r.seed ?? '') };
+  return null; // the salvos of the first version are no longer played
 }
 
 // ---------- profile ----------
@@ -109,7 +118,6 @@ function profileHtml(): string {
     r = s.rank;
   const toNext =
     r.next === null ? 'Top rank reached' : `${fmt(s.xp - r.min)} / ${fmt(r.next - r.min)} XP to ${r.nextName}`;
-  const aGrades = Object.values(bests()).filter((b) => b.defence === 'A').length;
   const name = editing
     ? `<form class="car-rename" data-form="rename"><label class="sr-only" for="car-name">Display name</label>
         <input id="car-name" class="sel" maxlength="24" value="${esc(s.name)}" autocomplete="nickname" spellcheck="false">
@@ -160,97 +168,91 @@ function profileHtml(): string {
     <ol class="car-ladder" aria-label="Ranks">${ladder}</ol>
     <dl class="car-stats">
       <div><dt>BATTLES</dt><dd>${fmt(s.battles)}</dd></div>
-      <div><dt>SALVOS</dt><dd>${fmt(s.salvos)}</dd></div>
-      <div><dt>DRILLS</dt><dd>${fmt(s.drills)}</dd></div>
-      <div><dt>GUNNER</dt><dd>${fmt(s.gunner)}</dd></div>
-      <div><dt>A DEFENCES</dt><dd>${fmt(aGrades)}</dd></div>
+      <div><dt>CAMPAIGN</dt><dd>${fmt(s.missions)}</dd></div>
+      <div><dt>FREE PLAY</dt><dd>${fmt(s.free)}</dd></div>
+      <div><dt>GUN RANGE</dt><dd>${fmt(s.range)}</dd></div>
     </dl>
     <div class="car-acct">${acct}</div>
-    ${danger ? `<div class="car-dz">${danger}</div>` : ''}
-    <p class="car-note">XP grows with grades and with the challenge: harder patterns, the airbase, thin magazines and a smaller shield than the preset all earn more.</p>`;
+    ${danger ? `<div class="car-dz">${danger}</div>` : ''}`;
 }
 
-// ---------- best grades ----------
+// ---------- bests ----------
 function bestsHtml(): string {
-  const pats = options('sim-size'),
-    assets = options('sim-asset'),
-    posts = options('sim-posture');
-  if (!pats.length || !assets.length || !posts.length) return '';
-  const b = bests();
-  let fought = 0,
-    aces = 0;
-  const cols = assets.flatMap((a) => posts.map((p) => ({ a, p })));
-  const rows = pats
-    .map((z) => {
-      const cells = cols
-        .map(({ a, p }) => {
-          const k = setupKey({ asset: a.v, size: z.v, posture: p.v }),
-            x = b[k];
-          const where = `${ASSET_SHORT[a.v] ?? a.t}, ${p.t.toLowerCase()}, ${z.t}`;
-          if (!x)
-            return `<td><button type="button" class="car-cell empty" data-setup="${esc(k)}" aria-label="${esc(where)}: not fought yet. Fight this setup.">+</button></td>`;
-          fought++;
-          if (x.defence === 'A') aces++;
-          const tip = `${where}: best defence ${x.defence}${x.strike ? `, strike ${x.strike}` : ''} over ${plural(x.runs, 'salvo')}. Fight it again.`;
-          return `<td><button type="button" class="car-cell" data-setup="${esc(k)}" style="--g:${GRADE_C[x.defence]}" title="${esc(tip)}" aria-label="${esc(tip)}"><b>${x.defence}</b>${x.strike ? `<small style="color:${GRADE_C[x.strike]}">${x.strike}</small>` : ''}</button></td>`;
-        })
-        .join('');
-      return `<tr><th scope="row">${esc(z.t)}</th>${cells}</tr>`;
+  const stars = missionStars(),
+    total = MISSIONS.reduce((n, m) => n + (stars[m.id] ?? 0), 0);
+  const missions = MISSIONS.map((m, i) => {
+    const n = stars[m.id] ?? 0;
+    return `<li><span>${i + 1}. ${esc(SCENARIOS[m.id].name)}</span><b aria-label="${n} of 3 stars">${'★'.repeat(n)}${'☆'.repeat(3 - n)}</b></li>`;
+  }).join('');
+  const budgets = Object.keys(BUDGETS) as BudgetId[];
+  const grade = (v: number): Grade => (v >= 95 ? 'A' : v >= 88 ? 'B' : v >= 78 ? 'C' : 'D');
+  const rows = FRONT_IDS.map((f) => {
+    const cells = budgets
+      .map((b) => {
+        const v = Math.max(bestShield(f, b), bestShield(f, `${b}-fog`)),
+          what = `${SCENARIOS[f].name}, ${BUDGETS[b].name} budget: ${v ? `best shield ${v}%` : 'not won yet'}. Play it.`;
+        return `<td><button type="button" class="car-cell${v ? '' : ' empty'}" data-setup="${f}|${b}"${v ? ` style="--g:${GRADE_C[grade(v)]}"` : ''} aria-label="${esc(what)}">${v ? `<b>${v}<small>%</small></b>` : '+'}</button></td>`;
+      })
+      .join('');
+    return `<tr><th scope="row">${esc(SCENARIOS[f].name)}</th>${cells}</tr>`;
+  }).join('');
+  const gun = (['aa', 'cuav'] as const)
+    .map((role) => {
+      const best = Math.max(bestPoints({ role, mode: 'swarm' }), bestPoints({ role, mode: 'survival' }));
+      return best ? `${role === 'aa' ? 'autocannon' : 'counter-drone kit'} ${fmt(best)}` : '';
     })
-    .join('');
-  const head1 = assets
-    .map((a) => `<th colspan="${posts.length}" scope="colgroup">${esc(ASSET_SHORT[a.v] ?? a.t)}</th>`)
-    .join('');
-  const head2 = cols.map(({ p }) => `<th scope="col">${esc(POSTURE_SHORT[p.v] ?? p.t)}</th>`).join('');
-  return `<div class="car-kicker">BEST GRADES</div>
-    <h3 class="car-h">${fought} of ${cols.length * pats.length} setups fought${aces ? ` · ${aces} with an A` : ''}</h3>
-    <div class="car-grid-wrap"><table class="car-grid"><thead><tr><td></td>${head1}</tr><tr><td></td>${head2}</tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="car-note">Big letter: best defence. Small letter: best strike. Tap a setup to fight it.</p>`;
+    .filter(Boolean);
+  return `<div class="car-kicker">BESTS</div>
+    <h3 class="car-h">CAMPAIGN · ${total} of ${MISSIONS.length * 3} stars</h3>
+    <ul class="car-stars">${missions}</ul>
+    <h3 class="car-h">FREE PLAY · best shield</h3>
+    <div class="car-grid-wrap"><table class="car-grid"><thead><tr><td></td>${budgets.map((b) => `<th scope="col">${esc(BUDGETS[b].name.toUpperCase())}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    ${gun.length ? `<p class="car-note">Gun range best: ${gun.join(' · ')}</p>` : ''}`;
 }
 
 // ---------- chart ----------
-function chartRuns(): Run[] {
-  return filterRuns(runs(), { ...filter, kind: 'full' })
+/** Missions and free play, the only battles with a grade today, oldest first. */
+const chartRuns = (): Run[] =>
+  runs()
+    .filter((r) => r.kind === 'theatre')
     .slice(0, CHART_RUNS)
     .reverse();
-}
 
 function chartSvg(box: HTMLElement): string {
   const w = box.clientWidth || 760;
   chartW = w;
-  const tipFor = (r: Run) =>
-    `${when(r.at).short} · ${patternName(r)} · ${assetName(r)} · defence ${r.defence ?? '—'}${r.strike ? `, strike ${r.strike}` : ''}`;
-  return gradeChart(chartRuns(), { w, h: w < 520 ? 170 : 210, series }, tipFor);
+  return gradeChart(
+    chartRuns(),
+    { w, h: w < 520 ? 170 : 210 },
+    (r) => `${when(r.at).short} · ${r.labels.scenario} · shield ${r.score ?? 0}%, grade ${r.defence ?? '—'}`,
+  );
 }
 
 function chartHtml(): string {
   const n = chartRuns().length;
-  const btn = (s: Series, t: string) =>
-    `<button type="button" class="btn" data-series="${s}" aria-pressed="${series === s}">${t}</button>`;
-  return `<div class="car-chart-head"><div><div class="car-kicker">GRADES OVER TIME</div>
-      <h3 class="car-h">${n ? `Your last ${plural(n, 'salvo')}${filter.scenario !== 'all' || filter.asset !== 'all' || filter.period !== 'all' ? ' matching the filters' : ''}` : 'No salvos to plot yet'}</h3></div>
-      <div class="car-seg" role="group" aria-label="Grade shown">${btn('defence', 'DEFENCE')}${btn('strike', 'STRIKE')}</div></div>
-    <div class="car-chart-box" id="car-chart-box"></div>
-    <p class="car-note">${n ? 'Each dot is one salvo, oldest on the left. Higher is better; the coloured bands are the grades.' : 'Fight a full salvo and your grades appear here.'}</p>`;
+  return `<div class="car-kicker">GRADES OVER TIME</div>
+    <h3 class="car-h">${n ? `Your last ${plural(n, 'game')}` : 'Finish a mission and its grade appears here'}</h3>
+    <div class="car-chart-box" id="car-chart-box"></div>`;
 }
 
 // ---------- history ----------
 function rowHtml(r: Run): string {
   const t = when(r.at),
     signedIn = !summary().guest;
-  const kind = r.kind === 'full' ? 'SALVO' : r.kind === 'gunner' ? 'GUNNER' : `DRILL T${r.tier ?? 1}`;
-  const grades =
-    r.kind === 'full'
-      ? `${gradeTag('D', r.defence)}${gradeTag('S', r.strike)}`
-      : `<span class="car-pct">${r.score ?? '—'}<small>%</small></span><span class="car-pct-l">stopped</span>`;
+  const part = partOf(r),
+    drill = r.kind === 'drill';
+  const kind = drill ? 'OLD DRILL' : PART[part];
+  const grades = r.defence
+    ? `${gradeTag('D', r.defence)}${gradeTag('S', r.strike)}`
+    : `<span class="car-pct">${r.score ?? '—'}<small>%</small></span><span class="car-pct-l">stopped</span>`;
   const tags = [r.pb.defence && 'NEW BEST', !r.pb.defence && r.pb.strike && 'BEST STRIKE'].filter(Boolean)[0];
-  return `<li class="car-run${r.kind === 'drill' ? ' drill' : ''}">
+  return `<li class="car-run ${part}">
     <div class="car-when" title="${esc(t.full)}">${esc(t.short)}</div>
-    <div class="car-what"><span class="car-kind">${kind}</span><b>${esc(patternName(r))}</b><small>${esc(assetName(r))} · ${esc(postureName(r).toLowerCase())}</small></div>
+    <div class="car-what"><span class="car-kind">${kind}</span><b>${esc(r.labels.scenario)}</b><small>${esc([part === 'campaign' || part === 'free' ? '' : r.labels.asset, r.labels.posture.toLowerCase()].filter(Boolean).join(' · '))}</small></div>
     <div class="car-grades">${grades}</div>
     <div class="car-nums">${esc(numbers(r).join(' · '))}</div>
     <div class="car-xp"><b>+${fmt(r.xp)} XP</b>${tags ? `<em>${tags}</em>` : ''}${signedIn && !r.synced ? '<i title="Waiting to upload" aria-label="Waiting to upload">⟳</i>' : ''}</div>
-    <button type="button" class="btn car-again" data-again="${esc(r.id)}" aria-label="Play again: ${esc(kind.toLowerCase())}, ${esc(patternName(r))}, ${esc(assetName(r).toLowerCase())}">▶ PLAY AGAIN</button>
+    ${linkFor(r) ? `<button type="button" class="btn car-again" data-again="${esc(r.id)}" aria-label="Play again: ${esc(r.labels.scenario)}">▶ PLAY AGAIN</button>` : ''}
   </li>`;
 }
 
@@ -262,31 +264,16 @@ function historyHtml(): string {
     `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
   const sel = (f: keyof RunFilter, lbl: string, items: string) =>
     `<label class="car-f"><span>${lbl}</span><select class="sel" data-f="${f}">${items}</select></label>`;
+  const parts = (Object.keys(PART) as Part[]).filter((p) => p !== 'old' || all.some((r) => partOf(r) === 'old'));
   const filters = `<div class="car-filters">
-    ${sel('kind', 'BATTLES', opt('all', 'All battles', filter.kind) + opt('full', 'Salvos', filter.kind) + opt('drill', 'Drills', filter.kind) + opt('gunner', 'Gunner', filter.kind))}
-    ${sel(
-      'scenario',
-      'PATTERN',
-      opt('all', 'All patterns', filter.scenario) +
-        options('sim-size')
-          .map((o) => opt(o.v, o.t, filter.scenario))
-          .join(''),
-    )}
-    ${sel(
-      'asset',
-      'DEFENDING',
-      opt('all', 'Anywhere', filter.asset) +
-        options('sim-asset')
-          .map((o) => opt(o.v, ASSET_SHORT[o.v] ?? o.t, filter.asset))
-          .join(''),
-    )}
+    ${sel('part', 'BATTLES', opt('all', 'All battles', filter.part) + parts.map((p) => opt(p, PART[p], filter.part)).join(''))}
     ${sel('period', 'WHEN', opt('all', 'All time', filter.period) + opt('day', 'Today', filter.period) + opt('week', 'Last 7 days', filter.period) + opt('month', 'Last 30 days', filter.period))}
     <span class="car-count" aria-live="polite">${plural(list.length, 'battle')}${on ? ` of ${fmt(all.length)}` : ''}</span>
     ${on ? '<button type="button" class="btn" data-cmd="reset">RESET</button>' : ''}</div>`;
   let body: string;
   if (!all.length)
-    body = `<div class="car-empty"><p><b>No battles yet.</b> Launch a salvo or a drill and every result lands here, with XP towards your next rank.</p>
-      <button type="button" class="btn" data-cmd="go-sim">▶ GO TO SALVO SIM</button></div>`;
+    body = `<div class="car-empty"><p><b>No battles yet.</b> Every game you finish lands here, with XP towards your next rank.</p>
+      <button type="button" class="btn" data-cmd="first">▶ START THE CAMPAIGN</button></div>`;
   else if (!list.length)
     body =
       '<div class="car-empty"><p>No battles match these filters.</p><button type="button" class="btn" data-cmd="reset">RESET FILTERS</button></div>';
@@ -296,11 +283,11 @@ function historyHtml(): string {
       (list.length > shown
         ? `<button type="button" class="btn car-more" data-cmd="more">SHOW ${Math.min(PAGE, list.length - shown)} MORE</button>`
         : '');
-  return `<div class="car-kicker">BATTLE HISTORY</div><h3 class="car-h">Every battle, newest first</h3>${filters}${body}`;
+  return `<div class="car-kicker">BATTLE HISTORY</div>${filters}${body}`;
 }
 
 // ---------- rendering ----------
-const visible = () => !$('tab-career')?.classList.contains('hidden');
+const visible = () => sheetOpen() === 'career';
 
 function renderChart(): void {
   const host = $('car-chart');
@@ -322,8 +309,8 @@ export function renderCareer(force = false): void {
   const where = $('car-where');
   if (where)
     where.textContent = s.guest
-      ? `Playing as a guest · saved on this device`
-      : `Signed in · ${c.online ? 'synced to your account' : 'offline, uploads later'}`;
+      ? 'Guest · saved on this device'
+      : `Signed in · ${c.online ? 'synced' : 'offline, uploads later'}`;
   const p = $('car-profile'),
     b = $('car-bests'),
     h = $('car-history');
@@ -343,18 +330,14 @@ function onClick(e: Event): void {
   const again = t.closest<HTMLElement>('[data-again]');
   if (again) {
     const r = runs().find((x) => x.id === again.dataset.again);
-    if (r) playAgain(r);
+    const q = r && linkFor(r);
+    if (q) open(q);
     return;
   }
   const cell = t.closest<HTMLElement>('[data-setup]');
   if (cell) {
-    const [asset, size, posture] = (cell.dataset.setup ?? '').split('|');
-    return play('full', 1, { 'sim-asset': asset, 'sim-size': size, 'sim-posture': posture });
-  }
-  const ser = t.closest<HTMLElement>('[data-series]');
-  if (ser) {
-    series = ser.dataset.series === 'strike' ? 'strike' : 'defence';
-    return renderChart();
+    const [front, budget] = cell.dataset.setup!.split('|');
+    return open({ front, budget });
   }
   const b = t.closest<HTMLElement>('[data-cmd]');
   switch (b?.dataset.cmd) {
@@ -381,8 +364,8 @@ function onClick(e: Event): void {
     case 'more':
       shown += PAGE;
       return renderCareer(true);
-    case 'go-sim':
-      return switchTab('sim');
+    case 'first':
+      return open({ front: 'm1' });
   }
 }
 
@@ -413,7 +396,7 @@ export function initCareerPage(): void {
       renderCareer(true);
     }
   });
-  addEventListener('tab:change', (e) => {
+  addEventListener('sheet:open', (e) => {
     if ((e as CustomEvent<string>).detail === 'career' && dirty) renderCareer(true);
   });
   onCareer(() => renderCareer());

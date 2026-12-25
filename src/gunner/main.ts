@@ -1,10 +1,11 @@
-// Gunner mode page: the setup menu, the game loop, the HUD and saving the score.
-// Rules are in sim.ts, drawing in scene.ts, input devices in controls.ts.
+// The gun, always in a frame of the game (index.html): either a swarm handed over in the middle of a raid,
+// or the gun range, with its own menu and score. Rules are in sim.ts, drawing in scene.ts, input in controls.ts.
 import '@fontsource/orbitron/800.css';
 import '@fontsource/share-tech-mono/400.css';
 import '../styles/gunner.css';
 import { ambient, isMuted, play, setFrame, setIntensity, setMuted, unlock } from '../game/audio';
 import { DAILY_XP, addGunnerRun, bestPoints, initCareer, onCareer, summary, utcDay } from '../core/career';
+import { readOrder, type Duty, type DutyNews } from '../core/duty';
 import { load, save } from '../core/storage';
 import {
   GUN,
@@ -17,7 +18,6 @@ import {
   WAVES,
   WEATHERS,
   accuracy,
-  anglesTo,
   conditionBonus,
   daily,
   distance,
@@ -35,7 +35,8 @@ import {
   type State,
   type Tool,
 } from './sim';
-import { FOV, FOV_ZOOM, createView, type Quality } from './scene';
+import { markOf, worthFiring } from './aim';
+import { createView, type Quality } from './scene';
 import { TRACERS, UPGRADES, newlyUnlocked, tracerFor, upgradeFor } from './gear';
 import { createControls } from './controls';
 import { bot } from './bot';
@@ -49,6 +50,7 @@ const menu = $('g-menu');
 const assist = $<HTMLInputElement>('g-assist');
 const mute = $<HTMLInputElement>('g-mute');
 const sens = $<HTMLInputElement>('g-sens');
+const auto = $<HTMLInputElement>('g-auto');
 
 const modeSel = $<HTMLSelectElement>('g-mode');
 const siteSel = $<HTMLSelectElement>('g-site');
@@ -56,6 +58,7 @@ const upgradeSel = $<HTMLSelectElement>('g-upgrade');
 const tracerSel = $<HTMLSelectElement>('g-tracer');
 const timeSel = $<HTMLSelectElement>('g-time');
 const weatherSel = $<HTMLSelectElement>('g-weather');
+const paceSel = $<HTMLSelectElement>('g-pace');
 const qualitySel = $<HTMLSelectElement>('g-quality');
 const roleInputs = [...document.querySelectorAll<HTMLInputElement>('input[name="g-role"]')];
 
@@ -72,7 +75,7 @@ const COLOR: Record<DroneType, string> = {
   decoy: '#94d8ff',
 };
 
-// ---------- setup: remembered between visits; a link from the Career tab can ask for one ----------
+// ---------- setup: remembered between visits; the record's PLAY AGAIN can ask for one ----------
 interface Prefs {
   mode: string;
   site: string;
@@ -83,21 +86,33 @@ interface Prefs {
   weather: string;
   quality: string;
   assist: boolean;
+  /** fire by itself on a touch screen */
+  auto: boolean;
+  pace: string;
   sens: string;
+  /** the first swarm of a raid explains itself */
+  briefed: boolean;
 }
 const link = new URLSearchParams(location.search);
 const prefs = load<Partial<Prefs>>('gunner', 1, {});
 function choose(sel: HTMLSelectElement, v: string | null | undefined): void {
   if (v && [...sel.options].some((o) => o.value === v)) sel.value = v;
 }
+/** Waiting behind a raid for swarms, rather than running the gun range. */
+const standby = link.has('standby');
+/** The swarm being fought for the map; null on the range and while waiting. */
+let duty: Duty | null = null;
+let briefed = prefs.briefed === true;
+const tellMap = (news: DutyNews) => window.parent.postMessage(news, location.origin);
 /** The player's own choices; the daily challenge shows its own in the same controls. */
 const own = {
   role: prefs.role ?? 'aa',
   site: prefs.site ?? 'outpost',
   time: prefs.time ?? 'dusk',
   weather: prefs.weather ?? 'clear',
+  pace: prefs.pace ?? (matchMedia('(pointer: coarse)').matches ? 'relaxed' : 'normal'),
 };
-choose(modeSel, link.get('mode') ?? (link.size ? 'swarm' : prefs.mode));
+choose(modeSel, link.get('mode') ?? (link.has('site') ? 'swarm' : prefs.mode));
 // a link to a past daily replays that day; one to a day still to come is ignored
 const linkDay = link.get('day');
 const day = (): string => (isDay(linkDay) && linkDay < utcDay() ? linkDay : utcDay());
@@ -106,13 +121,24 @@ if (modeSel.value !== 'daily')
 const fitted: Prefs['upgrade'] = { ...prefs.upgrade };
 choose(qualitySel, prefs.quality);
 if (typeof prefs.assist === 'boolean') assist.checked = prefs.assist;
+if (typeof prefs.auto === 'boolean') auto.checked = prefs.auto;
 if (prefs.sens) sens.value = prefs.sens;
 
 const role = (): Setup['role'] => (roleInputs.find((r) => r.checked)?.value === 'cuav' ? 'cuav' : 'aa');
-const gameMode = () => MODES.find((m) => m === modeSel.value) ?? 'swarm';
+const gameMode = () => (duty ? 'swarm' : (MODES.find((m) => m === modeSel.value) ?? 'swarm'));
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
 /** What the menu asks for, with "surprise me" drawn now. */
 function readSetup(): Setup {
+  if (duty)
+    return {
+      mode: 'duty',
+      duty: { drones: duty.drones, raid: duty.raid },
+      site: duty.site,
+      role: role(),
+      time: duty.time,
+      weather: 'clear',
+      relaxed: paceSel.value === 'relaxed',
+    };
   if (gameMode() === 'daily') return daily(day()).setup;
   return {
     mode: gameMode(),
@@ -120,16 +146,19 @@ function readSetup(): Setup {
     role: role(),
     time: TIMES.find((t) => t === timeSel.value) ?? pick(TIMES),
     weather: WEATHERS.find((w) => w === weatherSel.value) ?? pick(WEATHERS),
+    relaxed: paceSel.value === 'relaxed',
   };
 }
 /** The view behind the menu before the first game. */
 function previewSetup(): Setup {
+  if (duty) return readSetup();
   return {
     mode: gameMode(),
     site: SITE_IDS.find((s) => s === siteSel.value) ?? 'outpost',
     role: role(),
     time: TIMES.find((t) => t === timeSel.value) ?? 'dusk',
     weather: WEATHERS.find((w) => w === weatherSel.value) ?? 'clear',
+    relaxed: paceSel.value === 'relaxed',
   };
 }
 
@@ -144,6 +173,8 @@ function fillSetup(): void {
   choose(siteSel, c.site);
   choose(timeSel, c.time);
   choose(weatherSel, c.weather);
+  paceSel.value = fixed ? 'normal' : own.pace;
+  paceSel.disabled = fixed;
   siteSel.disabled = timeSel.disabled = weatherSel.disabled = fixed;
 }
 /** Lists the upgrades and tracers, with what the locked ones need. */
@@ -246,7 +277,7 @@ function start(): void {
   playedDay = setup.mode === 'daily' ? day() : undefined;
   state = playedDay
     ? newGame(daily(playedDay).seed, setup)
-    : newGame(seed(), setup, upgradeFor(upgradeSel.value, setup.role, xp));
+    : newGame(duty?.seed ?? seed(), setup, upgradeFor(upgradeSel.value, setup.role, xp));
   view.setTracer(tracerFor(tracerSel.value, xp).color);
   view.reset();
   view.setConditions(state.setup);
@@ -275,14 +306,66 @@ function pause(): void {
   if (mode !== 'playing') return;
   mode = 'paused';
   release();
+  if (duty)
+    return showMenu(
+      'PAUSED',
+      `${left()} still coming. Hand the gun back and the battery deals with them; what you stopped stays stopped.`,
+      '▶ RESUME',
+      true,
+    );
   showMenu('PAUSED', `Wave ${state.wave}${endless() ? '' : ` of ${WAVES.length}`}. The swarm waits.`, '▶ RESUME', true);
+}
+
+/** Drones of the swarm not yet stopped or through. */
+const left = () => (duty ? duty.drones - state.down - state.passed : 0);
+function backToMap(): void {
+  if (!duty) return;
+  if (mode === 'playing') release();
+  const fought = mode !== 'ready' && state.wave > 0;
+  tellMap({
+    abhedya: 'gun-done',
+    fought,
+    down: fought ? state.down : 0,
+    passed: fought ? state.passed : 0,
+    muted: isMuted(),
+  });
+  duty = null;
+  mode = 'ready';
+  menu.hidden = true;
+}
+/** The game has handed over a swarm. The first one ever is explained; after that the player is in at once. */
+function takeOver(d: Duty): void {
+  duty = d;
+  mode = 'ready';
+  mute.checked = isMuted();
+  for (const r of roleInputs) r.checked = r.value === d.role;
+  view.resize();
+  $('g-kicker').textContent = `RAID ${d.raid}`;
+  if (briefed) return start();
+  briefed = true;
+  setupChanged();
+  showMenu(
+    `SWARM OVER ${d.place.toUpperCase()}`,
+    `Every drone you stop is gone from the map. Every one that gets past you hits ${d.place}. The raid waits.`,
+    d.role === 'cuav' ? '▶ TAKE THE KIT' : '▶ TAKE THE GUN',
+    true,
+  );
 }
 
 function end(won: boolean): void {
   mode = 'over';
   release();
+  if (duty) {
+    const { passed } = state;
+    play(passed ? 'lose' : 'win');
+    banner(passed ? `${passed} GOT THROUGH` : 'SWARM STOPPED', 9);
+    const over = duty;
+    setTimeout(() => duty === over && backToMap(), 1500); // straight back into the raid
+    return;
+  }
   const points = finalScore(state);
   const { setup } = state;
+  if (setup.mode === 'duty') return;
   const res = addGunnerRun({
     seed: state.seed,
     won,
@@ -296,6 +379,7 @@ function end(won: boolean): void {
     decoys: state.decoys,
     hp: state.hp,
     ...setup,
+    mode: setup.mode,
     siteName: SITES[setup.site].name,
     day: playedDay,
     bonus: conditionBonus(state.setup),
@@ -336,7 +420,7 @@ function react(e: GameEvent): void {
     case 'leak':
       view.blast(e.pos, 14);
       play('damage', { x: x(e.pos) });
-      feed(`${SPECS[e.drone].name} hit the site −${e.damage}%`, true);
+      feed(duty ? `${SPECS[e.drone].name} got past you` : `${SPECS[e.drone].name} hit the site −${e.damage}%`, true);
       break;
     case 'net':
       play('thud', { x: 500, vol: 0.6 });
@@ -363,7 +447,9 @@ function react(e: GameEvent): void {
     case 'wave':
       play('stage', { k: String(e.wave % 4) });
       banner(
-        `WAVE ${e.wave}${state.drones.some((d) => d.type === 'carrier') ? ' — CARRIER INBOUND' : ''}${e.reinforced ? ' — SCOUTS CALLED REINFORCEMENTS' : ''}`,
+        duty
+          ? `SWARM OVER ${duty.place.toUpperCase()}`
+          : `WAVE ${e.wave}${state.drones.some((d) => d.type === 'carrier') ? ' — CARRIER INBOUND' : ''}${e.reinforced ? ' — SCOUTS CALLED REINFORCEMENTS' : ''}`,
       );
       if (endless() && e.wave > 1) feed('Resupplied and patched up');
       if (state.setup.role === 'cuav' && e.wave > 1) feed(`+${KIT.interceptor.perWave} interceptors`);
@@ -402,7 +488,9 @@ function savePrefs(): void {
     tracer: tracerSel.value,
     quality: qualitySel.value,
     assist: assist.checked,
+    auto: auto.checked,
     sens: sens.value,
+    briefed,
   } satisfies Prefs);
 }
 /** Shows what the chosen setup means, and the sky behind the menu before the first game. */
@@ -410,7 +498,9 @@ function setupChanged(): void {
   menu.dataset.role = role();
   const known = ![siteSel, timeSel, weatherSel].some((s) => s.value === 'random');
   const b = conditionBonus(previewSetup());
-  $('g-bonus').textContent = known ? `Score and XP ×${b}` : 'Score and XP up to ×1.58';
+  $('g-bonus').textContent = known
+    ? `Score and XP ×${b}`
+    : `Score and XP up to ×${conditionBonus({ time: 'night', weather: 'fog', site: 'rooftop', relaxed: paceSel.value === 'relaxed' })}`;
   const m = gameMode();
   $('g-mission').textContent =
     m === 'daily'
@@ -431,7 +521,13 @@ function setupChanged(): void {
 menu.addEventListener('change', (e) => {
   if (e.target === modeSel) fillSetup();
   else if (gameMode() !== 'daily')
-    Object.assign(own, { role: role(), site: siteSel.value, time: timeSel.value, weather: weatherSel.value });
+    Object.assign(own, {
+      role: role(),
+      site: siteSel.value,
+      time: timeSel.value,
+      weather: weatherSel.value,
+      pace: paceSel.value,
+    });
   if (e.target === upgradeSel) fitted[role()] = upgradeSel.value;
   fillGear();
   if (e.target === qualitySel) {
@@ -449,15 +545,22 @@ onCareer(() => {
   fillGear();
   setupChanged();
 });
-if (!prefs.role) menu.querySelector('details')!.open = true; // first visit: show how to play
 $('g-full').hidden = !document.fullscreenEnabled;
 $('g-full').addEventListener('click', () => {
   if (document.fullscreenElement) void document.exitFullscreen();
   else void document.documentElement.requestFullscreen().catch(() => {});
 });
 
-$('g-go').addEventListener('click', () => (mode === 'paused' ? resume() : start()));
-$('g-restart').addEventListener('click', start);
+$('g-go').addEventListener('click', () => {
+  if (mode === 'paused') resume();
+  else start();
+});
+$('g-exit').addEventListener('click', () => tellMap({ abhedya: 'gun-exit', muted: isMuted() }));
+$('g-leave').addEventListener('click', backToMap);
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyG' && !e.repeat && duty && mode === 'playing') backToMap();
+});
+$('g-restart').addEventListener('click', () => (duty ? backToMap() : start()));
 mute.checked = isMuted();
 mute.addEventListener('change', () => setMuted(mute.checked));
 setFrame(0, 1000, 500);
@@ -477,19 +580,30 @@ function shotSpeed(): number | null {
 /** Thumbs and sticks slow down near the point to aim at, when the aiming help is on. */
 function friction(): number {
   if (!assist.checked) return 1;
-  const v = shotSpeed();
-  for (const d of state.drones) {
-    if (d.type === 'decoy' || !seen(d)) continue;
-    const a = anglesTo(v ? leadPoint(d, v) : d.pos);
-    const off = Math.hypot(Math.atan2(Math.sin(a.yaw - state.yaw), Math.cos(a.yaw - state.yaw)), a.pitch - state.pitch);
-    if (off < 0.06) return 0.5;
-  }
-  return 1;
+  const m = markOf(state, seen, shotSpeed());
+  return m && m.off < 0.06 ? (controls.touch ? 0.7 : 0.5) : 1;
 }
+
+/** On a touch screen: the aim is drawn gently to a target it is almost on, and the weapon fires by itself. */
+function help(dt: number): void {
+  // the turret turns slower than a swipe; do not let it go on turning long after the finger stopped
+  const ahead = Math.atan2(Math.sin(input.yaw - state.yaw), Math.cos(input.yaw - state.yaw));
+  input.yaw = state.yaw + Math.max(-LEAD, Math.min(LEAD, ahead));
+  const m = markOf(state, seen, shotSpeed());
+  if (m && assist.checked && controls.thumbs && m.off < 0.08) {
+    input.yaw += m.yaw * Math.min(1, 1.5 * dt);
+    input.pitch += m.pitch * Math.min(1, 1.5 * dt);
+  }
+  if (auto.checked && worthFiring(state, m)) input.fire = true;
+}
+const LEAD = 1.2;
 
 function tick(dt: number, slow = 1): void {
   if (import.meta.env.DEV && dev === 'auto') Object.assign(input, bot(state));
-  else controls.read(input, dt, Number(sens.value), slow);
+  else {
+    controls.read(input, dt, Number(sens.value), slow);
+    if (controls.touch) help(dt);
+  }
   for (const e of step(state, input, dt)) react(e);
 }
 
@@ -574,7 +688,7 @@ function drawHud(): void {
   // the kit's circle is the real size of the jammer's beam or the interceptor's lock zone
   const cone =
     !kit || state.tool === 'net' ? 0 : state.tool === 'jammer' ? state.kit.jammer.cone : state.kit.interceptor.cone;
-  const ring = cone ? (Math.tan(cone) / Math.tan((controls.zoomed ? FOV_ZOOM : FOV) / 2)) * (h / 2) : 16;
+  const ring = cone ? (Math.tan(cone) / Math.tan(view.fov() / 2)) * (h / 2) : 16;
   g.arc(w / 2, h / 2, ring, 0, Math.PI * 2);
   for (const [dx, dy] of [
     [1, 0],
@@ -637,10 +751,10 @@ function drawText(): void {
   $('g-hp').style.width = `${state.hp}%`;
   $('g-hp-bar').classList.toggle('bad', state.hp <= 35);
   text('g-hp-txt', `${state.hp}%`);
-  text('g-site-lbl', SITES[state.setup.site].name.toUpperCase());
+  text('g-site-lbl', duty ? 'YOUR LINE' : SITES[state.setup.site].name.toUpperCase());
   text('g-score', state.points.toLocaleString('en-IN'));
   text('g-combo', state.combo > 1 ? `COMBO ×${Math.min(5, state.combo)}` : '');
-  text('g-wave', endless() ? `WAVE ${state.wave}` : `WAVE ${state.wave} / ${WAVES.length}`);
+  text('g-wave', duty ? `${left()} LEFT` : endless() ? `WAVE ${state.wave}` : `WAVE ${state.wave} / ${WAVES.length}`);
   const cuav = state.setup.role === 'cuav',
     t = state.tool;
   document.body.dataset.role = state.setup.role;
@@ -680,6 +794,7 @@ function draw(dt: number): void {
 }
 
 view.engine.runRenderLoop(() => {
+  if (standby && !duty) return; // waiting behind the map: draw nothing
   const now = performance.now();
   const dt = Math.min(0.1, (now - last) / 1000 || 0);
   last = now;
@@ -697,7 +812,22 @@ view.engine.runRenderLoop(() => {
   }
   draw(mode === 'playing' ? dt : 0);
 });
-addEventListener('resize', () => view.engine.resize());
+addEventListener('resize', () => view.resize());
+
+if (standby) {
+  document.body.classList.add('duty');
+  menu.hidden = true;
+  $('g-restart').textContent = '◀ BACK TO THE MAP';
+  addEventListener('message', (e) => {
+    if (e.source !== window.parent || e.origin !== location.origin) return;
+    if ((e.data as { abhedya?: unknown } | null)?.abhedya === 'gun-stop') return backToMap(); // Back was pressed
+    const o = readOrder(e.data);
+    if (!o) return;
+    setMuted(o.muted);
+    takeOver(o.duty);
+  });
+}
+tellMap({ abhedya: 'gun-ready' });
 
 if (import.meta.env.DEV)
   Object.assign(window, {
@@ -708,6 +838,7 @@ if (import.meta.env.DEV)
       get mode() {
         return mode;
       },
+      backToMap,
       auto: (on: boolean) => (dev = on ? 'auto' : 'off'),
       start,
       pause,
@@ -723,6 +854,8 @@ if (import.meta.env.DEV)
         return (performance.now() - t) / n;
       },
       aim: (yaw: number, pitch: number) => Object.assign(input, { yaw, pitch }),
+      draw,
+      view,
       muzzle: GUN.muzzle,
     },
   });

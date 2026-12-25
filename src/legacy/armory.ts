@@ -1,23 +1,11 @@
 // @ts-nocheck
 // Ported unchanged from the published dashboard (single-file build).
 // Remove @ts-nocheck and add types when this file is next reworked.
-import { wiki, commons, STATUS, CATS, W, RED_FLAGS } from './data';
-import { MAP } from './map';
+import { wiki, commons, STATUS, CATS, W } from './data';
 import { BP } from './blueprints';
 import { ZBTN } from './zoom';
-import { SIM } from './sim';
 
-// ===================== APP SHELL =====================
-const TABS=['map','sim','armory','bases','reality','career'];
-// tap-to-enlarge for diagrams: opens a copy of the drawing large in a scrollable overlay (pinch-zoom works there too)
-function switchTab(t){
-  TABS.forEach(id=>{document.getElementById('tab-'+id).classList.toggle('hidden',id!==t);
-    const b=document.getElementById('btn-'+id),on=id===t;b.setAttribute('aria-selected',on);
-    b.className='nav-tab px-2.5 sm:px-4 py-2 sm:py-2.5 font-orbitron text-[10px] sm:text-[11px] font-bold tracking-wide border-b-2 whitespace-nowrap transition '+(on?'border-[#00F0FF] text-[#00F0FF] bg-[#00F0FF]/10':'border-transparent text-slate-400 hover:text-white')});
-  if(t==='sim')SIM.wake();if(t==='map')MAP.draw();
-  dispatchEvent(new CustomEvent('tab:change',{detail:t})); // lets newer modules (the Career tab) render on show
-  scrollTo({top:0});
-}
+// ===================== ARMORY =====================
 const ARM=(()=>{
   let sel='kusha';
   function list(){
@@ -50,11 +38,5 @@ const ARM=(()=>{
   }
   return{init,pick:id=>{sel=id;list();if(innerWidth<1024)document.getElementById('w-view').scrollIntoView({behavior:'smooth',block:'start'})}};
 })();
-function initReality(){
-  document.getElementById('status-board').innerHTML=Object.entries(STATUS).map(([k,s])=>{const ws=W.filter(w=>w.st===k);
-    return `<div class="cyber-panel p-3"><div class="flex justify-between items-baseline border-b border-slate-800 pb-2 mb-2"><span class="font-orbitron text-sm font-bold" style="color:${s.c}">${s.t}</span><span class="font-mono-tech text-lg text-white">${ws.length}</span></div>
-      <ul class="space-y-0.5 text-sm">${ws.map(w=>`<li><button class="text-left text-slate-200 hover:text-[#00F0FF] hover:underline py-1 sm:py-0.5 w-full" onclick="switchTab('armory');ARM.pick('${w.id}')">${w.name}</button></li>`).join('')}</ul></div>`}).join('');
-  document.getElementById('red-flags').innerHTML=RED_FLAGS.map((f,i)=>`<div class="bg-slate-950/90 border-l-4 border-[#FF2A6D] p-3"><div class="font-mono-tech text-xs text-[#FF2A6D]">FLAG ${String(i+1).padStart(2,'0')}</div><div class="font-bold text-white">${f[0]}</div><p class="text-sm text-slate-300 mt-1">${f[1]}</p></div>`).join('');
-}
 
-export { TABS, switchTab, ARM, initReality };
+export { ARM };

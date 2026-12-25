@@ -5,7 +5,7 @@ import { COL, W, ROLES } from './data';
 import { BP } from './blueprints';
 import { ZBTN } from './zoom';
 
-// ===================== FLEET CONFIGURATOR + MISSILE CITY =====================
+// ===================== FLEET CONFIGURATOR =====================
 const FLEET=(()=>{
   const {sty,tx,ln,pg,rc,ci,el,call,A}=BP,C=COL;
   const AC={
@@ -138,77 +138,7 @@ const FLEET=(()=>{
       </div>`;
     const st=document.getElementById('fleet-style');if(!st){const e=document.createElement('style');e.id='fleet-style';e.textContent='#fleet-btns .btn[aria-pressed="true"]{background:#FCEE09!important;color:#020617!important}';document.head.appendChild(e)}
   }
-  function missileCity(){
-    const W=900,H=396,R=C.cr;let o='';
-    // mountain with strata
-    o+=`<path d="M0 330 L60 300 L150 150 L230 190 L330 70 L420 55 L520 110 L600 90 L700 180 L780 240 L900 290 L900 396 L0 396 Z" fill="#0b1629" stroke="#5b7da6" stroke-width="1.6"/>`;
-    [[120,230,820,260],[180,170,760,215],[260,120,690,160]].forEach(l=>o+=`<path d="M${l[0]} ${l[1]} Q${(l[0]+l[2])/2} ${l[1]-22} ${l[2]} ${l[3]}" fill="none" stroke="#22364f" stroke-width="1" stroke-dasharray="2 5"/>`);
-    o+=ln(0,330,60,300,'#5b7da6',1.6)+rc(0,330,62,8,`fill="#1e293b"`)+tx(6,350,'VALLEY ROAD','#94a3b8','start',10);
-    // overburden marker
-    o+=ln(420,58,420,318,C.ye,1,'4 3')+tx(428,150,'OVERBURDEN',C.ye,'start',10)+tx(428,163,'300–600 m of rock',C.ye,'start',10)+tx(428,176,'where relief allows',C.ye,'start',10);
-    o+=ln(332,72,332,112,R,2.5)+pg([[327,112],[337,112],[332,122]],`fill="${R}"`)+tx(322,92,'GBU-57 class:','#fda4af','end',9.5)+tx(322,104,'~60 m of earth,','#fda4af','end',9.5)+tx(322,116,'less in hard rock','#fda4af','end',9.5);
-    // access adit with blast-trap dog-leg
-    o+=`<path d="M62 322 H120 V338 H180 V322 H240" fill="none" stroke="${C.cy}" stroke-width="9" stroke-linejoin="miter"/><path d="M62 322 H120 V338 H180 V322 H240" fill="none" stroke="#030712" stroke-width="6"/>`;
-    o+=rc(60,312,7,22,`fill="${C.ye}"`)+call(64,312,112,262,'PORTAL + BLAST DOOR',C.ye,'start')+tx(112,284,'weak point: 2025–26 strikes','#fda4af','start',9)+tx(112,295,'sealed portals, not galleries','#fda4af','start',9)+call(150,338,150,372,'DOG-LEG BLAST TRAP',C.cy);
-    // main gallery
-    o+=rc(240,306,430,34,sty(C.cy,.02,1.8))+rc(240,306,430,34,`fill="#030712" stroke="${C.cy}" stroke-width="1.8"`)+ln(240,336,670,336,C.ye,1.5,'6 4');
-    // side chambers
-    [[250,236,'WARHEAD & MISSILE · MAGAZINE',R],[390,236,'COMMAND POST · FIBRE / QKD LINK',C.pu],[530,236,'POWER · AIR · WATER · CREW',C.gr]].forEach(c=>{o+=rc(c[0],c[1],118,34,`fill="#030712" stroke="${c[3]}" stroke-width="1.5"`)+ln(c[0]+59,c[1]+34,c[0]+59,306,c[3],4)+ln(c[0]+59,c[1]+34,c[0]+59,306,'#030712',2);
-      const w=c[2].split(' · ');o+=tx(c[0]+59,c[1]+(w.length>1?14:20),w[0],c[3],'middle',8.8)+(w.length>1?tx(c[0]+59,c[1]+26,w.slice(1).join(' · '),c[3],'middle',8.8):'')});
-    ['PRALAY','PRALAY','BRAHMOS','AGNI-P','LRLACM'].forEach((n,i)=>{const x=258+i*82;o+=rc(x,320,62,10,sty(C.gr,.5,1),2)+rc(x+4,312,50,8,sty(C.gr,.25,1),3)+ci(x+10,332,3.5,`fill="${C.gr}"`)+ci(x+26,332,3.5,`fill="${C.gr}"`)+ci(x+50,332,3.5,`fill="${C.gr}"`)+rc(x+6,291,48,11,'fill="#0b1629"')+tx(x+30,300,n,C.gr,'middle',9)});
-    o+=tx(455,358,'MAIN GALLERY — launchers parked nose-to-tail on a drive-through loop',C.cy,'middle',10);
-    // launch shaft with cap
-    o+=ln(640,306,676,150,R,10)+ln(640,306,676,150,'#030712',6)+`<line x1="640" y1="306" x2="676" y2="150" stroke="${C.ye}" stroke-width="1.5" stroke-dasharray="5 4" class="flow-line"/>`+rc(664,142,26,7,`fill="${C.ye}"`)+call(690,146,884,118,'INCLINED LAUNCH SHAFT, SLIDING CAP',C.ye,'end');
-    // second exit to launch apron
-    o+=`<path d="M670 322 H760 L800 300" fill="none" stroke="${C.cy}" stroke-width="9"/><path d="M670 322 H760 L800 300" fill="none" stroke="#030712" stroke-width="6"/>`+rc(796,292,7,18,`fill="${C.ye}"`);
-    o+=rc(812,296,46,6,`fill="#334155"`)+ln(826,294,846,262,C.gr,5)+tx(836,254,'TEL ERECTED',C.gr,'middle',9)+call(835,302,888,340,'PRE-SURVEYED LAUNCH APRON',C.gr,'end')+tx(888,353,'(the normal firing mode)','#94a3b8','end',9);
-    // vent shaft, decoy portal, ridge air defence
-    o+=ln(560,236,575,100,'#94a3b8',3,'3 3')+call(576,98,640,60,'VENTILATION SHAFT — a weak point','#fda4af','start');
-    o+=rc(196,196,7,16,`fill="#64748b"`)+ln(203,204,236,204,'#64748b',5,'4 4')+call(199,196,150,120,'DECOY PORTAL','#94a3b8','end');
-    o+=pg([[236,186],[244,172],[252,186]],sty(C.cy,.5,1.2))+ln(244,172,256,156,C.cy,2)+call(250,164,262,142,'RIDGE AIR DEFENCE',C.cy,'start');
-    o+=tx(20,26,'CROSS-SECTION — NOT TO SCALE · notional layout based on published imagery of Iranian sites','#94a3b8','start',10.5);
-    const sec=`<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img" aria-label="Cross-section of a tunnelled missile base inside a mountain">${o}</svg>`;
-    return `<div class="grid grid-cols-1 xl:grid-cols-5 gap-3 items-center"><div class="xl:col-span-3">${sec}</div><div class="xl:col-span-2 w-full max-w-[600px] mx-auto">${plan()}</div></div>`;
-  }
-  // plan view: one massif, portals on both slopes, dispersed aprons, decoys, vents, ridge air defence
-  function plan(){
-    const R=C.cr;let o='';
-    const blob=(k,f)=>{const pts=[];for(let i=0;i<36;i++){const a=i/36*Math.PI*2,w=1+.09*Math.sin(3*a+1)+.06*Math.cos(5*a);pts.push([300+k*235*w*Math.cos(a),205+k*150*w*Math.sin(a)])}return pg(pts,f)};
-    o+=blob(1,'fill="#0b1629" stroke="#5b7da6" stroke-width="1.5"')+blob(.72,'fill="none" stroke="#22364f" stroke-width="1" stroke-dasharray="2 4"')+blob(.45,'fill="none" stroke="#22364f" stroke-width="1" stroke-dasharray="2 4"');
-    o+=`<path d="M95 190 Q300 160 510 215" fill="none" stroke="#5b7da6" stroke-width="1" stroke-dasharray="6 4"/>`+tx(505,232,'RIDGE','#5b7da6','end',9);
-    const tun=d=>`<path d="${d}" fill="none" stroke="${C.cy}" stroke-width="7" stroke-linejoin="miter"/><path d="${d}" fill="none" stroke="#030712" stroke-width="4" stroke-linejoin="miter"/>`;
-    o+=tun('M215 175 H385 V235 H215 Z');
-    [['M215 190 H170 V160 H120 L96 142',[96,142],[44,118]],['M215 222 H165 V246 H112 L88 258',[88,258],[34,276]],['M385 190 H440 V172 H492 L516 180',[516,180],[558,160]],['M385 225 H432 V268 H482 L502 292',[502,292],[548,312]]]
-      .forEach(([d,p,a])=>{o+=tun(d)+ln(p[0],p[1],a[0]+11,a[1]+5,'#475569',2)+rc(a[0],a[1],22,10,sty(C.gr,.3,1.2),1)+rc(p[0]-4,p[1]-4,8,8,`fill="${C.ye}"`)});
-    o+=ln(300,175,300,128,R,6)+ln(300,175,300,128,'#030712',3)+ci(300,124,6,`fill="${C.ye}"`);
-    [[222,250,'MAG',R],[282,250,'C2',C.pu],[342,250,'PWR',C.gr]].forEach(c=>o+=ln(c[0]+18,235,c[0]+18,250,c[3],3)+rc(c[0],250,36,17,`fill="#030712" stroke="${c[3]}" stroke-width="1.3"`)+tx(c[0]+18,262,c[2],c[3],'middle',9));
-    [[245,105],[365,112],[428,148],[180,262]].forEach(v=>o+=ci(v[0],v[1],3.5,`fill="#94a3b8"`));
-    [[128,318],[468,96]].forEach(d=>o+=rc(d[0]-4,d[1]-4,8,8,`fill="#64748b"`)+ln(d[0],d[1],d[0]+(d[0]<300?16:-16),d[1]+(d[1]>200?-10:10),'#64748b',3,'3 2'));
-    [[175,170],[420,200],[300,300]].forEach(p=>o+=pg([[p[0],p[1]-7],[p[0]-6,p[1]+4],[p[0]+6,p[1]+4]],sty(C.cy,.5,1.2)));
-    o+=`<circle cx="96" cy="142" r="20" fill="none" stroke="${R}" stroke-width="1.4" stroke-dasharray="4 3"/>`;
-    o+=call(96,122,120,62,'PORTAL STRIKE SEALS THIS EXIT',R,'start')+call(44,123,36,96,'LAUNCH APRON',C.gr,'start')+call(110,142,175,123,'PORTAL ×4',C.ye,'start');
-    o+=call(300,118,300,82,'INCLINED SHAFT',C.ye)+call(468,96,500,70,'DECOY',C.sl,'start')+call(365,112,392,88,'VENT',C.sl,'start')+call(420,196,456,150,'RIDGE AD',C.cy,'start');
-    o+=tx(300,206,'MAIN GALLERY LOOP',C.cy,'middle',9.5);
-    o+=pg([[574,30],[568,46],[580,46]],`fill="#94a3b8"`)+tx(574,58,'N','#94a3b8','middle',9);
-    o+=tx(16,22,'PLAN VIEW — notional, not to scale',C.sl,'start',10.5)+tx(16,392,'Several exits on both slopes: one sealed portal should not trap the whole base.','#94a3b8','start',9.5);
-    return `<svg viewBox="0 0 600 400" class="w-full h-auto" role="img" aria-label="Plan view of the missile base: tunnel loop, four portals on two slopes, launch aprons, decoys and vents">${o}</svg>`;
-  }
-  function init(){
-    render();
-    document.getElementById('mc-svg').innerHTML=missileCity();
-    document.getElementById('mc-notes').innerHTML=[
-      ['HOW IT WORKS',C.cy,'Launchers wait in the gallery, drive out to a surveyed apron, fire and go back in.'],
-      ['WHY BUILD IT',C.gr,'An attacker cannot count the launchers, so the counter-strike survives a first strike.'],
-      ['WHERE IT FAILS',C.cr,'Rock protects the gallery, not the doors: in 2025–26 strikes sealed portals and caught launchers coming out.']
-    ].map(n=>`<div class="bg-slate-950/90 border-l-4 p-3" style="border-color:${n[1]}"><div class="font-mono-tech text-xs font-bold mb-1" style="color:${n[1]}">${n[0]}</div><p class="text-slate-300">${n[2]}</p></div>`).join('');
-    document.getElementById('cyber-flow').innerHTML=[
-      ['01 // INTAKE',C.gr,'STEM pipeline','IITs, IISc, Olympiad cohorts; short technical commissions.'],
-      ['02 // COLLECT',C.cy,'Own SIGINT & cyber','Launch warnings straight to IACCS.'],
-      ['03 // DEFEND',C.pu,'Volunteer cyber reserve','Estonian model: civilians who drill to defend grids, telecom, banks.'],
-      ['04 // INCUBATE',C.ye,'Alumni into industry','Veterans seed security, AI and chip firms.']
-    ].map(c=>`<div class="bg-slate-950 border p-3" style="border-color:${c[1]}66"><div class="font-bold" style="color:${c[1]}">${c[0]}</div><div class="text-white font-bold mt-1 text-sm">${c[2]}</div><p class="text-slate-400 text-[12px] mt-1 leading-snug">${c[3]}</p></div>`).join('');
-  }
-  return{init,single,pick:i=>{sel=i;render()}};
+  return{init:render,single,pick:i=>{sel=i;render()}};
 })();
 
 export { FLEET };

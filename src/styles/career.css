@@ -1,6 +1,6 @@
-/* Career and accounts: header chip, sign-in and confirm dialogs, notices, and the Career tab. */
+/* Accounts and the record: the chip on the main menu, sign-in and confirm dialogs, notices, and My Record. */
 
-/* ---------- header chip ---------- */
+/* ---------- the chip ---------- */
 .acct-chip {
   position: relative;
   display: inline-flex;
@@ -307,7 +307,7 @@
   box-shadow: 0 0 18px rgba(252, 238, 9, 0.2);
 }
 
-/* ---------- Career tab ---------- */
+/* ---------- My Record ---------- */
 .car-kicker {
   font-family: 'Share Tech Mono', monospace;
   font-size: 11px;
@@ -518,13 +518,30 @@
   margin-top: 6px;
 }
 
-/* best grades */
+/* bests */
+.car-stars {
+  display: grid;
+  gap: 3px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.car-stars li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 340px;
+  color: #cbd5e1;
+}
+.car-stars b {
+  color: var(--ye);
+  letter-spacing: 0.15em;
+}
 .car-grid-wrap {
   overflow-x: auto;
 }
 .car-grid {
   width: 100%;
-  min-width: 430px;
   border-collapse: separate;
   border-spacing: 4px;
   font-family: 'Share Tech Mono', monospace;
@@ -593,22 +610,6 @@
 }
 
 /* chart */
-.car-chart-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-}
-.car-seg {
-  display: flex;
-}
-.car-seg .btn {
-  min-height: 40px;
-}
-.car-seg .btn + .btn {
-  border-left: 0;
-}
 .car-chart-box {
   min-height: 40px;
   overflow: hidden;
@@ -666,8 +667,14 @@
   border-left: 3px solid rgba(0, 240, 255, 0.5);
   background: rgba(2, 6, 23, 0.55);
 }
-.car-run.drill {
-  border-left-color: var(--pu);
+.car-run.free {
+  border-left-color: var(--gr);
+}
+.car-run.range {
+  border-left-color: var(--cr);
+}
+.car-run.old {
+  border-left-color: #475569;
 }
 .car-run:hover {
   border-color: #334155;
@@ -688,9 +695,6 @@
   font-size: 10.5px;
   letter-spacing: 0.08em;
   color: var(--cy);
-}
-.car-run.drill .car-kind {
-  color: #d8b4fe;
 }
 .car-what b {
   overflow: hidden;
@@ -835,20 +839,5 @@
   .car-grid tbody th {
     min-width: 96px;
     font-size: 11px;
-  }
-}
-/* the header chip on small phones: just the emblem and name, or only the emblem beside SIGN IN */
-@media (max-width: 420px) {
-  .acct-meta small {
-    display: none;
-  }
-  .acct-chip {
-    padding-right: 9px;
-  }
-  .acct-chip.with-signin {
-    padding-right: 5px;
-  }
-  .acct-chip.with-signin .acct-meta {
-    display: none;
   }
 }

@@ -4,92 +4,63 @@
 
 **A fictional air-defence strategy and tower-defence simulation game.**
 *Abhedya* (अभेद्य) is Sanskrit for "impenetrable".
-Build a layered shield, survive realistic missile and drone salvos, hunt the launchers, and strike back.
+Build a layered shield over the map of India, jump behind the gun when a swarm gets close, fly the fighters you
+scramble, and strike back.
 
 **Play in your browser: [yashvardhan45.github.io/abhedya_sim_game](https://yashvardhan45.github.io/abhedya_sim_game/)**
 
-> Status: **pre-alpha**. The game is being grown out of a concept dashboard for India's *Mission Sudarshan Chakra*.
-> Today it runs as a playable battle simulator with ranks, XP and a battle history; the strategy and campaign layers are in development.
+> Status: **pre-alpha**. A playable build with a three-mission campaign, free play, ranks and a battle history.
 
 ---
 
 ## The game
 
-You command a five-tier integrated air-defence network, from exo-atmospheric missile defence down to
-guns, lasers and interceptor drones. Each mission throws a salvo modelled on how real attacks of the
-2020s were structured: drone swarms and decoys to drain your magazines, cruise missiles hugging the
-terrain, ballistic missiles arriving all at once, and radar-hunting missiles aimed at your sensors.
+One game, on one map. You command the air defence of India's cities against the fictional Red Force:
 
-Every shot is a probability draw calibrated against public combat reporting, so no two runs are alike
-and decisions carry real trade-offs: fire now or save rounds, light up your radars or go dark,
-launch on warning or wait for a confirmed back-plot.
+```
+ PLAN  ──►  DEFEND  ──►  TAKE OVER  ──►  STRIKE BACK  ──►  next raid
+ buy and     the raid     gun, C-UAS kit    hit a launch       harder
+ place       in real      or cockpit, in    site that your
+ units       time         3D, and return    sensors traced
+```
 
-The setting is **fictional**. Defence systems are inspired by real Indian programmes, but the world,
-nations and campaign are invented. This project is not affiliated with the Government of India, DRDO
-or any armed force, and none of its numbers are official.
+- **Plan.** Intel shows what is coming and where. Place radars, guns, missiles and a missile shield within a budget.
+  Hills hide drones and cruise missiles from your radars, cruise missiles look for the gap you left, and radar
+  hunters try to blind you.
+- **Defend.** The raid runs in real time, with pause and speed controls, and one fighter scramble.
+- **Take the gun or the C-UAS kit.** When a swarm nears any city, the map asks: **AA GUN** (twin autocannon) or
+  **C-UAS** (jammer, net gun and interceptor drones)? You fight it in first person while the raid waits. What you
+  stop is gone from the map, what gets past you hits the city, and you can go back and forth as often as you like.
+- **Fly the fighter.** Scramble fighters and take command of the lead jet: a cockpit with a head-up display, radar
+  and stores screens, radar-guided and heat-seeking missiles, a gun with a lead ring, and flares against what is
+  fired at you. Bogeys you shoot down are gone from the raid; the missiles you used are gone from the patrol.
+- **Strike back.** Raids your sensors tracked give their launch sites away. Between raids, spend credits to hit one:
+  about a third fewer come from there next time.
 
-### Two ways to play
+### Ways in, all from the main menu
 
-- **Command mode** *(playable)*: run the five-tier shield from a full-screen strategic battle screen.
-- **Gunner mode** *(playable)*: first-person 3D. Hold a desert outpost, a mountain post or a city rooftop against
-  drone swarms: five waves, endless survival, or a daily challenge that is the same for everyone. Two kits:
-  the **AA gunner** on a twin autocannon, or the **counter-drone specialist** with a jammer, a net gun and interceptor
-  drones. Six drone types, day to night, rain, fog and dust, a thermal sight, and mouse, keyboard, touch or gamepad.
-  Scores and XP go into your career history.
+- **Campaign:** three story missions. Your controller, Lotus, teaches the game as you play. Stars open the next
+  mission and bring extra credits. Missions can be picked straight from the map.
+- **Free play:** three fronts, three budgets, six raids. With **fog of war** you see only what your sensors see, and
+  choose between firing on sight and waiting to be sure.
+- **Research:** career XP buys steps in sensors, weapons and command.
+- **Training:** the gun or the C-UAS kit by itself, for practice and high scores: five waves, endless survival, or a
+  daily challenge that is the same for everyone, in three places, day to night, with rain, fog and dust. And flight
+  training over mountains, desert, farmland or coast, with nothing at stake.
+- **Armory:** 29 to-scale schematics with specifications, and the C-295 and C-390 with their role fits.
+- **My record:** rank and XP across eight ranks, campaign stars, best shields, grades over time, and every battle
+  with **Play again**.
+
+Works with mouse, touch or keyboard, and a gamepad on the gun and in the cockpit. Games are saved between raids. Sound is synthesised in
+the browser. **Sign-in is optional**: guests keep their record on the device; with an account (Google or an emailed
+link, no passwords) it follows them. That needs a Supabase project: see
+[Online accounts](#online-accounts-optional).
+
+The setting is **fictional**. Defence systems are inspired by real Indian programmes, but the world, the enemy and
+the campaign are invented, and ranges, prices and odds are tuned for play. This project is not affiliated with the
+Government of India, DRDO or any armed force, and none of its numbers are official.
 
 Full design: [docs/GAME_PLAN.md](docs/GAME_PLAN.md).
-
-### Core loop (target design)
-
-```
- PLAN  ──►  DEFEND  ──►  STRIKE BACK  ──►  DEBRIEF  ──►  PROGRESS
- budget,     real-time     find & hit        grades,       research,
- place       with pause,   launchers         rewards,      unlocks,
- batteries   live orders   before they hide  replay        repairs
-```
-
-### Gameplay pillars
-
-| Pillar | What it means in play |
-|---|---|
-| **Layered defence** | Five tiers with distinct reach, cost and magazines; threats are handed inward when a layer misses. |
-| **Scarcity** | Finite interceptors, reload times and a cost-exchange economy (a cheap drone vs an expensive missile). |
-| **Commander decisions** | Rules of engagement per tier, fighter CAP, radars dark, EW surge, launch on warning. |
-| **Fog of war** *(planned)* | Tracks start as unknown blips; sensors classify them; decoys look real until identified. |
-| **Strike back** | Back-plot launch sites and hit them with CEP-based accuracy before mobile launchers relocate. |
-| **Realism you can read** | Every model value is either sourced or marked as an assumption ([docs/CALIBRATION.md](docs/CALIBRATION.md)). |
-
----
-
-## What works today
-
-- **Salvo Sim battle model**: six attack patterns (two baselines plus four modelled on 2024–26 conflicts),
-  city or forward-airbase defence, adjustable shield sizing, magazines, decoys, electronic warfare,
-  cluster warheads, battery damage, and a counter-strike with CEP-based impacts.
-- **Live commander actions**: scramble CAP, radars dark, EW surge, strike now, per-tier rules of engagement,
-  tap-to-inspect any track or site.
-- **Full-screen battle screen**: launch a salvo or a tier drill and the battle fills the window. A live shield
-  score and per-tier magazines, a kill feed, stage banners, screen flashes and shake; a pause menu (Esc),
-  speed 0.5–4× (1× runs at half the model's speed, so there is time to follow and react), fullscreen,
-  large touch-friendly controls with keyboard shortcuts (1–4 actions, C camera), a "turn your phone sideways"
-  prompt, and a **New window** pop-out for a second screen. Browser Back leaves the battle; `?battle=full`
-  links open on it.
-- **Layered, positional sound**: each launch, intercept and impact is placed left to right and near to far
-  from the defended asset, with a generated reverb; an ambience and tension drone that swell with the raid;
-  and a mixer that keeps big moments clear in a swarm. Frequent sounds are pre-rendered once so phones keep up.
-- **Debrief** with defence and strike grades, key stats, your personal best for that setup, a tip for next time,
-  and the XP you earned and how it was worked out; a 100-trial averaging mode, and saved settings.
-- **Career tab**: rank and XP across eight ranks (Recruit to Abhedya), a best-grades grid for all 24 setups,
-  a chart of grades over time, and a history of every battle with filters (salvo or drill, pattern, place, date).
-  **Play again** loads any past battle's setup. XP rewards harder patterns, the airbase, thin magazines and a
-  smaller shield, so maxing every slider earns less, not more.
-- **Sign-in (optional)** with Google or an emailed link, no passwords. Guests keep playing as before, with their
-  history on the device; on first sign-in they choose whether to move it into the account. Battles fought offline
-  upload later. Players can rename themselves and delete the account and all its data. Needs a Supabase project:
-  see [Online accounts](#online-accounts-optional).
-- **Interactive India map** built from real boundary data, with true-scale range rings.
-- **Armory**: 29 to-scale schematics with specifications; **fleet and missile-city** cutaways.
-- Works on phones (adaptive canvas camera, tap-to-enlarge diagrams).
 
 ## Roadmap
 
@@ -98,11 +69,11 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 | Phase | Goal | Highlights |
 |---|---|---|
 | 0 | Foundations **(built)** | Lint, format and test checks on every push; hosted playable build |
-| 1 | Battle screen **(built)** | Briefing → full-screen battle → debrief; pause menu; fullscreen; sound and impact effects |
+| 1 | Battle screen **(built, since replaced)** | The scripted salvo simulator; its sound lives on in the game |
 | 2 | Sign-in and history **(built)** | Google or email-link sign-in, guest mode, battle history, personal bests, grade chart, XP and ranks |
-| 3 (built, playtesting) | Gunner mode prototype | First-person AA gunner, four drone types, five waves, score saved to history |
-| 4 (built, playtesting) | Gunner mode, full | Counter-drone role, three places, night and weather, survival, daily challenge, unlocks, phone and gamepad controls |
-| 5 | Command mode depth | Place batteries on the map within a budget, fictional campaign, research tree, fog of war |
+| 3 (built, playtesting) | Gun prototype | First-person AA gunner, four drone types, five waves, score saved to history |
+| 4 (built, playtesting) | The gun, full | Counter-drone role, three places, night and weather, survival, daily challenge, unlocks, phone and gamepad controls |
+| 5 (built, playtesting) | One game on the map | Place batteries within a budget, three-mission campaign, fog of war, research, switching to the gun or the cockpit inside a raid, striking back, relief map and realistic 3D scenes |
 | 6 | Variety and community | New theatres, modifiers, attacker mode, scenario editor, leaderboards, installable app |
 
 ---
@@ -115,29 +86,28 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 |---|---|---|
 | Language | **TypeScript** (strict) | Type safety as the codebase grows; legacy modules are typed gradually. |
 | Build / dev server | **Vite** | Instant reload, static output that runs from any host or folder. |
-| Battle rendering | **HTML5 Canvas 2D** | Hundreds of moving tracks at 60 fps with full control over the look. |
-| Map and diagrams | **SVG** | Crisp, zoomable vector art for the India map and to-scale schematics. |
+| Map rendering | **HTML5 Canvas 2D** + a small **WebGL** shader | Units and raids in 2D over a satellite-style relief of the country, computed in the browser. Without WebGL the map is painted flat. |
+| Diagrams | **SVG** | Crisp, zoomable to-scale schematics. |
 | UI styling | **Tailwind CSS 3** + custom theme | Fast cyberpunk HUD styling, compiled at build time. |
 | Fonts | **Fontsource** (Orbitron, Rajdhani, Share Tech Mono) | Bundled locally, so the game works offline. |
 | Saves | **localStorage** with a versioned wrapper | Settings and the career survive reloads; format changes never crash the game. |
 | Accounts and database | **Supabase** (Postgres, Auth) via `@supabase/supabase-js` | Optional. Google and email-link sign-in, row-level security so each player reaches only their own rows. Loaded only when configured. |
 | Charts and emblems | **SVG** in our own code | The grade chart and rank emblems: no chart library. |
 | Audio | **Web Audio API** | Every sound is synthesised in code (layers, stereo placement, generated reverb, adaptive ambience): nothing to download or license. |
-| Battle screen | **Fullscreen API**, **History API** | Full-window play; Back leaves a battle; shareable battle links. |
-| Tests | **Vitest** + **jsdom** | Headless runs of the battle model guard its calibration bands; UI and sync tests run against a stand-in server. |
+| Navigation | **History API** | One page; Back pauses a raid, leaves the gun or closes a sheet. |
+| Tests | **Vitest** + **jsdom** | Headless games played by simple bots guard rules and balance; UI and sync tests run against a stand-in server. |
 | Code style | **ESLint** (with typescript-eslint) + **Prettier** | Type-aware lint rules catch real mistakes; Prettier keeps one formatting style. Both are checked on every push. |
 | Tests and hosting | **GitHub Actions** + **GitHub Pages** | Every push and pull request is linted, tested and built on a clean machine; `main` deploys itself. |
-| 3D engine | **Babylon.js** | Gunner mode. A second Vite page (`gunner.html`), so the engine never loads with the briefing. |
+| 3D engine | **Babylon.js** with our own shaders | The gun (`gunner.html`) and the cockpit (`fighter.html`): Vite pages of their own, shown in a frame over the map, so the engine loads only when it is needed. Ground, sky, clouds, cities and models are generated in code: no downloaded models or textures. |
 | Version control | **Git** / GitHub | |
 
 ### Planned or under evaluation
 
 | Area | Candidate | When / why |
 |---|---|---|
-| End-to-end tests | **Playwright** | Phase 1: click-through tests on desktop and phone sizes. |
-| 3D models | **glTF** from CC0 packs + **Blender** | Phase 3: guns, drones, locations. |
-| Input | **Pointer Lock**, **Gamepad**, touch, device tilt | Phase 3–4: aiming on desktop, controllers and phones. |
-| Heavy simulation | **Web Workers** | Monte Carlo trials and AI off the main thread. |
+| End-to-end tests | **Playwright** | Click-through tests on desktop and phone sizes. |
+| 3D models | **glTF** from CC0 packs + **Blender** | Only if the generated models stop being good enough. |
+| Input | device tilt | Aiming on phones. |
 | Offline / install | **vite-plugin-pwa** | Phase 6: installable web app. |
 | Store builds | **Tauri** (desktop), **Capacitor** (Android/iOS) | Phase 6: store-ready builds from the same code. |
 
@@ -157,7 +127,7 @@ npm run dev        # play at http://localhost:5173
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server with hot reload |
-| `npm test` | Battle-model calibration, career, sync and screen tests |
+| `npm test` | Rules, balance, career, sync and screen tests |
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint: likely bugs and unsafe types |
 | `npm run format` | Prettier: format every file it covers (`format:check` only reports) |
@@ -171,8 +141,8 @@ npm run dev        # play at http://localhost:5173
 - **ESLint** uses the type-checked recommended rules of typescript-eslint, so it catches things the compiler
   allows, such as a forgotten `await` or an `any` value used unchecked. A rule may be switched off for one
   line only with a comment that says why.
-- Files ported from the original dashboard (`src/legacy/`, `index.html`) are skipped by both tools for now
-  and join when a file is reworked. Markdown is not reformatted.
+- Files ported from the original dashboard (`src/legacy/`) are skipped by both tools for now and join when a
+  file is reworked. Markdown is not reformatted.
 - Line endings are LF on every system (`.gitattributes`, `.editorconfig`), so checks agree on Windows and Linux.
 
 ### Deployment
@@ -194,7 +164,8 @@ keep their career on any device, connect a free [Supabase](https://supabase.com)
 1. **Create a project** at supabase.com.
 2. **Create the tables:** open the dashboard's SQL Editor, paste [`supabase/schema.sql`](supabase/schema.sql)
    and run it. It creates `profiles` and `runs` with row-level security (each player reaches only their own
-   rows) and two functions: `my_totals` (battle count and XP) and `delete_my_account`. Running it again is safe.
+   rows) and three functions: `my_totals` (battle count and XP), `my_missions` (the best run of each campaign
+   mission) and `delete_my_account`. Running it again is safe.
 3. **Allow the game's addresses:** in Authentication → URL Configuration, set the Site URL to
    `https://yashvardhan45.github.io/abhedya_sim_game/`, and add both that address and `http://localhost:5173/**`
    to the redirect URLs.
@@ -209,7 +180,7 @@ keep their career on any device, connect a free [Supabase](https://supabase.com)
    the templates can only be edited once custom SMTP is set up.
 6. **Connect the game:** copy `.env.example` to `.env.local` and fill in the Project URL and the
    **publishable** key (`sb_publishable_…`, or the older *anon* key). Restart `npm run dev`; a SIGN IN button
-   appears in the header.
+   appears on the main menu.
 
 Both values in `.env.local` are public by design: they end up in the game's JavaScript, and row-level security
 is what protects the data. `.env.local` is still git-ignored. **Never** put a `service_role` or secret key in it,
@@ -224,69 +195,84 @@ Without `.env.local`, `npm run dev` shows the sign-in screen as a greyed-out pre
 ## Project structure
 
 ```
-index.html            page markup
-gunner.html           Gunner mode page
+index.html            the game: map, main menu, armory and record
+gunner.html           the gun and the C-UAS kit, shown in a frame over the map
+fighter.html          the cockpit, shown the same way
 src/main.ts           entry point: fonts, styles, boot
-src/core/             typed game layer (new code goes here)
+src/core/             shared by the map, the gun and the cockpit
   storage.ts            versioned localStorage saves
-  settings.ts           remembered simulator setup
-  records.ts            grade types and helpers
-  career.ts             local-first career: battle history, bests, XP and ranks, guest and account slots
+  records.ts            grades
+  career.ts             local-first career: battle history, XP and ranks, guest and account slots
+  duty.ts               the messages between the map and the gun or the cockpit
   cloud.ts              optional Supabase sign-in and sync (loaded only when configured)
-src/game/             the game screens
-  battle.ts             full-screen battle screen: layout, pause menu, links, pop-out
-  feedback.ts           kill feed, banners, flashes, shake
-  audio.ts              synthesised sound: mixer, positional effects, ambience
-  debrief.ts            after-action screen, tips and XP
-  career-page.ts        Career tab: profile, best-grades grid, grade chart, history
-  account.ts            header chip, sign-in screen, confirmations
-  chart.ts              SVG grade chart and rank emblems
-  html.ts               escaping for text placed in HTML strings
-src/gunner/           Gunner mode
+src/theatre/          the game on the map
+  world.ts              map projection, cities, mountain lines, land test, line of sight
+  sim.ts                rules with no graphics: units, budget, raids, sensors, the gun, striking back (seeded)
+  campaign.ts           missions: story, tutorial steps, stars
+  research.ts           research tree: steps, costs, points from XP
+  view.ts               canvas map: the main menu's radar, cover, units, raids; pan and zoom
+  relief.ts             the country from above: a WebGL shader for hills, desert, farmland, snow, sea and city lights
+  main.ts               main menu, placing units, raids, switching to the gun or the cockpit, saving
+  bot.ts                simple planner for tests and dev builds
+src/gunner/           the gun
   sim.ts                rules with no graphics: drones, both kits, conditions, waves, score (seeded)
-  scene.ts              Babylon.js view: outpost, weapons, drones, light, weather, thermal sight
+  scene.ts              Babylon.js view: places, weapons, drones, light, weather, thermal sight
   controls.ts           mouse, keyboard, touch and gamepad
-  main.ts               setup menu, game loop, HUD, saving the score
+  aim.ts                aiming help for touch screens
+  main.ts               gun range menu, game loop, HUD, handing back to the map
   gear.ts               upgrades and tracers, and the XP that unlocks them
   bot.ts                perfect-aim player for tests and dev builds
+src/fighter/          the cockpit
+  sim.ts                rules with no graphics: flight, G, radar and heat missiles, gun, flares, enemy jets (seeded)
+  ground.ts             height of the ground, shared by the rules and the picture
+  scene.ts, cockpit.ts  Babylon.js view: the land, the sky, aircraft, and the cockpit around the pilot
+  hud.ts                head-up display and the three cockpit screens
+  controls.ts           mouse, keyboard, touch and gamepad
+  main.ts               briefing, training choices, game loop, handing back to the map
+  bot.ts                steady pilot for tests and dev builds
+src/world3d/          the look of both 3D pages: shaders, light and weather, terrain, city, models, smoke and fire
+src/game/             everything around the battle
+  layers.ts             sheets and the browser's Back button
+  career-page.ts        My Record: profile, stars and bests, grade chart, history
+  account.ts            the chip on the main menu, sign-in screen, confirmations
+  chart.ts              SVG grade chart and rank emblems
+  audio.ts              synthesised sound: mixer, positional effects, ambience
+  html.ts               escaping for text placed in HTML strings
 src/legacy/           modules ported from the original dashboard
-  sim.ts                battle model + canvas renderer
-  map.ts, geo.ts        interactive India map and boundary data
-  data.ts               tiers, weapons, roles, nodes
+  armory.ts, data.ts    the armory and its weapons
   blueprints.ts         to-scale schematics
-  fleet.ts              transport-fleet roles and missile city
-  app.ts, zoom.ts       tabs, armory, reality check, enlarge overlay
-src/styles/            theme (main.css), battle screen (battle.css), career and sign-in (career.css), Gunner mode (gunner.css)
+  fleet.ts              C-295 and C-390 role fits
+  geo.ts                boundary data for the map
+  zoom.ts               enlarge overlay for diagrams
+src/styles/           the game (theatre.css), armory and dialogs (main.css), record and sign-in (career.css), the gun (gunner.css), the cockpit (fighter.css)
 supabase/schema.sql   tables, row-level security and functions for online accounts
 .github/workflows/    CI: lint, format check, tests and build on every push, deploy to GitHub Pages
 eslint.config.js      lint rules; .prettierrc.json and .prettierignore: formatting
 .env.example          the two settings that switch online accounts on
 tests/                Vitest tests
-docs/CALIBRATION.md   real-world benchmarks behind the model
 original/index.html   the original single-file dashboard, for reference
 ```
 
 ### Architecture notes
 
-- **Model and game are decoupled.** The battle model announces each finished run with a `sim:complete`
-  window event (`{ mode, tier, seed, asset, size, posture, defence, strike, metrics, info }`). Progression,
-  rewards and saves listen to that event rather than editing the model.
+- **Rules and drawing are apart.** `sim.ts` in `src/theatre/`, `src/gunner/` and `src/fighter/` know nothing of the
+  screen; views only draw their state. Bots play whole games in the tests, which is what guards the balance.
 - **Local first.** Every battle is saved on the device before anything else happens, so the game never waits
   on the network. Online sync is an adapter on top: it uploads in batches with ids made on the device (so a
   retry can never double a battle), retries every 30 seconds and when the connection returns, and on sign-out
   keeps only battles that have not uploaded yet.
-- **The battle screen reuses the sim's own markup.** Entering a battle moves the canvas and live panels
-  into a full-window layout and puts each back on exit. The sim reports what happens through
-  presentation-only hooks (`SIM.onFx`, `SIM.snap`) that never touch its random draws, so the kill feed,
-  sound and effects cannot change a result.
+- **The gun and the cockpit are frames over the map.** They load in the background during a game, so switching is
+  quick. The map sends an order (how many drones or which bogeys, where, what light) and gets back what was stopped
+  and what got past; both sides check what they receive. The raid stands still meanwhile.
+- **Back is a layer at a time.** `layers.ts` keeps the browser's history in step with what is open: the gun, a raid,
+  a menu page or a sheet.
 - **Deterministic runs.** Simulations are seeded, so tests, replays and daily challenges are reproducible.
 - **Gradual typing.** Files in `src/legacy/` carry `// @ts-nocheck`; remove it and add types when a file is reworked.
-- **Calibration is guarded.** If you change kill probabilities or attack patterns, run `npm test`
-  and update `docs/CALIBRATION.md`.
 
 ## Design principles
 
-1. **Plausible, not prescriptive.** Outcomes follow real-world rates; per-weapon values are tuned game assumptions and labelled as such.
+1. **Plausible, not prescriptive.** Units behave like their real kind; the numbers are tuned for play. The cockpit is
+   arcade-realistic: turns cost speed and G builds up, but it is a game, not a flight simulator.
 2. **Fiction first.** Real systems as inspiration, invented world and adversaries.
 3. **Readable at a glance.** Every number on screen should answer "why did that happen?"
 4. **Mobile matters.** Every feature must work on a phone screen.

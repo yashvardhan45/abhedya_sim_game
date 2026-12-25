@@ -1,7 +1,19 @@
 // Online accounts against a fake server: sign-in, moving guest battles, uploads, offline queueing,
 // sign-out, account deletion, and converting rows. The real Supabase calls are not exercised here.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GUEST, _resetCareer, activeId, addRun, runs, setName, summary, unsynced } from '../src/core/career';
+import {
+  GUEST,
+  MAX_RUNS,
+  _resetCareer,
+  activeId,
+  addTheatreRun,
+  saveRun,
+  missionStars,
+  runs,
+  setName,
+  summary,
+  unsynced,
+} from '../src/core/career';
 import {
   _resetCloud,
   cloudState,
@@ -17,7 +29,7 @@ import {
   type RunRow,
 } from '../src/core/cloud';
 import { save } from '../src/core/storage';
-import { CITY, detail, drill } from './fixtures';
+import { drill, salvo } from './fixtures';
 
 const NO_ENV = { url: '', key: '' };
 
@@ -55,9 +67,19 @@ function fakeServer(start: CloudUser | null = null) {
       if (s.down) throw new Error('Failed to fetch');
       for (const r of rows) if (!s.rows.some((x) => x.id === r.id)) s.rows.push(structuredClone(r));
     },
-    async pull() {
+    async pull(limit) {
       if (s.down) throw new Error('Failed to fetch');
-      return [...s.rows].sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return [...s.rows].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
+    },
+    // the same rule as my_missions() in schema.sql
+    async missions() {
+      const best = new Map<string, RunRow>();
+      for (const r of s.rows) {
+        if (r.kind !== 'theatre' || r.asset !== 'campaign') continue;
+        const had = best.get(r.scenario);
+        if (!had || Number(r.stats.points) > Number(had.stats.points)) best.set(r.scenario, r);
+      }
+      return [...best.values()];
     },
     async totals() {
       return { battles: s.rows.length, xp: s.rows.reduce((a, r) => a + r.xp, 0) };
@@ -95,8 +117,8 @@ describe('accounts', () => {
   it('signing in with the emailed code moves guest battles in, uploads them and creates the profile', async () => {
     const { s, b } = fakeServer();
     setName('Ace');
-    addRun(detail(), CITY);
-    addRun(drill(2, 18));
+    saveRun(salvo());
+    saveRun(drill(2, 18));
     await initCloud({ backend: b });
     expect(cloudState()).toMatchObject({ configured: true, ready: true, user: null });
     await verifyEmailCode('ace@example.com', '123 456', true);
@@ -111,7 +133,7 @@ describe('accounts', () => {
 
   it('can leave the guest battles on the device', async () => {
     const { b } = fakeServer();
-    addRun(detail(), CITY);
+    saveRun(salvo());
     await initCloud({ backend: b });
     await verifyEmailCode('ace@example.com', '123456', false);
     await vi.waitFor(() => expect(activeId()).toBe('u1'));
@@ -129,7 +151,7 @@ describe('accounts', () => {
   it('a session already on the device comes back on load without moving guest battles', async () => {
     const { s, b } = fakeServer({ id: 'u1', email: 'ace@example.com' });
     s.profile = { display_name: 'Falcon' };
-    addRun(detail(), CITY); // a guest battle on this device
+    saveRun(salvo()); // a guest battle on this device
     await initCloud({ backend: b });
     await vi.waitFor(() => expect(summary().name).toBe('Falcon'));
     expect(activeId()).toBe('u1');
@@ -141,7 +163,7 @@ describe('accounts', () => {
     await initCloud({ backend: b });
     await vi.waitFor(() => expect(cloudState().ready).toBe(true));
     s.down = true;
-    addRun(detail(), CITY);
+    saveRun(salvo());
     await vi.waitFor(() => expect(cloudState().error).toMatch(/Upload failed/));
     expect(unsynced('u1')).toHaveLength(1);
     expect(s.rows).toHaveLength(0);
@@ -154,7 +176,7 @@ describe('accounts', () => {
 
   it('battles from other devices download, with exact XP', async () => {
     const { s, b } = fakeServer({ id: 'u1', email: null });
-    const elsewhere = { ...toRow({ ...addRun(detail({ defence: 'A' }), CITY).run }), id: 'from-phone' };
+    const elsewhere = { ...toRow({ ...saveRun(salvo({ defence: 'A' })).run }), id: 'from-phone' };
     localStorage.clear();
     _resetCareer();
     s.rows.push({ ...elsewhere, xp: 150 });
@@ -163,14 +185,54 @@ describe('accounts', () => {
     expect(summary()).toMatchObject({ battles: 1, xp: 150 });
   });
 
+  it('mission stars older than the battles downloaded still arrive, with exact XP', async () => {
+    const { s, b } = fakeServer({ id: 'u1', email: null });
+    const mission = (front: string, stars: number, day: number) =>
+      toRow(
+        addTheatreRun(
+          {
+            seed: 7,
+            front,
+            frontName: front,
+            budget: 'standard',
+            budgetName: '',
+            won: true,
+            cleared: 3,
+            shield: 93,
+            down: 30,
+            passed: 1,
+            shots: 50,
+            bonus: 0.6,
+            stars,
+          },
+          new Date(Date.UTC(2026, 0, day)),
+        ).run,
+      );
+    const old = [mission('m1', 3, 1), mission('m1', 1, 2), mission('m2', 2, 3)];
+    const one = toRow(saveRun(salvo()).run);
+    localStorage.clear();
+    _resetCareer();
+    const later = Array.from({ length: MAX_RUNS + 5 }, (_, i) => ({
+      ...one,
+      id: `later-${i}`,
+      created_at: new Date(Date.UTC(2026, 1, 1, 0, i)).toISOString(),
+    }));
+    s.rows.push(...old, ...later);
+    await initCloud({ backend: b });
+    await vi.waitFor(() => expect(cloudState().lastSync).not.toBeNull());
+    expect(missionStars()).toEqual({ m1: 3, m2: 2 });
+    expect(runs()).toHaveLength(MAX_RUNS + 2);
+    expect(summary()).toMatchObject({ battles: s.rows.length, xp: s.rows.reduce((a, r) => a + r.xp, 0) });
+  });
+
   it('signing out keeps only battles that never uploaded, and they upload at the next sign-in', async () => {
     const { s, b } = fakeServer({ id: 'u1', email: null });
     await initCloud({ backend: b });
     await vi.waitFor(() => expect(activeId()).toBe('u1'));
-    addRun(detail(), CITY);
+    saveRun(salvo());
     await vi.waitFor(() => expect(s.rows).toHaveLength(1));
     s.down = true;
-    addRun(detail({ defence: 'A' }), CITY); // never reaches the server
+    saveRun(salvo({ defence: 'A' })); // never reaches the server
     await vi.waitFor(() => expect(cloudState().error).toBeTruthy());
     await signOut();
     expect(activeId()).toBe(GUEST);
@@ -185,7 +247,7 @@ describe('accounts', () => {
     const { s, b } = fakeServer({ id: 'u1', email: null });
     await initCloud({ backend: b });
     await vi.waitFor(() => expect(activeId()).toBe('u1'));
-    addRun(detail(), CITY);
+    saveRun(salvo());
     await vi.waitFor(() => expect(s.rows).toHaveLength(1));
     await deleteAccount();
     expect(s.rows).toHaveLength(0);
@@ -205,7 +267,7 @@ describe('accounts', () => {
   it('a stale choice to move guest battles is ignored', async () => {
     const { b } = fakeServer({ id: 'u1', email: null });
     save('move-guest', 1, { move: true, at: Date.now() - 2 * 3_600_000 });
-    addRun(detail(), CITY);
+    saveRun(salvo());
     await initCloud({ backend: b });
     await vi.waitFor(() => expect(activeId()).toBe('u1'));
     expect(runs(GUEST)).toHaveLength(1);
@@ -214,13 +276,13 @@ describe('accounts', () => {
 
 describe('rows', () => {
   it('a battle survives the trip to the server and back', () => {
-    const run = addRun(detail(), CITY).run;
+    const run = saveRun(salvo()).run;
     const back = fromRow(structuredClone(toRow(run)));
     expect(back).toEqual({ ...run, synced: true });
   });
 
   it('skips rows this version cannot show, and tidies junk', () => {
-    const row = toRow(addRun(drill(1, 9)).run);
+    const row = toRow(saveRun(drill(1, 9)).run);
     expect(fromRow({ ...row, mode: 'gunner' })).toBeNull();
     expect(fromRow({ ...row, kind: 'survival' })).toBeNull();
     expect(fromRow({ ...row, created_at: 'not a date' })).toBeNull();

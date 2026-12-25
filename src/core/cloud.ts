@@ -18,10 +18,10 @@ import {
   summary,
   unsynced,
   type Run,
+  type RunSettings,
   type RunStats,
 } from './career';
 import { isGrade } from './records';
-import type { SimSettings } from './settings';
 import { load, remove, save } from './storage';
 
 export interface CloudUser {
@@ -57,6 +57,8 @@ export interface Backend {
   signOut(): Promise<void>;
   push(rows: RunRow[]): Promise<void>;
   pull(limit: number): Promise<RunRow[]>;
+  /** the best run of each campaign mission, however old: progress is read from these */
+  missions(): Promise<RunRow[]>;
   totals(): Promise<{ battles: number; xp: number }>;
   profile(): Promise<{ display_name: string } | null>;
   saveProfile(id: string, name: string): Promise<void>;
@@ -149,14 +151,14 @@ const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ?
 /** Reads a row back into a history entry; anything this version cannot show (a future mode) is skipped. */
 export function fromRow(row: RunRow): Run | null {
   if (!row || typeof row.id !== 'string' || Number.isNaN(Date.parse(row.created_at))) return null;
-  const command = row.mode === 'command' && (row.kind === 'full' || row.kind === 'drill');
+  const command = row.mode === 'command' && ['full', 'drill', 'theatre'].includes(row.kind);
   if (!command && !(row.mode === 'gunner' && row.kind === 'gunner')) return null;
   const { labels, pb, legacy, ...rest } = row.stats && typeof row.stats === 'object' ? row.stats : {};
   const lb = (labels && typeof labels === 'object' ? labels : {}) as Record<string, unknown>;
   const p = (pb && typeof pb === 'object' ? pb : {}) as Record<string, unknown>;
-  const settings: SimSettings = {};
+  const settings: RunSettings = {};
   for (const [k, v] of Object.entries(row.settings && typeof row.settings === 'object' ? row.settings : {}))
-    if (typeof v === 'string' || typeof v === 'boolean') (settings as Record<string, string | boolean>)[k] = v;
+    if (typeof v === 'string' || typeof v === 'boolean') settings[k] = v;
   const g = row.grades && typeof row.grades === 'object' ? row.grades : { defence: null, strike: null };
   const stats: RunStats = { ...emptyStats() };
   for (const k of Object.keys(stats) as (keyof RunStats)[]) {
@@ -234,6 +236,9 @@ async function supabaseBackend(url: string, key: string): Promise<Backend> {
     async pull(limit) {
       return (ok(await sb.from('runs').select('*').order('created_at', { ascending: false }).limit(limit)).data ??
         []) as RunRow[];
+    },
+    async missions() {
+      return (ok(await sb.rpc('my_missions')).data ?? []) as RunRow[];
     },
     async totals() {
       const d = ok(await sb.rpc('my_totals')).data as
@@ -362,11 +367,15 @@ async function syncProfile(uid: string): Promise<void> {
 async function pull(uid: string): Promise<void> {
   if (!backend || !st.online || st.user?.id !== uid) return;
   try {
-    const [rows, totals] = await Promise.all([backend.pull(PULL_LIMIT), backend.totals()]);
+    const [rows, missions, totals] = await Promise.all([
+      backend.pull(PULL_LIMIT),
+      backend.missions(),
+      backend.totals(),
+    ]);
     if (st.user?.id !== uid) return;
     mergeRemote(
       uid,
-      rows.map(fromRow).filter((r): r is Run => !!r),
+      [...rows, ...missions].map(fromRow).filter((r): r is Run => !!r),
       totals,
     );
     st.lastSync = new Date().toISOString();

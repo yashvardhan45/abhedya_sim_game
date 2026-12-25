@@ -1,86 +1,85 @@
-// The Career tab and the header chip: history rows, filters, paging, "play again", the best-grades grid,
+// My Record and the chip on the main menu: history rows, filters, paging, "play again", the bests,
 // renaming, clearing the device, and the sign-in screen of a build without online accounts.
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { SIM } from '../src/legacy/sim';
-import { switchTab } from '../src/legacy/app';
-import { addRun, clearGuest, initCareer, runs, setName, summary } from '../src/core/career';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addGunnerRun, clearGuest, initCareer, runs, saveRun, setName, summary } from '../src/core/career';
 import { cloudState, initCloud } from '../src/core/cloud';
 import { initAccount } from '../src/game/account';
-import { initCareerPage, numbers, when } from '../src/game/career-page';
-import { exitBattle, initBattle, isBattleActive } from '../src/game/battle';
-import { CITY, detail, drill } from './fixtures';
-import type { SimCompleteDetail } from '../src/core/records';
+import { initCareerPage, linkFor, numbers, when } from '../src/game/career-page';
+import { closeSheet, initLayers, openSheet, sheetOpen } from '../src/game/layers';
+import { addGame, drill, salvo } from './fixtures';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const rows = () => document.querySelectorAll('#car-history .car-run');
-const finish = (d: SimCompleteDetail) => dispatchEvent(new CustomEvent('sim:complete', { detail: d }));
-const pick = (id: string, v: string) => {
-  const s = document.getElementById(id) as HTMLSelectElement;
-  s.value = v;
-  s.dispatchEvent(new Event('change', { bubbles: true }));
-};
+/** What the page asks the game to open. */
+let asked: Record<string, string>[] = [];
 
 beforeAll(async () => {
   localStorage.clear();
-  SIM.init();
+  initLayers();
   initCareer();
   initAccount();
   initCareerPage();
-  initBattle();
   await initCloud({ env: { url: '', key: '' } });
-  switchTab('career');
+  addEventListener('game:open', (e) => asked.push(Object.fromEntries((e as CustomEvent<URLSearchParams>).detail)));
 });
 
 beforeEach(() => {
+  asked = [];
   clearGuest();
   setName('Commander');
+  openSheet('career');
 });
 
-afterEach(() => {
-  exitBattle();
-  history.replaceState(null, '', '/');
-  switchTab('career');
+afterEach(async () => {
+  closeSheet();
+  await new Promise((r) => setTimeout(r, 20)); // the step back in the browser's history
 });
 
-describe('career tab', () => {
-  it('an empty career points the way to the sim', () => {
-    expect($('#car-history').textContent).toContain('No battles yet');
-    expect($('#car-profile').textContent).toContain('RECRUIT');
-    $<HTMLButtonElement>('[data-cmd="go-sim"]').click();
-    expect($('#tab-sim').classList.contains('hidden')).toBe(false);
-    expect($('#tab-career').classList.contains('hidden')).toBe(true);
+describe('my record', () => {
+  it('covers the menu while it is open, and the browser Back closes it', async () => {
+    expect($('#t-root').inert).toBe(true);
+    history.back();
+    await vi.waitFor(() => expect(sheetOpen()).toBeNull());
+    expect($('#tab-career').hidden).toBe(true);
+    expect($('#t-root').inert).toBe(false);
   });
 
-  it('a finished battle lands in the history, the chart, the bests grid and the header chip', () => {
-    finish(detail());
-    expect(rows()).toHaveLength(1);
-    const row = rows()[0].textContent;
-    expect(row).toContain('SALVO');
-    expect(row).toContain('Raid (baseline)');
-    expect(row).toContain('Shield 90%');
-    expect(row).toMatch(/\+\d+ XP/);
-    expect($('[data-setup="city|raid|full"]').textContent).toContain('B');
-    expect(document.querySelectorAll('#car-chart-box svg circle')).toHaveLength(1);
-    expect($('#acct-sub').textContent).toMatch(/RECRUIT · \d+ XP/);
+  it('an empty record points the way to the campaign', () => {
+    expect($('#car-history').textContent).toContain('No battles yet');
+    expect($('#car-profile').textContent).toContain('RECRUIT');
+    $<HTMLButtonElement>('[data-cmd="first"]').click();
+    expect(asked).toEqual([{ front: 'm1' }]);
+    expect(sheetOpen()).toBeNull();
+  });
+
+  it('a finished game lands in the history, the chart, the bests and the chip', () => {
+    addGame();
+    addGame({ front: 'm1', frontName: 'First light', budgetName: '2 of 3 stars', stars: 2, shield: 96 });
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0].textContent).toMatch(/CAMPAIGNFirst light.*2 of 3 stars/s);
+    expect(rows()[1].textContent).toMatch(/FREE PLAYWestern front.*Shield 93%.*\+\d+ XP/s);
+    expect($('[data-setup="west|standard"]').textContent).toBe('93%');
+    expect($('.car-stars').textContent).toContain('First light★★☆');
+    expect(document.querySelectorAll('#car-chart-box svg circle')).toHaveLength(2);
+    expect($('#acct-sub').textContent).toMatch(/\d+ XP/);
     expect($('#car-profile').textContent).toContain(`${summary().xp} XP`);
   });
 
   it('filters narrow the list and reset brings everything back', () => {
-    finish(detail());
-    finish(drill(2, 18));
-    expect(rows()).toHaveLength(2);
-    const kind = $<HTMLSelectElement>('#car-history select[data-f="kind"]');
-    kind.value = 'drill';
-    kind.dispatchEvent(new Event('change', { bubbles: true }));
+    addGame();
+    saveRun(drill(2, 18));
+    const part = $<HTMLSelectElement>('#car-history select[data-f="part"]');
+    part.value = 'old';
+    part.dispatchEvent(new Event('change', { bubbles: true }));
     expect(rows()).toHaveLength(1);
-    expect(rows()[0].textContent).toContain('DRILL T3');
+    expect(rows()[0].textContent).toContain('OLD DRILL');
     expect($('.car-count').textContent).toBe('1 battle of 2');
     $<HTMLButtonElement>('#car-history [data-cmd="reset"]').click();
     expect(rows()).toHaveLength(2);
   });
 
   it('shows 20 battles at a time', () => {
-    for (let i = 0; i < 25; i++) addRun(drill(1, 9));
+    for (let i = 0; i < 25; i++) saveRun(drill(1, 9));
     expect(rows()).toHaveLength(20);
     const more = $<HTMLButtonElement>('[data-cmd="more"]');
     expect(more.textContent).toBe('SHOW 5 MORE');
@@ -88,23 +87,50 @@ describe('career tab', () => {
     expect(rows()).toHaveLength(25);
   });
 
-  it('play again restores the setup and waits on the ready screen', () => {
-    pick('sim-size', 'ru');
-    finish(detail({ size: 'ru' }));
-    pick('sim-size', 'mass');
+  it('play again asks for the same front, budget and raids', () => {
+    addGame({ budget: 'lean-fog', seed: 99 });
     $<HTMLButtonElement>('[data-again]').click();
-    expect((document.getElementById('sim-size') as HTMLSelectElement).value).toBe('ru');
-    expect(isBattleActive()).toBe(true);
-    expect($('#bt-ready').hidden).toBe(false);
-    expect($('#bt-ready').textContent).toContain('Russia');
+    expect(asked).toEqual([{ front: 'west', budget: 'lean-fog', seed: '99' }]);
+    expect(sheetOpen()).toBeNull();
   });
 
-  it('a best-grades cell fights that setup', () => {
-    finish(detail());
-    $<HTMLButtonElement>('[data-setup="base|us|thin"]').click();
-    const val = (id: string) => (document.getElementById(id) as HTMLSelectElement).value;
-    expect([val('sim-asset'), val('sim-size'), val('sim-posture')]).toEqual(['base', 'us', 'thin']);
-    expect($('#bt-ready').hidden).toBe(false);
+  it('a cell of the bests opens that front and budget', () => {
+    $<HTMLButtonElement>('[data-setup="south|lean"]').click();
+    expect(asked).toEqual([{ front: 'south', budget: 'lean' }]);
+  });
+
+  it('gun range games open the range again; old salvos are only kept', () => {
+    const gun = addGunnerRun({
+      seed: 1,
+      won: true,
+      cleared: 5,
+      wave: 5,
+      points: 900,
+      accuracy: 0.5,
+      down: 40,
+      passed: 2,
+      shots: 300,
+      decoys: 0,
+      hp: 80,
+      mode: 'swarm',
+      site: 'rooftop',
+      siteName: 'City rooftop',
+      role: 'aa',
+      time: 'night',
+      weather: 'rain',
+      bonus: 1.5,
+    }).run;
+    expect(linkFor(gun)).toEqual({
+      range: '',
+      mode: 'swarm',
+      site: 'rooftop',
+      role: 'aa',
+      time: 'night',
+      weather: 'rain',
+    });
+    saveRun(salvo({}, new Date('2026-01-01')));
+    expect(rows()).toHaveLength(2);
+    expect(document.querySelectorAll('[data-again]')).toHaveLength(1);
   });
 
   it('renaming updates the profile and the header chip', async () => {
@@ -119,7 +145,7 @@ describe('career tab', () => {
   });
 
   it('clearing the device history asks first', async () => {
-    finish(detail());
+    addGame();
     $<HTMLButtonElement>('[data-cmd="clear"]').click();
     const conf = $('#acct-confirm');
     expect(conf.hasAttribute('open')).toBe(true);
@@ -135,7 +161,7 @@ describe('career tab', () => {
   });
 
   it('escapes names that come back from storage', () => {
-    addRun(detail({ size: 'zz', info: { ...detail().info!, pattern: '<img src=x onerror=alert(1)>' } }), CITY);
+    addGame({ frontName: '<img src=x onerror=alert(1)>' });
     const list = $('#car-history');
     expect(list.querySelector('img')).toBeNull(); // shown as text, never turned into an element
     expect(list.querySelector('.car-what b')!.textContent).toBe('<img src=x onerror=alert(1)>');
@@ -156,11 +182,10 @@ describe('career tab', () => {
 });
 
 describe('history text', () => {
-  it('shows the key numbers for salvos and drills', () => {
-    const salvo = addRun(detail(), CITY).run;
-    expect(numbers(salvo)).toEqual(['Shield 90%', 'Leakers 2', 'Interceptors 40', 'Targets 4/7', 'On decoys 2']);
-    const d = addRun(drill(5, 15)).run;
-    expect(numbers(d)).toEqual(['Stopped 15', 'Passed 5', 'Interceptors 40', 'On decoys 2']);
+  it('shows the key numbers for every kind of battle', () => {
+    expect(numbers(salvo())).toEqual(['Shield 90%', 'Leakers 2', 'Interceptors 40', 'Targets 4/7', 'On decoys 2']);
+    expect(numbers(drill(5, 15))).toEqual(['Stopped 15', 'Passed 5', 'Interceptors 40', 'On decoys 2']);
+    expect(numbers(addGame())).toEqual(['Shield 93%', 'Raids held 6', 'Stopped 30', 'Passed 1', 'Interceptors 50']);
   });
 
   it('says today and yesterday', () => {

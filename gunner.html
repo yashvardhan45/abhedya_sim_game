@@ -4,7 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#030712" />
-    <title>Abhedya — Gunner Mode</title>
+    <title>Abhedya</title>
+    <!-- the gun belongs inside the game: a link straight to this page opens its gun range instead -->
+    <script>
+      if (window.parent === window) location.replace('./?range&' + location.search.slice(1));
+    </script>
   </head>
   <body>
     <main id="gun-root">
@@ -51,13 +55,14 @@
         </div>
         <button type="button" class="tb fire" data-act="fire">FIRE</button>
       </div>
+      <button type="button" id="g-leave" class="tb">◀ MAP<span class="for-mouse"> (G)</span></button>
       <ol id="g-feed" class="hud" aria-live="polite"></ol>
       <div id="g-banner" aria-live="assertive"></div>
 
       <section id="g-menu" class="panel" aria-labelledby="g-title">
-        <div class="kicker">ABHEDYA // GUNNER MODE</div>
-        <h1 id="g-title">HOLD THE LAST LINE</h1>
-        <p id="g-text">Hold the site against drone swarms. Pick a mission, a place and a kit.</p>
+        <div class="kicker" id="g-kicker">GUN RANGE</div>
+        <h1 id="g-title">HOLD THE LINE</h1>
+        <p id="g-text">Practise by hand. Scores and XP count for your rank.</p>
         <fieldset class="roles">
           <legend>KIT</legend>
           <label class="role"
@@ -108,6 +113,13 @@
               <option value="random">Surprise me</option>
             </select></label
           >
+          <label for="g-pace"
+            >PACE
+            <select id="g-pace">
+              <option value="relaxed">Relaxed</option>
+              <option value="normal" selected>Normal</option>
+            </select></label
+          >
           <label for="g-upgrade"
             >UPGRADE
             <select id="g-upgrade"></select
@@ -133,20 +145,24 @@
         <details>
           <summary>HOW TO PLAY</summary>
           <ul>
-            <li>
+            <li class="solo">
               <b>Survival</b> never ends: each wave is bigger, with ammunition and small repairs in between. The
               <b>daily challenge</b> is one fixed mission a day, the same for everyone, played without upgrades.
             </li>
-            <li>
+            <li class="solo">
               Drones reach the <b>mountain post</b> only through three passes, marked on the radar. At the
               <b>city rooftop</b> they appear closer and from every side.
             </li>
-            <li>XP from both modes unlocks upgrades. You can fit one at a time.</li>
+            <li class="solo">XP unlocks upgrades. You can fit one at a time.</li>
             <li class="for-mouse">
               <b>Mouse</b> aim · <b>left button</b> fire · <b>right button</b> zoom · <b>T</b> thermal sight ·
               <b>R</b> reload · <b>Esc</b> pause
             </li>
-            <li class="for-touch"><b>Drag</b> anywhere to aim · hold <b>FIRE</b> (you can drag from it too)</li>
+            <li class="for-touch">
+              <b>Drag</b> anywhere to aim: slowly for small corrections, a quick swipe to turn round. The weapon fires
+              by itself when you are on target; hold <b>FIRE</b> to shoot whenever you like (you can drag from it too)
+            </li>
+            <li><b>Relaxed</b> pace: slower drones and a quicker turret, for a fifth fewer points</li>
             <li>
               <b>Gamepad:</b> sticks aim · RT fire · LT zoom · X reload · Y thermal · LB/RB change tool · Start pause
             </li>
@@ -169,6 +185,9 @@
           </ul>
         </details>
         <label class="opt"><input type="checkbox" id="g-assist" checked /> Aiming help</label>
+        <label class="opt for-touch"
+          ><input type="checkbox" id="g-auto" checked /> Fire by itself when you are on target</label
+        >
         <label class="opt"><input type="checkbox" id="g-mute" /> Mute sound</label>
         <label class="opt" for="g-sens"
           >Aim speed <input type="range" id="g-sens" min="0.4" max="2" step="0.1" value="1"
@@ -177,7 +196,7 @@
           <button type="button" id="g-go">▶ START</button>
           <button type="button" id="g-restart" hidden>↺ RESTART</button>
           <button type="button" id="g-full">⛶ FULL SCREEN</button>
-          <a href="./index.html">◀ COMMAND CENTRE</a>
+          <button type="button" id="g-exit" class="solo">◀ MAIN MENU</button>
         </div>
       </section>
     </main>
