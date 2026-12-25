@@ -7,7 +7,7 @@ import { readSettings, type SimSettings } from './settings';
 import { better, isGrade, setupKey, type Best, type Grade, type SimCompleteDetail } from './records';
 
 export type GameMode = 'command' | 'gunner';
-export type RunKind = 'full' | 'drill';
+export type RunKind = 'full' | 'drill' | 'gunner';
 
 export interface RunStats {
   /** defence score 0–1: the SHIELD % on the battle screen (salvos only) */
@@ -27,6 +27,10 @@ export interface RunStats {
   jetsLost: number;
   craters: number;
   empty: string[];
+  /** Gunner mode only */
+  points?: number;
+  wave?: number;
+  accuracy?: number;
 }
 
 export interface Run {
@@ -445,6 +449,7 @@ export interface Summary {
   battles: number;
   salvos: number;
   drills: number;
+  gunner: number;
   /** battles not yet uploaded to the account */
   pending: number;
   rank: RankInfo;
@@ -461,6 +466,7 @@ export function summary(id = activeId()): Summary {
     battles: s.battlesBase + s.runs.length,
     salvos: s.runs.filter((r) => r.kind === 'full').length,
     drills: s.runs.filter((r) => r.kind === 'drill').length,
+    gunner: s.runs.filter((r) => r.kind === 'gunner').length,
     pending: id === GUEST ? 0 : s.runs.filter((r) => !r.synced).length,
     rank: rankFor(xp),
   };
@@ -499,6 +505,132 @@ export function addRun(d: SimCompleteDetail, settings: SimSettings = {}, now = n
     rankUp: rank.i > rankFor(before).i,
     account: s.active !== GUEST,
   };
+}
+
+/** What a finished Gunner mode game reports. */
+export interface GunnerResult {
+  seed: number;
+  won: boolean;
+  /** waves fully cleared, 0–5 */
+  cleared: number;
+  wave: number;
+  points: number;
+  /** 0–1 */
+  accuracy: number;
+  down: number;
+  passed: number;
+  shots: number;
+  decoys: number;
+  hp: number;
+  mode: 'swarm' | 'survival' | 'daily';
+  /** the date of a daily challenge, YYYY-MM-DD */
+  day?: string;
+  site: string;
+  siteName: string;
+  role: 'aa' | 'cuav';
+  time: string;
+  weather: string;
+  /** score and XP multiplier for the conditions */
+  bonus: number;
+}
+
+/** Best Gunner mode score for one role and mode (they play too differently to compare), or for one day's challenge. */
+export const bestPoints = (g: Pick<GunnerResult, 'role' | 'mode' | 'day'>, list: readonly Run[] = runs()): number =>
+  list.reduce(
+    (m, r) =>
+      r.kind === 'gunner' && r.posture === g.role && r.scenario === g.mode && r.settings['gun-day'] === g.day
+        ? Math.max(m, r.stats.points ?? 0)
+        : m,
+    0,
+  );
+
+/** Extra XP for the first try at today's challenge. */
+export const DAILY_XP = 25;
+export const utcDay = (now = new Date()): string => now.toISOString().slice(0, 10);
+
+/**
+ * 10 for playing, 8 a wave cleared (5 after the fifth, up to 25), 20 for winning, up to 20 for accuracy,
+ * all times the conditions; 10 more for a new best score.
+ */
+export const gunnerXp = (r: Pick<GunnerResult, 'cleared' | 'won' | 'accuracy' | 'bonus'>, newBest = false): number =>
+  Math.round(
+    (10 +
+      8 * clamp(r.cleared, 0, 5) +
+      5 * clamp(r.cleared - 5, 0, 20) +
+      (r.won ? 20 : 0) +
+      clamp(r.accuracy, 0, 1) * 20) *
+      clamp(r.bonus, 1, 2),
+  ) + (newBest ? 10 : 0);
+
+/** Stores a finished Gunner mode game in the active career. */
+export function addGunnerRun(g: GunnerResult, now = new Date(), id = uuid()) {
+  const s = db(),
+    slot = slotOf(s.active);
+  const before = summary().xp;
+  const best = bestPoints(g);
+  const firstDaily =
+    g.mode === 'daily' &&
+    g.day === utcDay(now) &&
+    !slot.runs.some((r) => r.kind === 'gunner' && r.settings['gun-day'] === g.day);
+  const what = { swarm: 'Drone swarm', survival: 'Survival', daily: `Daily ${g.day ?? ''}` }[g.mode];
+  const newBest = best > 0 && g.points > best;
+  const tracks = g.down + g.passed;
+  const run: Run = {
+    id,
+    at: now.toISOString(),
+    mode: 'gunner',
+    kind: 'gunner',
+    tier: null,
+    scenario: g.mode,
+    asset: g.site,
+    posture: g.role,
+    labels: {
+      scenario: `${what} · ${g.time}${g.weather === 'clear' ? '' : `, ${g.weather}`}`,
+      asset: g.siteName,
+      posture: g.role === 'aa' ? 'Twin autocannon' : 'Counter-drone kit',
+    },
+    settings: { 'gun-time': g.time, 'gun-weather': g.weather, ...(g.day ? { 'gun-day': g.day } : {}) },
+    seed: g.seed,
+    defence: null,
+    strike: null,
+    score: tracks ? Math.round((g.down / tracks) * 100) : 0,
+    xp: gunnerXp(g, newBest) + (firstDaily ? DAILY_XP : 0),
+    pb: { defence: newBest, strike: false },
+    stats: {
+      ...emptyStats(),
+      down: g.down,
+      passed: g.passed,
+      shots: g.shots,
+      decoys: g.decoys,
+      points: g.points,
+      wave: g.wave,
+      accuracy: g.accuracy,
+    },
+    synced: false,
+  };
+  slot.runs.unshift(run);
+  trim(slot, s.active === GUEST);
+  persist();
+  emit({ type: 'run', run });
+  const after = before + run.xp,
+    rank = rankFor(after);
+  return {
+    run,
+    newBest,
+    best: Math.max(best, g.points),
+    xp: run.xp,
+    before,
+    after,
+    firstDaily,
+    rank,
+    rankUp: rank.i > rankFor(before).i,
+  };
+}
+
+/** Another tab or the Gunner page saved a battle: read storage again instead of overwriting it. */
+function reload(): void {
+  store = null;
+  emit({ type: 'change' });
 }
 
 export function setName(name: string, id = activeId()): string {
@@ -635,6 +767,12 @@ export function filterRuns(list: readonly Run[], f: RunFilter, now = new Date())
 /** Saves every finished battle (salvos and drills) and tells the battle screen what it earned. */
 export function initCareer(): void {
   db(); // loads, and carries over the first save format
+  addEventListener('storage', (e) => {
+    if (e.key === 'scg:career') reload();
+  });
+  addEventListener('pageshow', (e) => {
+    if (e.persisted) reload(); // back from the Gunner page via the browser's page cache
+  });
   addEventListener('sim:complete', (e) => {
     const d = (e as CustomEvent<SimCompleteDetail>).detail;
     if (!d || (d.mode !== 'full' && d.mode !== 'drill')) return;

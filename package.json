@@ -35,6 +35,7 @@
     "vitest": "^2.0.0"
   },
   "dependencies": {
+    "@babylonjs/core": "^9.40.0",
     "@supabase/supabase-js": "^2.121.0"
   }
 }

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#030712" />
+    <title>Abhedya — Gunner Mode</title>
+  </head>
+  <body>
+    <main id="gun-root">
+      <canvas id="gun-3d" aria-label="First-person view of the sky over the outpost"></canvas>
+      <canvas id="gun-hud" aria-hidden="true"></canvas>
+
+      <div class="hud hud-tl">
+        <div class="lbl" id="g-site-lbl">RADAR OUTPOST</div>
+        <div class="bar" id="g-hp-bar"><i id="g-hp"></i></div>
+        <div id="g-hp-txt">100%</div>
+      </div>
+      <div class="hud hud-tr">
+        <div class="lbl">SCORE</div>
+        <div class="big" id="g-score">0</div>
+        <div id="g-combo"></div>
+        <div id="g-wave">WAVE 0 / 5</div>
+      </div>
+      <canvas
+        id="g-radar"
+        class="hud"
+        width="200"
+        height="200"
+        role="img"
+        aria-label="Radar: drone bearings, you at the centre facing up"
+      ></canvas>
+      <div class="hud hud-br">
+        <div class="lbl" id="g-ammo-lbl">AMMO</div>
+        <div class="big"><span id="g-belt">120</span> <small id="g-reserve">960</small></div>
+        <div class="lbl" id="g-heat-lbl">BARREL HEAT</div>
+        <div class="bar heat"><i id="g-heat"></i></div>
+        <div id="g-status" aria-live="polite"></div>
+      </div>
+      <div id="g-touch">
+        <button type="button" class="tb pause" data-act="pause" aria-label="Pause">Ⅱ</button>
+        <div class="tools">
+          <button type="button" class="tb" data-act="jammer" data-tool>JAM</button>
+          <button type="button" class="tb" data-act="net" data-tool>NET</button>
+          <button type="button" class="tb" data-act="interceptor" data-tool>INT</button>
+        </div>
+        <div class="side">
+          <button type="button" class="tb" data-act="thermal">THERM</button>
+          <button type="button" class="tb" data-act="zoom">ZOOM</button>
+          <button type="button" class="tb" data-act="reload">LOAD</button>
+        </div>
+        <button type="button" class="tb fire" data-act="fire">FIRE</button>
+      </div>
+      <ol id="g-feed" class="hud" aria-live="polite"></ol>
+      <div id="g-banner" aria-live="assertive"></div>
+
+      <section id="g-menu" class="panel" aria-labelledby="g-title">
+        <div class="kicker">ABHEDYA // GUNNER MODE</div>
+        <h1 id="g-title">HOLD THE LAST LINE</h1>
+        <p id="g-text">Hold the site against drone swarms. Pick a mission, a place and a kit.</p>
+        <fieldset class="roles">
+          <legend>KIT</legend>
+          <label class="role"
+            ><input type="radio" name="g-role" value="aa" checked /><span
+              ><b>AA GUNNER</b>Twin autocannon on a heavy turret. Lead your targets, mind the heat.</span
+            ></label
+          >
+          <label class="role"
+            ><input type="radio" name="g-role" value="cuav" /><span
+              ><b>COUNTER-DRONE</b>Jammer, net gun and interceptor drones. Pick the right tool.</span
+            ></label
+          >
+        </fieldset>
+        <div class="picks">
+          <label for="g-mode"
+            >MISSION
+            <select id="g-mode">
+              <option value="swarm" selected>Five waves</option>
+              <option value="survival">Survival</option>
+              <option value="daily">Daily</option>
+            </select></label
+          >
+          <label for="g-site"
+            >PLACE
+            <select id="g-site">
+              <option value="outpost" selected>Radar outpost</option>
+              <option value="mountain">Mountain post</option>
+              <option value="rooftop">City rooftop</option>
+              <option value="random">Surprise me</option>
+            </select></label
+          >
+          <label for="g-time"
+            >TIME
+            <select id="g-time">
+              <option value="day">Day</option>
+              <option value="dusk" selected>Dusk</option>
+              <option value="night">Night</option>
+              <option value="random">Surprise me</option>
+            </select></label
+          >
+          <label for="g-weather"
+            >WEATHER
+            <select id="g-weather">
+              <option value="clear" selected>Clear</option>
+              <option value="rain">Rain</option>
+              <option value="fog">Fog</option>
+              <option value="dust">Dust</option>
+              <option value="random">Surprise me</option>
+            </select></label
+          >
+          <label for="g-upgrade"
+            >UPGRADE
+            <select id="g-upgrade"></select
+          ></label>
+          <label for="g-tracer" class="for-aa"
+            >TRACERS
+            <select id="g-tracer"></select
+          ></label>
+          <label for="g-quality"
+            >GRAPHICS
+            <select id="g-quality">
+              <option value="auto" selected>Auto</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select></label
+          >
+        </div>
+        <p class="note">
+          <span id="g-mission"></span> <span id="g-bonus"></span> <span id="g-best"></span> <span id="g-gear"></span>
+          <small>Changes start with the next game.</small>
+        </p>
+        <details>
+          <summary>HOW TO PLAY</summary>
+          <ul>
+            <li>
+              <b>Survival</b> never ends: each wave is bigger, with ammunition and small repairs in between. The
+              <b>daily challenge</b> is one fixed mission a day, the same for everyone, played without upgrades.
+            </li>
+            <li>
+              Drones reach the <b>mountain post</b> only through three passes, marked on the radar. At the
+              <b>city rooftop</b> they appear closer and from every side.
+            </li>
+            <li>XP from both modes unlocks upgrades. You can fit one at a time.</li>
+            <li class="for-mouse">
+              <b>Mouse</b> aim · <b>left button</b> fire · <b>right button</b> zoom · <b>T</b> thermal sight ·
+              <b>R</b> reload · <b>Esc</b> pause
+            </li>
+            <li class="for-touch"><b>Drag</b> anywhere to aim · hold <b>FIRE</b> (you can drag from it too)</li>
+            <li>
+              <b>Gamepad:</b> sticks aim · RT fire · LT zoom · X reload · Y thermal · LB/RB change tool · Start pause
+            </li>
+            <li class="for-cuav for-mouse"><b>1 2 3</b>, <b>Q</b> or the <b>wheel</b> change tool</li>
+            <li class="for-cuav">
+              <b>Jammer:</b> hold the circle on drones until they drop. <b>Net gun:</b> close range, catches groups.
+              <b>Interceptors:</b> hold a target in the circle to lock, then fire. Jammer and interceptors share the
+              battery.
+            </li>
+            <li class="for-aa">Fire at the yellow ring to lead a moving drone.</li>
+            <li>
+              <b class="pink">FPV</b> and <b class="pink">loiterers</b> strike the site. <b>Scouts</b> call more drones.
+              <b>Decoys</b> only waste your effort. <b class="orange">Jam-proof</b> drones ignore the jammer. The
+              <b class="pink">carrier</b> keeps releasing drones until you stop it.
+            </li>
+            <li>
+              Night and weather hide drones; radar still shows their bearing. Thermal beats the dark, but hides
+              markings.
+            </li>
+          </ul>
+        </details>
+        <label class="opt"><input type="checkbox" id="g-assist" checked /> Aiming help</label>
+        <label class="opt"><input type="checkbox" id="g-mute" /> Mute sound</label>
+        <label class="opt" for="g-sens"
+          >Aim speed <input type="range" id="g-sens" min="0.4" max="2" step="0.1" value="1"
+        /></label>
+        <div class="row">
+          <button type="button" id="g-go">▶ START</button>
+          <button type="button" id="g-restart" hidden>↺ RESTART</button>
+          <button type="button" id="g-full">⛶ FULL SCREEN</button>
+          <a href="./index.html">◀ COMMAND CENTRE</a>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/gunner/main.ts"></script>
+  </body>
+</html>

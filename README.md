@@ -31,8 +31,11 @@ or any armed force, and none of its numbers are official.
 ### Two ways to play
 
 - **Command mode** *(playable)*: run the five-tier shield from a full-screen strategic battle screen.
-- **Gunner mode** *(planned)*: first-person 3D. Take the anti-aircraft gun or the counter-drone kit and stop a drone swarm yourself.
-- **Career** *(built for Command mode)*: every battle is saved to your history with XP and a rank. Sign in to keep it on any device.
+- **Gunner mode** *(playable)*: first-person 3D. Hold a desert outpost, a mountain post or a city rooftop against
+  drone swarms: five waves, endless survival, or a daily challenge that is the same for everyone. Two kits:
+  the **AA gunner** on a twin autocannon, or the **counter-drone specialist** with a jammer, a net gun and interceptor
+  drones. Six drone types, day to night, rain, fog and dust, a thermal sight, and mouse, keyboard, touch or gamepad.
+  Scores and XP go into your career history.
 
 Full design: [docs/GAME_PLAN.md](docs/GAME_PLAN.md).
 
@@ -97,8 +100,8 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 | 0 | Foundations **(built)** | Lint, format and test checks on every push; hosted playable build |
 | 1 | Battle screen **(built)** | Briefing → full-screen battle → debrief; pause menu; fullscreen; sound and impact effects |
 | 2 | Sign-in and history **(built)** | Google or email-link sign-in, guest mode, battle history, personal bests, grade chart, XP and ranks |
-| 3 | Gunner mode prototype | First-person AA gunner, four drone types, five waves, score saved to history |
-| 4 | Gunner mode, full | Counter-drone specialist role, night and weather, phone and gamepad controls, XP and unlocks |
+| 3 (built, playtesting) | Gunner mode prototype | First-person AA gunner, four drone types, five waves, score saved to history |
+| 4 (built, playtesting) | Gunner mode, full | Counter-drone role, three places, night and weather, survival, daily challenge, unlocks, phone and gamepad controls |
 | 5 | Command mode depth | Place batteries on the map within a budget, fictional campaign, research tree, fog of war |
 | 6 | Variety and community | New theatres, modifiers, attacker mode, scenario editor, leaderboards, installable app |
 
@@ -124,16 +127,14 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 | Tests | **Vitest** + **jsdom** | Headless runs of the battle model guard its calibration bands; UI and sync tests run against a stand-in server. |
 | Code style | **ESLint** (with typescript-eslint) + **Prettier** | Type-aware lint rules catch real mistakes; Prettier keeps one formatting style. Both are checked on every push. |
 | Tests and hosting | **GitHub Actions** + **GitHub Pages** | Every push and pull request is linted, tested and built on a clean machine; `main` deploys itself. |
+| 3D engine | **Babylon.js** | Gunner mode. A second Vite page (`gunner.html`), so the engine never loads with the briefing. |
 | Version control | **Git** / GitHub | |
 
 ### Planned or under evaluation
 
 | Area | Candidate | When / why |
 |---|---|---|
-| Pages | **Vite multi-page** (Gunner mode) | Phase 3: a separate page, so the 3D engine never loads with the briefing. |
 | End-to-end tests | **Playwright** | Phase 1: click-through tests on desktop and phone sizes. |
-| 3D audio | **Web Audio API** panner nodes | Phase 3: positional sound in Gunner mode. |
-| 3D engine | **Babylon.js** (or Three.js) | Phase 3: first-person Gunner mode. |
 | 3D models | **glTF** from CC0 packs + **Blender** | Phase 3: guns, drones, locations. |
 | Input | **Pointer Lock**, **Gamepad**, touch, device tilt | Phase 3–4: aiming on desktop, controllers and phones. |
 | Heavy simulation | **Web Workers** | Monte Carlo trials and AI off the main thread. |
@@ -224,6 +225,7 @@ Without `.env.local`, `npm run dev` shows the sign-in screen as a greyed-out pre
 
 ```
 index.html            page markup
+gunner.html           Gunner mode page
 src/main.ts           entry point: fonts, styles, boot
 src/core/             typed game layer (new code goes here)
   storage.ts            versioned localStorage saves
@@ -240,6 +242,13 @@ src/game/             the game screens
   account.ts            header chip, sign-in screen, confirmations
   chart.ts              SVG grade chart and rank emblems
   html.ts               escaping for text placed in HTML strings
+src/gunner/           Gunner mode
+  sim.ts                rules with no graphics: drones, both kits, conditions, waves, score (seeded)
+  scene.ts              Babylon.js view: outpost, weapons, drones, light, weather, thermal sight
+  controls.ts           mouse, keyboard, touch and gamepad
+  main.ts               setup menu, game loop, HUD, saving the score
+  gear.ts               upgrades and tracers, and the XP that unlocks them
+  bot.ts                perfect-aim player for tests and dev builds
 src/legacy/           modules ported from the original dashboard
   sim.ts                battle model + canvas renderer
   map.ts, geo.ts        interactive India map and boundary data
@@ -247,7 +256,7 @@ src/legacy/           modules ported from the original dashboard
   blueprints.ts         to-scale schematics
   fleet.ts              transport-fleet roles and missile city
   app.ts, zoom.ts       tabs, armory, reality check, enlarge overlay
-src/styles/            theme (main.css), battle screen (battle.css), career and sign-in (career.css)
+src/styles/            theme (main.css), battle screen (battle.css), career and sign-in (career.css), Gunner mode (gunner.css)
 supabase/schema.sql   tables, row-level security and functions for online accounts
 .github/workflows/    CI: lint, format check, tests and build on every push, deploy to GitHub Pages
 eslint.config.js      lint rules; .prettierrc.json and .prettierignore: formatting

@@ -61,7 +61,15 @@ export function numbers(r: Run): string[] {
   const s = r.stats,
     out: string[] = [];
   if (r.legacy) return s.leak === null ? [] : [`Leakers ${s.leak}`];
-  if (r.kind === 'full') {
+  if (r.kind === 'gunner') {
+    out.push(
+      `Points ${fmt(s.points ?? 0)}`,
+      `Wave ${s.wave ?? 0}${r.scenario === 'survival' ? '' : '/5'}`,
+      `Downed ${s.down}`,
+      `Passed ${s.passed}`,
+    );
+    out.push(`Accuracy ${Math.round((s.accuracy ?? 0) * 100)}%`);
+  } else if (r.kind === 'full') {
     if (s.shield !== null) out.push(`Shield ${Math.round(s.shield * 100)}%`);
     if (s.leak !== null) out.push(`Leakers ${s.leak}`);
     out.push(`Interceptors ${s.shots}`);
@@ -81,6 +89,14 @@ function play(kind: 'full' | 'drill', tier: number, settings: SimSettings): void
 }
 
 export function playAgain(r: Run): void {
+  if (r.kind === 'gunner') {
+    const q = new URLSearchParams({ mode: r.scenario, site: r.asset, role: r.posture });
+    for (const k of ['time', 'weather', 'day'] as const) {
+      const v = r.settings[`gun-${k}`];
+      if (v) q.set(k, v);
+    }
+    return location.assign(`./gunner.html?${q}`);
+  }
   // what the sim reported fighting wins over the settings snapshot, should the two ever disagree
   const base: SimSettings = { 'sim-asset': r.asset, 'sim-size': r.scenario, 'sim-posture': r.posture };
   play(r.kind, r.tier ?? 1, { ...r.settings, ...base });
@@ -146,6 +162,7 @@ function profileHtml(): string {
       <div><dt>BATTLES</dt><dd>${fmt(s.battles)}</dd></div>
       <div><dt>SALVOS</dt><dd>${fmt(s.salvos)}</dd></div>
       <div><dt>DRILLS</dt><dd>${fmt(s.drills)}</dd></div>
+      <div><dt>GUNNER</dt><dd>${fmt(s.gunner)}</dd></div>
       <div><dt>A DEFENCES</dt><dd>${fmt(aGrades)}</dd></div>
     </dl>
     <div class="car-acct">${acct}</div>
@@ -221,7 +238,7 @@ function chartHtml(): string {
 function rowHtml(r: Run): string {
   const t = when(r.at),
     signedIn = !summary().guest;
-  const kind = r.kind === 'full' ? 'SALVO' : `DRILL T${r.tier ?? 1}`;
+  const kind = r.kind === 'full' ? 'SALVO' : r.kind === 'gunner' ? 'GUNNER' : `DRILL T${r.tier ?? 1}`;
   const grades =
     r.kind === 'full'
       ? `${gradeTag('D', r.defence)}${gradeTag('S', r.strike)}`
@@ -246,7 +263,7 @@ function historyHtml(): string {
   const sel = (f: keyof RunFilter, lbl: string, items: string) =>
     `<label class="car-f"><span>${lbl}</span><select class="sel" data-f="${f}">${items}</select></label>`;
   const filters = `<div class="car-filters">
-    ${sel('kind', 'BATTLES', opt('all', 'All battles', filter.kind) + opt('full', 'Salvos', filter.kind) + opt('drill', 'Drills', filter.kind) + '<option disabled>Gunner (coming)</option>')}
+    ${sel('kind', 'BATTLES', opt('all', 'All battles', filter.kind) + opt('full', 'Salvos', filter.kind) + opt('drill', 'Drills', filter.kind) + opt('gunner', 'Gunner', filter.kind))}
     ${sel(
       'scenario',
       'PATTERN',

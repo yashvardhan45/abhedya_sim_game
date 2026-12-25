@@ -202,15 +202,20 @@ Each phase ends with a playable build, pushed and hosted.
 - [ ] Watch replay (later)
 
 **Phase 3: Gunner mode prototype** *(new feature 3)*
-- [ ] One location, AA gunner role, four drone types, five waves
-- [ ] Mouse and keyboard controls; score saved to history
+- [x] One location (desert radar outpost), AA gunner role, four drone types (scout, loiterer, FPV, decoy), five waves
+- [x] Mouse and keyboard controls; score saved to history (XP: 10, +8 a wave cleared, +20 win, up to 20 accuracy, +10 new best)
 - [ ] Playtest: is it fun? Adjust before building more content
 
 **Phase 4: Gunner mode, full**
-- [ ] C-UAV specialist role and all drone types
-- [ ] Night and weather; more locations
-- [ ] Phone and gamepad controls; graphics quality setting
-- [ ] Survival, daily challenge, XP and unlocks
+- [x] C-UAV specialist role (jammer, net gun, interceptors) and all six drone types (jam-proof and carrier added)
+- [x] Day, dusk and night; rain, fog and dust; thermal sight. Harder conditions and places pay up to ×1.58 score and XP
+- [x] Phone (drag to aim, on-screen buttons) and gamepad controls; graphics quality setting
+- [ ] Try it on real phones and a real gamepad; tilt-to-aim
+- [x] More locations: mountain post (drones come only through three passes) and city rooftop (closer, from every side)
+- [x] Survival: endless growing waves with resupply
+- [x] Daily challenge: kit, place, conditions and waves worked out from the UTC date; no upgrades; 25 XP for the first try
+- [x] Unlocks by total XP (`src/gunner/gear.ts`): four upgrades per kit, one fitted at a time, and tracer colours
+- [ ] Playtest with people: survival length, upgrade balance, XP thresholds
 
 **Phase 5: Command mode depth** *(from the earlier review)*
 - [ ] Place batteries on the India map within a budget; terrain hides low flyers
@@ -239,7 +244,7 @@ Each phase ends with a playable build, pushed and hosted.
 | Audio | Web Audio API, synthesised layered and positional effects (built) | Howler.js | 1 |
 | Sign-in and database | Supabase (built; needs a project to switch on) | Firebase | 2 |
 | History charts | Small SVG charts in our own code (built) | Chart.js | 2 |
-| 3D engine | Babylon.js **(proposed)** | Three.js | 3 |
+| 3D engine | Babylon.js (built) | Three.js | 3 |
 | 3D models | glTF: CC0 packs + Blender | — | 3 |
 | Input | Pointer Lock, Gamepad, touch, device tilt | — | 3–4 |
 | Offline and install | vite-plugin-pwa | — | 6 |
@@ -254,8 +259,8 @@ Each phase ends with a playable build, pushed and hosted.
 | 1 | Battle opens in the same tab or a new window | Same tab, full-screen, with optional pop-out (built this way) |
 | 2 | Sign-in provider | Supabase, with Google and email-link sign-in (built) |
 | 3 | Hosting | GitHub Pages (built) |
-| 4 | 3D engine | Babylon.js |
-| 5 | Gunner mode art style | Stylised low-poly |
+| 4 | 3D engine | Babylon.js (built this way) |
+| 5 | Gunner mode art style | Stylised low-poly (built this way) |
 | 6 | Build order | Battle screen → sign-in → Gunner mode, as in the roadmap |
 
 ---

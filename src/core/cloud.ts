@@ -149,7 +149,8 @@ const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ?
 /** Reads a row back into a history entry; anything this version cannot show (a future mode) is skipped. */
 export function fromRow(row: RunRow): Run | null {
   if (!row || typeof row.id !== 'string' || Number.isNaN(Date.parse(row.created_at))) return null;
-  if (row.mode !== 'command' || (row.kind !== 'full' && row.kind !== 'drill')) return null;
+  const command = row.mode === 'command' && (row.kind === 'full' || row.kind === 'drill');
+  if (!command && !(row.mode === 'gunner' && row.kind === 'gunner')) return null;
   const { labels, pb, legacy, ...rest } = row.stats && typeof row.stats === 'object' ? row.stats : {};
   const lb = (labels && typeof labels === 'object' ? labels : {}) as Record<string, unknown>;
   const p = (pb && typeof pb === 'object' ? pb : {}) as Record<string, unknown>;
@@ -163,14 +164,18 @@ export function fromRow(row: RunRow): Run | null {
     if (k === 'empty') stats.empty = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
     else if (typeof v === 'number' && Number.isFinite(v)) (stats as unknown as Record<string, number | null>)[k] = v;
   }
+  for (const k of ['points', 'wave', 'accuracy'] as const) {
+    const v = rest[k];
+    if (typeof v === 'number' && Number.isFinite(v)) stats[k] = v;
+  }
   const scenario = str(row.scenario),
     asset = str(row.asset),
     posture = str(row.posture);
   return {
     id: row.id,
     at: new Date(row.created_at).toISOString(),
-    mode: 'command',
-    kind: row.kind,
+    mode: command ? 'command' : 'gunner',
+    kind: row.kind as Run['kind'],
     tier: numOrNull(row.tier),
     scenario,
     asset,

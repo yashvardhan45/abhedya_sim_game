@@ -19,7 +19,12 @@ export const SETTING_IDS = [
   'sim-cuas',
 ] as const;
 
-export type SimSettings = Partial<Record<(typeof SETTING_IDS)[number], string | boolean>>;
+export type SimSettings = Partial<Record<(typeof SETTING_IDS)[number], string | boolean>> & {
+  /** Gunner mode's setup, kept with its battles so they can be played again */
+  'gun-time'?: string;
+  'gun-weather'?: string;
+  'gun-day'?: string;
+};
 
 type Control = HTMLInputElement | HTMLSelectElement;
 

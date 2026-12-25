@@ -1,0 +1,212 @@
+// Everything the player can aim and fire with: mouse, keyboard, touch and gamepad.
+// read() turns whatever happened since the last step into the input the rules understand.
+import { MAX_PITCH, MIN_PITCH, TOOLS, type Input, type Tool } from './sim';
+
+export interface Handlers {
+  playing(): boolean;
+  /** pause while playing, resume while paused */
+  toggle(): void;
+  /** the gamepad's A button in a menu */
+  confirm(): void;
+  zoom(on: boolean): void;
+  thermal(on: boolean): void;
+}
+
+const DEAD = 0.16;
+/** Stick position to speed: nothing in the middle, then gentle, then fast. */
+export function stick(v: number): number {
+  const a = Math.abs(v);
+  if (!(a > DEAD)) return 0; // also catches NaN from odd pads
+  const t = Math.min(1, (a - DEAD) / (1 - DEAD));
+  return Math.sign(v) * t * t;
+}
+
+export const nextTool = (t: Tool, by = 1): Tool => TOOLS[(TOOLS.indexOf(t) + by + TOOLS.length) % TOOLS.length];
+
+// standard gamepad layout
+const PAD = { a: 0, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, start: 9 };
+
+export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Handlers) {
+  const keys = new Set<string>();
+  let tool: Tool = 'jammer';
+  let dx = 0,
+    dy = 0; // aim movement waiting to be read, in radians before sensitivity
+  let mouseFire = false,
+    touchFire = false,
+    padFire = false;
+  let reload = false;
+  let zoomed = false,
+    thermal = false;
+  let touch = matchMedia('(pointer: coarse)').matches;
+  let padBefore: boolean[] = [];
+
+  const setZoom = (v: boolean) => {
+    if (v !== zoomed) on.zoom((zoomed = v));
+  };
+  const setThermal = (v: boolean) => {
+    if (v !== thermal) on.thermal((thermal = v));
+  };
+  const setTouch = (v: boolean) => {
+    touch = v;
+    document.body.classList.toggle('touch', v);
+  };
+  setTouch(touch);
+
+  // ---------- mouse ----------
+  addEventListener('mousemove', (e) => {
+    if (!on.playing()) return;
+    dx += e.movementX * 0.0022;
+    dy -= e.movementY * 0.0022;
+  });
+  canvas.addEventListener('mousedown', (e) => {
+    if (!on.playing()) return;
+    if (e.button === 0) mouseFire = true;
+    if (e.button === 2) setZoom(true);
+  });
+  addEventListener('mouseup', (e) => {
+    if (e.button === 0) mouseFire = false;
+    if (e.button === 2) setZoom(false);
+  });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (on.playing() && e.deltaY) tool = nextTool(tool, Math.sign(e.deltaY));
+    },
+    { passive: false },
+  );
+
+  // ---------- keyboard ----------
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (!e.repeat) on.toggle();
+      return;
+    }
+    if (!on.playing()) return;
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    keys.add(e.code);
+    if (e.repeat) return;
+    if (e.code === 'KeyT') setThermal(!thermal);
+    if (e.code === 'KeyQ') tool = nextTool(tool);
+    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    if (n >= 0) tool = TOOLS[n];
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+
+  // ---------- touch: drag anywhere to aim, including from the fire button ----------
+  const fingers = new Map<number, { x: number; y: number; fire: boolean }>();
+  const down = (e: PointerEvent, fire: boolean) => {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault(); // no imitation mouse events afterwards
+    setTouch(true);
+    if (!on.playing()) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, fire });
+    if (fire) touchFire = true;
+  };
+  canvas.addEventListener('pointerdown', (e) => down(e, false));
+  addEventListener('pointermove', (e) => {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    const k = 1.9 / Math.min(innerWidth, innerHeight); // a drag across the short side turns about 110 degrees
+    dx += (e.clientX - f.x) * k;
+    dy -= (e.clientY - f.y) * k;
+    f.x = e.clientX;
+    f.y = e.clientY;
+  });
+  const lift = (e: PointerEvent) => {
+    fingers.delete(e.pointerId);
+    touchFire = [...fingers.values()].some((f) => f.fire);
+  };
+  addEventListener('pointerup', lift);
+  addEventListener('pointercancel', lift);
+  buttons.addEventListener('pointerdown', (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act!;
+    if (act === 'fire') {
+      if (e.pointerType === 'mouse') mouseFire = on.playing();
+      return down(e, true);
+    }
+    e.preventDefault();
+    if (act === 'pause') return on.toggle();
+    if (!on.playing()) return;
+    if (act === 'reload') reload = true;
+    else if (act === 'zoom') setZoom(!zoomed);
+    else if (act === 'thermal') setThermal(!thermal);
+    else tool = act as Tool;
+  });
+
+  // ---------- gamepad ----------
+  function pad(): Gamepad | null {
+    for (const p of navigator.getGamepads?.() ?? []) if (p?.connected && p.mapping === 'standard') return p;
+    return null;
+  }
+  /** Call once a frame. The left and right sticks both aim. */
+  function pollPad(dt: number): void {
+    const p = pad();
+    const now = p ? p.buttons.map((b) => b.pressed || b.value > 0.4) : [];
+    const hit = (i: number) => now[i] && !padBefore[i];
+    if (p) {
+      if (hit(PAD.start)) on.toggle();
+      else if (!on.playing() && hit(PAD.a)) on.confirm();
+      else if (on.playing()) {
+        const x = stick(p.axes[0]) + stick(p.axes[2]),
+          y = stick(p.axes[1]) + stick(p.axes[3]);
+        dx += Math.max(-1, Math.min(1, x)) * 2.4 * dt;
+        dy -= Math.max(-1, Math.min(1, y)) * 1.7 * dt;
+        if (now[PAD.lt] !== !!padBefore[PAD.lt]) setZoom(now[PAD.lt]);
+        if (hit(PAD.x)) reload = true;
+        if (hit(PAD.y)) setThermal(!thermal);
+        if (hit(PAD.lb)) tool = nextTool(tool, -1);
+        if (hit(PAD.rb)) tool = nextTool(tool);
+      }
+    }
+    padFire = !!now[PAD.rt] && on.playing();
+    padBefore = now;
+  }
+
+  return {
+    pollPad,
+    get touch() {
+      return touch;
+    },
+    get zoomed() {
+      return zoomed;
+    },
+    get thermal() {
+      return thermal;
+    },
+    /** `speed` is the player's setting; `slow` (0–1) eases thumbs and sticks near a target. */
+    read(input: Input, dt: number, speed: number, slow: number): void {
+      const k = speed * (zoomed ? 0.45 : 1);
+      const thumb = fingers.size || pad() ? slow : 1;
+      const key = 1.1 * dt;
+      if (keys.has('ArrowLeft')) dx -= key;
+      if (keys.has('ArrowRight')) dx += key;
+      if (keys.has('ArrowUp')) dy += key;
+      if (keys.has('ArrowDown')) dy -= key;
+      input.yaw += dx * k * thumb;
+      input.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, input.pitch + dy * k * thumb));
+      dx = dy = 0;
+      input.fire = mouseFire || touchFire || padFire || keys.has('Space');
+      input.reload = reload || keys.has('KeyR');
+      input.tool = tool;
+      input.thermal = thermal;
+      reload = false;
+    },
+    /** Lets go of everything (pause, end). The thermal sight stays as it was. */
+    release(): void {
+      keys.clear();
+      fingers.clear();
+      mouseFire = touchFire = padFire = reload = false;
+      dx = dy = 0;
+      setZoom(false);
+    },
+    reset(): void {
+      tool = 'jammer';
+      setThermal(false);
+    },
+  };
+}
+export type Controls = ReturnType<typeof createControls>;
