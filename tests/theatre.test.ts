@@ -23,7 +23,7 @@ import {
   type State,
 } from '../src/theatre/sim';
 import { plan, react } from '../src/theatre/bot';
-import { CITIES, at, dist, onLand, outlines, ridgeAt, sightLimit } from '../src/theatre/world';
+import { CITIES, PLACES, at, dist, onLand, outlines, ridgeAt, sightLimit } from '../src/theatre/world';
 import { addTheatreRun, bestShield, theatreGrade, theatreXp, type TheatreResult } from '../src/core/career';
 import { fromRow, toRow } from '../src/core/cloud';
 import { onward } from '../src/theatre/view';
@@ -48,7 +48,7 @@ const east = at(75.8, 26); // and east of it
 
 describe('map', () => {
   it('knows Indian soil from sea and neighbours', () => {
-    for (const c of CITIES) expect(onLand(c.pos), c.name).toBe(true);
+    for (const c of PLACES) expect(onLand(c.pos), c.name).toBe(true);
     expect(onLand(at(70, 15))).toBe(false);
     expect(onLand(at(84, 28))).toBe(false);
   });
@@ -143,8 +143,9 @@ describe('raids', () => {
       expect(raidPlan(id, 5, 3)).toEqual(raidPlan(id, 5, 3));
       const size = (r: number) => raidPlan(id, 5, r).reduce((n, g) => n + g.count, 0);
       for (let r = 2; r <= raidsIn(id); r++) expect(size(r)).toBeGreaterThan(size(r - 1));
-      expect(raidPlan(id, 5, 1).some((g) => g.type === 'ballistic')).toBe(false);
-      expect(raidPlan(id, 5, raidsIn(id)).some((g) => g.type === 'ballistic')).toBe(true);
+      // two theatres are the exception: one is all about ballistic missiles, the other has none
+      expect(raidPlan(id, 5, 1).some((g) => g.type === 'ballistic')).toBe(id === 'space');
+      expect(raidPlan(id, 5, raidsIn(id)).some((g) => g.type === 'ballistic')).toBe(id !== 'himalaya');
     }
   });
   it('replay exactly from the same start', () => {

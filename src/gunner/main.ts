@@ -136,7 +136,8 @@ function readSetup(): Setup {
       site: duty.site,
       role: role(),
       time: duty.time,
-      weather: 'clear',
+      weather: duty.rain ? 'rain' : 'clear',
+      jammed: duty.jammed,
       relaxed: paceSel.value === 'relaxed',
     };
   if (gameMode() === 'daily') return daily(day()).setup;
@@ -291,6 +292,7 @@ function start(): void {
     `${SITES[site].name.toUpperCase()} · ${time.toUpperCase()}${weather === 'clear' ? '' : ` · ${weather.toUpperCase()}`}`,
     2.4,
   );
+  if (state.setup.jammed && state.setup.role === 'cuav') feed('GPS jammed: interceptors need longer to lock on', true);
   if (time === 'night') feed(`Too dark? ${controls.touch ? 'THERMAL' : 'T'} switches the thermal sight on`);
   resume();
 }

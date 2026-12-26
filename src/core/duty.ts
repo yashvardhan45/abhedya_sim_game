@@ -14,7 +14,12 @@ export interface Duty {
   time: 'day' | 'dusk' | 'night';
   /** the gun, or the counter-drone kit */
   role: 'aa' | 'cuav';
+  /** what the raid is like, for the gun and the cockpit alike */
+  rain: boolean;
+  jammed: boolean;
 }
+const flags = (d: { rain: boolean; jammed: boolean }) => ({ rain: d.rain ? '1' : '0', jammed: d.jammed ? '1' : '0' });
+const readFlags = (q: URLSearchParams) => ({ rain: q.get('rain') === '1', jammed: q.get('jammed') === '1' });
 const LIGHTS = ['day', 'dusk', 'night'] as const;
 /** Raids come round the clock, so the light tells the player what to expect: every third one is at night. */
 export const lightOf = (raid: number): Duty['time'] => LIGHTS[(raid - 1) % 3];
@@ -37,6 +42,7 @@ export function orderOf(d: Duty, muted: boolean): GunOrder {
       post: site,
       light: time,
       kit: role,
+      ...flags(d),
     }).toString(),
     muted,
   };
@@ -72,6 +78,7 @@ function readDuty(link: URLSearchParams): Duty | null {
     site: SITES.find((x) => x === link.get('post')) ?? 'rooftop',
     time: LIGHTS.find((t) => t === link.get('light')) ?? 'day',
     role: link.get('kit') === 'cuav' ? 'cuav' : 'aa',
+    ...readFlags(link),
   };
 }
 
@@ -86,6 +93,8 @@ export interface Sortie {
   place: string;
   land: Land;
   time: Duty['time'];
+  rain: boolean;
+  jammed: boolean;
   /** missiles on the rails */
   arms: number;
   /** compass course towards the enemy, in degrees */
@@ -108,6 +117,7 @@ export function sortieOf(s: Sortie, muted: boolean): AirOrder {
       light: s.time,
       arms: String(s.arms),
       course: String(s.course),
+      ...flags(s),
     }).toString(),
     muted,
   };
@@ -136,6 +146,7 @@ export function readSortie(v: unknown): { sortie: Sortie; muted: boolean } | nul
       place: (link.get('place') ?? '').slice(0, 30) || 'the city',
       land: LANDS.find((l) => l === link.get('land')) ?? 'plain',
       time: LIGHTS.find((t) => t === link.get('light')) ?? 'day',
+      ...readFlags(link),
     },
   };
 }

@@ -47,6 +47,8 @@ export interface Setup {
   weather: Weather;
   /** slower drones and a quicker turret, for fewer points; never in the daily challenge */
   relaxed?: boolean;
+  /** duty: the raid is jamming GPS, so interceptor drones take longer to lock on */
+  jammed?: boolean;
 }
 
 export interface Vec {
@@ -137,6 +139,8 @@ export const KIT = {
   net: { speed: 95, range: 120, touch: 5, catch: 10, damage: 3, magazine: 5, reserve: 40, interval: 0.7, reload: 1.8 },
   interceptor: { stock: 5, perWave: 3, cost: 12, damage: 4, speed: 80, cone: 0.12, lock: 0.7, interval: 0.6, life: 9 },
 };
+/** How much longer interceptors take to lock on where GPS is jammed. */
+export const JAMMED = 2.2;
 const CARRIER = { every: 5, max: 8, from: 390 };
 const FULL_SIGHT = 460;
 const SIGHT: Record<Weather, number> = { clear: FULL_SIGHT, rain: 300, fog: 170, dust: 220 };
@@ -273,6 +277,7 @@ export function newGame(seed: number, setup: Setup = DEFAULT_SETUP, upgrade: Upg
     kit = structuredClone(KIT);
   if (setup.relaxed) gun.turnRate *= 1.4;
   upgrade?.apply(gun, kit);
+  if (setup.jammed) kit.interceptor.lock *= JAMMED;
   return {
     setup: { ...setup },
     gun,

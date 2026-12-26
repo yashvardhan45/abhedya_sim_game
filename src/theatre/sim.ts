@@ -1,7 +1,7 @@
 // The rules of the game, with no graphics: buy and place units, hold against a raid, strike back, and again.
 // Every raid is drawn from the seed, so the same seed and the same deployment give the same battle.
 import type { TechId } from './research';
-import { CITIES, at, dist, onLand, ridgeAt, sightLimit, type City, type Pt } from './world';
+import { CITIES, PLACES, at, atSea, dist, onLand, placeOf, ridgeAt, sightLimit, type City, type Pt } from './world';
 
 export type UnitType = 'radar' | 'aew' | 'long' | 'medium' | 'short' | 'bmd';
 export type ThreatType = 'drone' | 'cruise' | 'jet' | 'hunter' | 'ballistic' | 'decoy';
@@ -115,7 +115,7 @@ export const THREATS: Record<ThreatType, ThreatSpec> = {
 };
 export const THREAT_TYPES = Object.keys(THREATS) as ThreatType[];
 
-export type FrontId = 'west' | 'south' | 'nation';
+export type FrontId = 'west' | 'south' | 'nation' | 'desert' | 'himalaya' | 'sea' | 'space';
 export type MissionId = 'm1' | 'm2' | 'm3';
 export type ScenarioId = FrontId | MissionId;
 export interface Axis {
@@ -134,10 +134,32 @@ export interface Scenario {
   force: number;
   /** XP multiplier */
   bonus: number;
+  /** attacking: credits for each credit's worth of raiders the theatre usually sends */
+  red?: number;
+  /** what is different here, in the player's words */
+  rule?: { name: string; about: string; red?: string };
+  /** how many raiders of each kind come in a raid, in place of the usual mix */
+  mix?: (raid: number) => Partial<Record<ThreatType, number>>;
+  /** how far radars see near the ground */
+  ground?: Ground;
+  /** units can stand on ships */
+  ships?: boolean;
+  /** a ballistic missile stopped too close to a city still harms it */
+  debris?: boolean;
   /** campaign missions: fixed raids in place of drawn ones, and which units can be bought */
   script?: readonly (readonly Group[])[];
   units?: readonly UnitType[];
 }
+/** What the ground does to a radar's view of low flyers: on a hilltop, and anywhere else. */
+export interface Ground {
+  hill: number;
+  flat: number;
+}
+export const PLAIN: Ground = { hill: 1.5, flat: 1 };
+/** Units on ships cost this much more, and stay this near a city of the theatre. */
+export const SHIPS = { cost: 1.25, reach: 48 };
+/** A ballistic missile stopped nearer than this to its city does this much damage all the same. */
+export const DEBRIS = { reach: 30, damage: 12 };
 const axis = (id: string, name: string, lon: number, lat: number): Axis => ({ id, name, from: at(lon, lat) });
 const AXES = {
   northwest: axis('northwest', 'North-west', 70, 32),
@@ -148,13 +170,24 @@ const AXES = {
   bay: axis('bay', 'Bay of Bengal', 87.2, 14.5),
   northeast: axis('northeast', 'Northern mountains', 86.5, 31),
 };
+/** Ways in that only one theatre has; the whole country keeps to the seven above. */
+const FAR = {
+  canal: axis('canal', 'Northern dunes', 70, 30.6),
+  dunes: axis('dunes', 'Western dunes', 66.4, 27.5),
+  salt: axis('salt', 'Salt flats', 67.8, 23.6),
+  westpass: axis('westpass', 'Western passes', 70.4, 35.6),
+  passes: axis('passes', 'Northern passes', 77.6, 38.1),
+  plateau: axis('plateau', 'High plateau', 83.6, 33.2),
+  opensea: axis('opensea', 'Open sea', 65.8, 14.4),
+  deepsouth: axis('deepsouth', 'Southern sea', 72.6, 4.9),
+};
 const group = (type: ThreatType, count: number, from: keyof typeof AXES, city: string): Group => ({
   type,
   count,
   axis: AXES[from],
   city,
 });
-const cities = (...ids: string[]) => CITIES.filter((c) => ids.includes(c.id));
+const cities = (...ids: string[]) => PLACES.filter((c) => ids.includes(c.id));
 export const SCENARIOS: Record<ScenarioId, Scenario> = {
   west: {
     name: 'Western front',
@@ -165,6 +198,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     income: 330,
     force: 1,
     bonus: 1,
+    red: 1,
   },
   south: {
     name: 'Peninsula',
@@ -175,6 +209,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     income: 330,
     force: 1.1,
     bonus: 1.15,
+    red: 1,
   },
   nation: {
     name: 'All India',
@@ -185,6 +220,104 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     income: 560,
     force: 1.7,
     bonus: 1.4,
+    red: 0.7,
+  },
+  desert: {
+    name: 'Desert line',
+    about: 'Jaisalmer, Bikaner and Jodhpur, close to the border. Drones in great swarms.',
+    rule: {
+      name: 'Open ground',
+      about:
+        'No hills: radars see 30% farther near the ground. But radar hunters come from raid 2, and swarms empty your launchers.',
+      red: 'No hills to hide behind: radars see 30% farther near the ground. But you have great swarms to spend.',
+    },
+    cities: cities('jaisalmer', 'bikaner', 'jodhpur'),
+    axes: [FAR.canal, FAR.dunes, FAR.salt],
+    credits: 900,
+    income: 300,
+    force: 1.5,
+    bonus: 1.1,
+    red: 0.9,
+    ground: { hill: 1.5, flat: 1.3 },
+    mix: (r) => ({
+      drone: 10 + 6.5 * r,
+      jet: 0.5 + 0.6 * r,
+      cruise: r < 3 ? 0 : 1.2 * r - 1.5,
+      hunter: r < 2 ? 0 : 0.9 * (r - 1),
+      ballistic: r < 5 ? 0 : 1.5 * (r - 4),
+    }),
+  },
+  himalaya: {
+    name: 'High Himalaya',
+    about:
+      'Srinagar, Leh and Shimla, with a wall of mountains between them. Cruise missiles from raid 1, but no ballistic ones.',
+    rule: {
+      name: 'Valleys and crests',
+      about:
+        'In a valley a radar sees only half as far near the ground as on a plain, on a crest twice as far. Crests hide what is behind them.',
+    },
+    cities: cities('srinagar', 'leh', 'shimla'),
+    axes: [FAR.westpass, FAR.passes, FAR.plateau, AXES.northwest],
+    credits: 900,
+    income: 290,
+    force: 1.7,
+    bonus: 1.2,
+    red: 0.88,
+    ground: { hill: 2, flat: 0.5 },
+    mix: (r) => ({
+      drone: 6 + 3 * r,
+      jet: 0.5 + 0.7 * r,
+      cruise: 2.4 * r,
+      hunter: r < 3 ? 0 : 0.7 * (r - 2),
+    }),
+  },
+  sea: {
+    name: 'Western seaboard',
+    about: 'Mumbai, Goa, Kochi and the islands of Lakshadweep. Cruise missiles and jets from the open sea.',
+    rule: {
+      name: 'Ships',
+      about: 'Units can also stand on ships near the cities, for 25% more. Farther out they see and shoot sooner.',
+      red: 'The defender also has batteries on ships near the cities, which see and shoot sooner.',
+    },
+    cities: cities('mumbai', 'goa', 'kochi', 'lakshadweep'),
+    axes: [AXES.arabian, FAR.opensea, FAR.deepsouth],
+    credits: 1080,
+    income: 400,
+    force: 1,
+    bonus: 1.2,
+    red: 0.9,
+    ships: true,
+    mix: (r) => ({
+      drone: 4 + 2 * r,
+      jet: 0.8 + 1.1 * r,
+      cruise: 2.2 * r - 0.5,
+      hunter: r < 3 ? 0 : 0.8 * (r - 2),
+      ballistic: r < 5 ? 0 : 1.5 * (r - 4),
+    }),
+  },
+  space: {
+    name: 'Edge of space',
+    about: 'Bhopal, Nagpur and Hyderabad, deep inland. Ballistic missiles from raid 1, more in every raid.',
+    rule: {
+      name: 'Falling debris',
+      about: `Stop a ballistic missile inside the marked ring and its debris still costs the city ${DEBRIS.damage}%. Put the missile shield out in front.`,
+      red: `Even a ballistic missile that is stopped costs the city ${DEBRIS.damage}%, if it happens inside the marked ring.`,
+    },
+    cities: cities('bhopal', 'nagpur', 'hyderabad'),
+    axes: [AXES.bay, AXES.arabian, AXES.northeast],
+    credits: 1250,
+    income: 480,
+    force: 1,
+    bonus: 1.3,
+    red: 1.4,
+    debris: true,
+    mix: (r) => ({
+      drone: 4 + 2 * r,
+      jet: 0.5 + 0.5 * r,
+      cruise: r < 3 ? 0 : r - 1,
+      hunter: r < 4 ? 0 : 0.6 * (r - 3),
+      ballistic: 1 + 0.9 * r,
+    }),
   },
   m1: {
     name: 'First light',
@@ -280,7 +413,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     ],
   },
 };
-export const FRONT_IDS: readonly FrontId[] = ['west', 'south', 'nation'];
+export const FRONT_IDS: readonly FrontId[] = ['west', 'south', 'desert', 'himalaya', 'sea', 'space', 'nation'];
 export type BudgetId = 'generous' | 'standard' | 'lean';
 export const BUDGETS: Record<BudgetId, { name: string; factor: number; bonus: number }> = {
   generous: { name: 'Generous budget', factor: 1.25, bonus: 0.8 },
@@ -297,6 +430,49 @@ export const canBuy = (id: ScenarioId, type: UnitType): boolean => SCENARIOS[id]
 export const FAIL_AT = 50;
 /** XP multiplier for playing in fog of war. */
 export const FOG_BONUS = 1.3;
+/** XP multiplier for changing raids. */
+export const WILD_BONUS = 1.25;
+
+// ---------- what makes one raid different from the next ----------
+export type Mod = 'monsoon' | 'jamming' | 'twofront';
+export const MODS: Record<Mod, { name: string; about: string }> = {
+  monsoon: {
+    name: 'Monsoon',
+    about: 'Rain shortens what radars see near the ground, and guns and lasers hit less. Drones fly slower.',
+  },
+  jamming: {
+    name: 'GPS jamming',
+    about:
+      'Missiles fired from inside the marked zone miss more often. Guns, lasers and the missile shield are not affected.',
+  },
+  twofront: { name: 'Two fronts', about: 'Half the raid comes first, the other half later from another side.' },
+};
+const MOD_IDS = Object.keys(MODS) as Mod[];
+/** What rain does to radars near the ground, to guns and lasers, and to the speed of drones. */
+export const RAIN = { low: 0.65, guns: 0.6, drones: 0.85 };
+/** The jammed circle lies this far in front of the city; missiles from inside hit this much less often. */
+export const JAM = { ahead: 16, radius: 18, hit: 0.45 };
+/** A raid on two fronts is this much bigger, and its second half comes this many seconds later. */
+export const FRONTS = { force: 1.35, wait: 16 };
+export interface JamZone {
+  pos: Pt;
+  city: string;
+  /** the way in it is jammed from; striking that launch site ends it */
+  axis: string;
+}
+/** The first raid is plain, each modifier comes once in raids 2 to 5 with one quiet raid between, and the last has two. */
+export function modsFor(seed: number, raid: number): Mod[] {
+  if (raid < 2) return [];
+  const r = stream(seed, 300),
+    order: (Mod | null)[] = [...MOD_IDS]
+      .map((m) => ({ m, k: rand(r) }))
+      .sort((a, b) => a.k - b.k)
+      .map((x) => x.m);
+  order.splice(1 + Math.floor(rand(r) * 3), 0, null); // never raid 2, or the player would think nothing happens
+  if (raid < RAIDS) return [order[raid - 2]].filter((m) => m !== null);
+  const out = Math.floor(rand(r) * MOD_IDS.length);
+  return MOD_IDS.filter((_, i) => i !== out);
+}
 
 export interface Unit {
   id: number;
@@ -309,6 +485,8 @@ export interface Unit {
   /** the raid it was bought before: undo is free until that raid starts */
   bought: number;
   kills: number;
+  /** on a ship */
+  sea?: boolean;
 }
 export interface Threat {
   id: number;
@@ -342,6 +520,18 @@ export interface Group {
   count: number;
   axis: Axis;
   city: string;
+  /** seconds it comes after the others: the second half of a raid on two fronts */
+  late?: number;
+  /** attacking: the wave it flies in, 1 to 3 */
+  wave?: number;
+}
+/** The player's own side when they attack; the computer then has the batteries (see attack.ts). */
+export interface Red {
+  credits: number;
+  /** the last wave sent in this raid */
+  wave: number;
+  /** what flew in the last raid: the defender prepares for it */
+  last: Group[];
 }
 export interface Cap {
   pos: Pt;
@@ -387,13 +577,21 @@ export interface State {
   fog: boolean;
   /** fog: fire at tracks not identified yet */
   free: boolean;
+  /** changing raids: modifiers from raid 2 on */
+  wild: boolean;
+  /** those of the raid being planned or fought */
+  mods: Mod[];
+  jam: JamZone | null;
   tech: readonly TechId[];
+  /** attacking; null while the player defends */
+  red: Red | null;
 }
 export type GameEvent =
   | { type: 'shot'; by: UnitType | 'cap'; pos: Pt }
   | { type: 'kill'; threat: ThreatType; pos: Pt }
   | { type: 'miss'; pos: Pt }
-  | { type: 'leak'; threat: ThreatType; city: string; damage: number; pos: Pt }
+  /** `debris`: it was stopped, but too close */
+  | { type: 'leak'; threat: ThreatType; city: string; damage: number; pos: Pt; debris?: boolean }
   | { type: 'out'; unit: UnitType; pos: Pt }
   | { type: 'empty'; unit: UnitType; pos: Pt }
   | { type: 'raidOver'; raid: number; income: number; clean: boolean; traced: number }
@@ -409,14 +607,24 @@ function rand(s: { rng: number }): number {
 }
 const between = (s: { rng: number }, a: number, b: number) => a + (b - a) * rand(s);
 const stream = (seed: number, n: number) => ({ rng: (seed + Math.imul(n, 0x9e3779b1)) >>> 0 });
+/** A number from 0 to 1 that stays the same all through a game. */
+export const drawn = (seed: number, n: number): number => rand(stream(seed, n));
 
 // ---------- raids ----------
 /** What is coming next. The player sees this before the raid; only the exact routes stay secret (see intel for fog). */
-export function raidPlan(scenario: ScenarioId, seed: number, raid: number, fog = false): Group[] {
-  const out = realPlan(scenario, seed, raid);
+export function raidPlan(
+  scenario: ScenarioId,
+  seed: number,
+  raid: number,
+  fog = false,
+  mods: readonly Mod[] = [],
+): Group[] {
+  let out = realPlan(scenario, seed, raid);
+  if (mods.includes('twofront')) out = split(scenario, out);
   if (!fog) return out;
-  // decoys fly with the real thing: along the ways of the cruise missiles, or the jets before there are any
-  const lead = out.filter((g) => g.type === (raid < 2 ? 'jet' : 'cruise'));
+  // decoys fly with the real thing: along the ways of the cruise missiles, or of the jets where there are none
+  const like = out.some((g) => g.type === 'cruise') ? 'cruise' : 'jet',
+    lead = out.filter((g) => g.type === like);
   let left = Math.max(2, Math.round((1 + 1.8 * raid) * (SCENARIOS[scenario].force || 1)));
   for (const [i, g] of lead.entries()) {
     const count = Math.ceil(left / (lead.length - i));
@@ -425,11 +633,52 @@ export function raidPlan(scenario: ScenarioId, seed: number, raid: number, fog =
   }
   return out;
 }
-function realPlan(scenario: ScenarioId, seed: number, raid: number): Group[] {
+/** What stopping a raider is worth: about the damage it would do. */
+export const WORTH: Record<ThreatType, number> = { drone: 5, cruise: 14, jet: 18, hunter: 16, ballistic: 26, decoy: 2 };
+/** Two fronts: half of every kind goes for the city that was hit hardest anyway, the rest later for one far from it. */
+function split(scenario: ScenarioId, plan: readonly Group[]): Group[] {
   const sc = SCENARIOS[scenario],
-    r = stream(seed, raid);
-  if (sc.script) return sc.script[raid - 1].map((g) => ({ ...g }));
-  const f = sc.force;
+    load = (id: string) => plan.reduce((n, g) => n + (g.city === id ? g.count * WORTH[g.type] : 0), 0),
+    first = [...sc.cities].sort((a, b) => load(b.id) - load(a.id))[0],
+    second = [...sc.cities].sort((a, b) => dist(b.pos, first.pos) - dist(a.pos, first.pos))[0],
+    from = (c: City) => [...sc.axes].sort((a, b) => dist(a.from, c.pos) - dist(b.from, c.pos));
+  const one = plan.find((g) => g.city === first.id)!.axis,
+    two = from(second)
+      .slice(0, 2)
+      .sort((a, b) => dist(b.from, one.from) - dist(a.from, one.from))[0];
+  const out: Group[] = [];
+  for (const type of THREAT_TYPES) {
+    const n = Math.round(FRONTS.force * plan.reduce((sum, g) => sum + (g.type === type ? g.count : 0), 0)),
+      half = Math.ceil(n / 2);
+    if (half) out.push({ type, count: half, axis: one, city: first.id });
+    if (n > half) out.push({ type, count: n - half, axis: two, city: second.id, late: FRONTS.wait });
+  }
+  return out;
+}
+/** Where the enemy jams: in front of the city that jets and cruise missiles go for, which is where missiles are needed. */
+function jamOf(plan: readonly Group[]): JamZone | null {
+  const g = [...plan].sort((a, b) => {
+    const worth = (x: Group) => (x.type === 'jet' || x.type === 'cruise' ? x.count * WORTH[x.type] : 0);
+    return worth(b) - worth(a);
+  })[0];
+  if (!g) return null;
+  const c = cityOf(g.city).pos,
+    d = dist(g.axis.from, c),
+    k = JAM.ahead / d;
+  return {
+    pos: { x: c.x + (g.axis.from.x - c.x) * k, y: c.y + (g.axis.from.y - c.y) * k },
+    city: g.city,
+    axis: g.axis.id,
+  };
+}
+export const raining = (s: Pick<State, 'mods'>): boolean => s.mods.includes('monsoon');
+export const jammed = (s: Pick<State, 'jam'>, p: Pt): boolean => !!s.jam && dist(s.jam.pos, p) <= JAM.radius;
+
+/** How many raiders of each kind a theatre sends in a raid. */
+export function usual(scenario: ScenarioId, raid: number): Record<ThreatType, number> {
+  const sc = SCENARIOS[scenario],
+    f = sc.force,
+    own = sc.mix?.(raid);
   const counts: Record<ThreatType, number> = {
     drone: Math.round((6 + 3.5 * raid) * f),
     jet: Math.round((0.6 + 0.8 * raid) * f),
@@ -438,6 +687,14 @@ function realPlan(scenario: ScenarioId, seed: number, raid: number): Group[] {
     ballistic: raid < 4 ? 0 : Math.round((raid - 3) * 1.7 * f),
     decoy: 0,
   };
+  if (own) for (const type of THREAT_TYPES) counts[type] = Math.round((own[type] ?? 0) * f);
+  return counts;
+}
+function realPlan(scenario: ScenarioId, seed: number, raid: number): Group[] {
+  const sc = SCENARIOS[scenario],
+    r = stream(seed, raid);
+  if (sc.script) return sc.script[raid - 1].map((g) => ({ ...g }));
+  const counts = usual(scenario, raid);
   // a few cities at a time, never the same one alone twice in a row
   const order = [...sc.cities]
     .map((c, i) => ({ c, k: rand(r) + ((i + raid) % sc.cities.length === 0 ? -0.5 : 0) }))
@@ -497,7 +754,7 @@ export function intel(s: Pick<State, 'plan' | 'fog' | 'tech' | 'seed' | 'raid'>)
   return lines;
 }
 
-const cityOf = (id: string): City => CITIES.find((c) => c.id === id)!;
+const cityOf = placeOf;
 const lengthOf = (path: readonly Pt[]) => path.reduce((n, p, i) => n + (i ? dist(path[i - 1], p) : 0), 0);
 
 function along(path: readonly Pt[], d: number): Pt {
@@ -524,24 +781,48 @@ function route(from: Pt, to: Pt, bend: number): Pt[] {
 }
 
 /** Share of a low route that the sensors on the map can see. */
-export function exposure(units: readonly Unit[], path: readonly Pt[], tech: readonly TechId[] = []): number {
+export function exposure(
+  units: readonly Pick<Unit, 'type' | 'pos' | 'out'>[],
+  path: readonly Pt[],
+  tech: readonly TechId[] = [],
+  ground = PLAIN,
+): number {
   const len = lengthOf(path),
     n = Math.max(2, Math.ceil(len / 5));
   let seen = 0;
-  for (let i = 0; i <= n; i++) if (units.some((u) => unitSees(u, along(path, (len * i) / n), true, tech))) seen++;
+  for (let i = 0; i <= n; i++)
+    if (units.some((u) => unitSees(u, along(path, (len * i) / n), true, tech, ground))) seen++;
   return seen / (n + 1);
 }
 
-function launch(s: State): void {
-  const r = stream(s.seed, 100 + s.raid);
-  for (const g of s.plan) {
-    const c = cityOf(g.city).pos;
-    // cruise missiles look for the gap in your radar cover; drones just spread out
-    const bends = [0, 0.28, -0.28, 0.5, -0.5];
-    const quiet = bends
-      .map((b) => ({ b, e: exposure(s.units, route(g.axis.from, c, b), s.tech) }))
-      .reduce((a, b) => (b.e < a.e - 0.02 ? b : a)).b;
-    const start = { drone: 0, cruise: 6, jet: 4, hunter: 1, ballistic: 14, decoy: 5 }[g.type] + between(r, 0, 4);
+/** The way round that the sensors see the least of: cruise missiles look for the gap in the radar cover. */
+export function quietRoute(s: State, from: Pt, to: Pt): { bend: number; path: Pt[]; seen: number } {
+  return [0, 0.28, -0.28, 0.5, -0.5]
+    .map((bend) => {
+      const path = route(from, to, bend);
+      return { bend, path, seen: exposure(s.units, path, s.tech, groundOf(s)) };
+    })
+    .reduce((a, b) => (b.seen < a.seen - 0.02 ? b : a));
+}
+
+/** Points along a low route, and whether a sensor sees each. */
+export function watched(s: State, path: readonly Pt[], every = 4): { p: Pt; seen: boolean }[] {
+  const len = lengthOf(path),
+    n = Math.max(2, Math.ceil(len / every)),
+    ground = groundOf(s);
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const p = along(path, (len * i) / n);
+    return { p, seen: s.units.some((u) => unitSees(u, p, true, s.tech, ground)) };
+  });
+}
+
+function launch(s: State, groups: readonly Group[], wave = 1): void {
+  const r = stream(s.seed, 100 + s.raid + (wave - 1) * 40);
+  for (const g of groups) {
+    const c = cityOf(g.city).pos,
+      quiet = quietRoute(s, g.axis.from, c).bend; // drones just spread out
+    const start =
+      { drone: 0, cruise: 6, jet: 4, hunter: 1, ballistic: 14, decoy: 5 }[g.type] + between(r, 0, 4) + (g.late ?? 0);
     for (let i = 0; i < g.count; i++) {
       const from = { x: g.axis.from.x + between(r, -9, 9), y: g.axis.from.y + between(r, -9, 9) };
       let to = { x: c.x + between(r, -1.5, 1.5), y: c.y + between(r, -1.5, 1.5) };
@@ -587,20 +868,28 @@ function launch(s: State): void {
 }
 
 // ---------- sensors ----------
-/** How far a unit sees low flyers: half as far again from a hilltop. */
-export const lowRange = (type: UnitType, pos: Pt, tech: readonly TechId[] = []): number =>
-  UNITS[type].low * (type === 'radar' ? (ridgeAt(pos) ? 1.5 : 1) * (tech.includes('sharp') ? 1.15 : 1) : 1);
+/** What the theatre's ground and the weather do to radars now. */
+export function groundOf(s: Pick<State, 'scenario' | 'mods'>): Ground {
+  const { hill, flat } = SCENARIOS[s.scenario].ground ?? PLAIN,
+    k = raining(s) ? RAIN.low : 1;
+  return { hill: hill * k, flat: flat * k };
+}
+/** How far a unit sees low flyers: a radar farther from a hilltop. */
+export const lowRange = (type: UnitType, pos: Pt, tech: readonly TechId[] = [], ground = PLAIN): number =>
+  UNITS[type].low *
+  (type === 'radar' ? (ridgeAt(pos) ? ground.hill : ground.flat) * (tech.includes('sharp') ? 1.15 : 1) : 1);
 
 export function unitSees(
   u: Pick<Unit, 'type' | 'pos' | 'out'>,
   p: Pt,
   low: boolean,
   tech: readonly TechId[] = [],
+  ground = PLAIN,
 ): boolean {
   if (u.out) return false;
   const d = dist(u.pos, p);
   if (!low) return d <= UNITS[u.type].high;
-  return d <= lowRange(u.type, u.pos, tech) && (u.type === 'aew' || sightLimit(u.pos, p) >= 1);
+  return d <= lowRange(u.type, u.pos, tech, ground) && (u.type === 'aew' || sightLimit(u.pos, p) >= 1);
 }
 /** Seconds a unit needs to identify what it sees; several units together are quicker. */
 export const IDENT_SECONDS: Partial<Record<UnitType, number>> = { radar: 3, aew: 1.5 };
@@ -610,7 +899,8 @@ const LOOK = 0.2;
 /** Works out what is on the map now. */
 function look(s: State): void {
   const c = s.cap,
-    patrol = s.fog && c && c.left > 0 && dist(c.pos, c.at) <= 1 ? c : null;
+    patrol = s.fog && c && c.left > 0 && dist(c.pos, c.at) <= 1 ? c : null,
+    ground = groundOf(s);
   const plot = (t: Threat) => {
     if (t.tracked && !s.plotted.includes(t.axis)) s.plotted.push(t.axis);
   };
@@ -618,11 +908,11 @@ function look(s: State): void {
     if (!live(t)) continue;
     const low = THREATS[t.type].low;
     if (!s.fog) {
-      t.tracked = s.units.some((u) => unitSees(u, t.pos, low, s.tech));
+      t.tracked = s.units.some((u) => unitSees(u, t.pos, low, s.tech, ground));
       plot(t);
       continue;
     }
-    const eyes = s.units.filter((u) => unitSees(u, t.pos, low, s.tech)),
+    const eyes = s.units.filter((u) => unitSees(u, t.pos, low, s.tech, ground)),
       close = !!patrol && dist(patrol.pos, t.pos) <= CAP.radius;
     t.tracked = eyes.length > 0 || close;
     plot(t);
@@ -640,8 +930,8 @@ function look(s: State): void {
 }
 
 /** The outline of what a unit sees near the ground, for drawing. */
-export function lowCover(type: UnitType, pos: Pt, tech: readonly TechId[] = [], rays = 96): Pt[] {
-  const r = lowRange(type, pos, tech),
+export function lowCover(type: UnitType, pos: Pt, tech: readonly TechId[] = [], ground = PLAIN, rays = 96): Pt[] {
+  const r = lowRange(type, pos, tech, ground),
     own = ridgeAt(pos);
   return Array.from({ length: rays }, (_, i) => {
     const a = (i / rays) * Math.PI * 2;
@@ -654,6 +944,16 @@ export function lowCover(type: UnitType, pos: Pt, tech: readonly TechId[] = [], 
 // ---------- planning ----------
 export const costOf = (s: Pick<State, 'tech'>, type: UnitType): number =>
   type === 'aew' && s.tech.includes('wing') ? Math.round(UNITS.aew.cost * 0.8) : UNITS[type].cost;
+/** Would a unit put here stand on a ship? Radar aircraft need none. */
+export const afloat = (s: Pick<State, 'scenario'>, type: UnitType, pos: Pt): boolean =>
+  type !== 'aew' && inPort(s, pos) && atSea(pos);
+const inPort = (s: Pick<State, 'scenario'>, pos: Pt) =>
+  !!SCENARIOS[s.scenario].ships && SCENARIOS[s.scenario].cities.some((c) => dist(c.pos, pos) <= SHIPS.reach);
+const dearer = (cost: number, sea?: boolean) => (sea ? Math.round((cost * SHIPS.cost) / 10) * 10 : cost);
+/** What a unit costs in a place: more on a ship. */
+export const costAt = (s: State, type: UnitType, pos: Pt): number => dearer(costOf(s, type), afloat(s, type, pos));
+/** What a unit is worth that is already there. */
+const worth = (s: Pick<State, 'tech'>, u: Unit) => dearer(costOf(s, u.type), u.sea);
 export const roundsOf = (s: Pick<State, 'tech'>, type: UnitType): number =>
   Math.round(UNITS[type].rounds * (s.tech.includes('magazines') ? 1.25 : 1));
 const maxAew = (s: State) => MAX_AEW + (s.tech.includes('wing') ? 1 : 0);
@@ -664,7 +964,7 @@ export function newGame(
   scenario: ScenarioId,
   budget: BudgetId = 'standard',
   extra = 0,
-  opts: { fog?: boolean; tech?: readonly TechId[] } = {},
+  opts: { fog?: boolean; wild?: boolean; tech?: readonly TechId[]; red?: boolean } = {},
 ): State {
   const sc = SCENARIOS[scenario],
     tech = [...(opts.tech ?? [])],
@@ -688,7 +988,7 @@ export function newGame(
     time: 0,
     nextId: 1,
     look: 0,
-    plan: raidPlan(scenario, seed, 1, fog),
+    plan: opts.red ? [] : raidPlan(scenario, seed, 1, fog),
     leaksThisRaid: 0,
     down: 0,
     passed: 0,
@@ -700,7 +1000,11 @@ export function newGame(
     struck: null,
     fog,
     free: true,
+    wild: !!opts.wild && !sc.script,
+    mods: [], // the first raid is a plain one
+    jam: null,
     tech,
+    red: opts.red ? { credits: redIncome(scenario, 1), wave: 0, last: [] } : null,
   };
 }
 
@@ -711,7 +1015,13 @@ export function cantPlace(s: State, type: UnitType, pos: Pt): string | null {
   if (s.credits < costOf(s, type)) return 'Not enough credits';
   if (type === 'aew' && s.units.filter((u) => u.type === 'aew').length >= maxAew(s))
     return `Only ${maxAew(s)} radar aircraft available`;
-  if (!onLand(pos)) return 'Units must stand on Indian soil';
+  const sea = inPort(s, pos) && atSea(pos);
+  if (!sea && !onLand(pos))
+    return SCENARIOS[s.scenario].ships
+      ? 'Units stand on Indian soil, or on a ship near a city'
+      : 'Units must stand on Indian soil';
+  const cost = costAt(s, type, pos);
+  if (s.credits < cost) return `On a ship it costs ${cost}: not enough credits`;
   if (s.units.some((u) => dist(u.pos, pos) < SPACING)) return 'Too close to another unit';
   return null;
 }
@@ -730,7 +1040,7 @@ export function nearestSpot(s: State, type: UnitType, pos: Pt, within = 12): Pt 
 
 export function place(s: State, type: UnitType, pos: Pt): Unit | null {
   if (cantPlace(s, type, pos)) return null;
-  s.credits -= costOf(s, type);
+  s.credits -= costAt(s, type, pos);
   const u: Unit = {
     id: s.nextId++,
     type,
@@ -740,6 +1050,7 @@ export function place(s: State, type: UnitType, pos: Pt): Unit | null {
     out: false,
     bought: s.raid,
     kills: 0,
+    ...(afloat(s, type, pos) && { sea: true }),
   };
   s.units.push(u);
   return u;
@@ -747,9 +1058,9 @@ export function place(s: State, type: UnitType, pos: Pt): Unit | null {
 
 /** What removing a unit gives back: all of it until the next raid starts, then half; a wreck gives nothing. */
 export const refund = (s: State, u: Unit): number =>
-  u.bought === s.raid ? costOf(s, u.type) : u.out ? 0 : Math.round(costOf(s, u.type) / 2);
+  u.bought === s.raid ? worth(s, u) : u.out ? 0 : Math.round(worth(s, u) / 2);
 export const repairCost = (s: Pick<State, 'tech'>, u: Unit): number =>
-  Math.round(costOf(s, u.type) * (s.tech.includes('workshops') ? 0.2 : 0.4));
+  Math.round(worth(s, u) * (s.tech.includes('workshops') ? 0.2 : 0.4));
 
 export function sell(s: State, id: number): boolean {
   const u = s.units.find((x) => x.id === id);
@@ -773,33 +1084,33 @@ const thinned = (plan: readonly Group[], axis: string): Group[] =>
   plan
     .map((g) => (g.axis.id === axis ? { ...g, count: g.count - Math.ceil(g.count / 3) } : g))
     .filter((g) => g.count > 0);
-/** The next raid as it will come, any strike included. */
-export const planOf = (s: Pick<State, 'scenario' | 'seed' | 'raid' | 'fog' | 'struck'>): Group[] => {
-  const plan = raidPlan(s.scenario, s.seed, s.raid, s.fog);
-  return s.struck ? thinned(plan, s.struck) : plan;
-};
+/** Works out the next raid as it will come, any strike included. */
+export function forecast(s: State, mods: Mod[] = s.wild ? modsFor(s.seed, s.raid) : []): void {
+  if (s.red) return; // the player plans it
+  s.mods = mods;
+  const plan = raidPlan(s.scenario, s.seed, s.raid, s.fog, s.mods),
+    jam = s.mods.includes('jamming') ? jamOf(plan) : null;
+  s.jam = jam && jam.axis !== s.struck ? jam : null;
+  s.plan = s.struck ? thinned(plan, s.struck) : plan;
+}
 /** The launch sites that can be hit now: traced in the last raid, and about to be used again. */
 export const strikeSites = (s: State): Axis[] =>
-  s.phase !== 'plan' || s.struck || !canStrike(s.scenario)
+  s.phase !== 'plan' || s.struck || s.red || !canStrike(s.scenario)
     ? []
     : SCENARIOS[s.scenario].axes.filter((a) => s.plotted.includes(a.id) && s.plan.some((g) => g.axis.id === a.id));
 /** How many raiders fewer will come. */
 export const strikeSaves = (s: State, axis: string): number =>
   s.plan.reduce((n, g) => n + (g.axis.id === axis ? Math.ceil(g.count / 3) : 0), 0);
-const STRIKE_WORTH: Record<ThreatType, number> = { drone: 5, cruise: 14, jet: 18, hunter: 16, ballistic: 26, decoy: 2 };
 /** The more it stops, the more it costs. */
 export function strikeCost(s: State, axis: string): number {
-  const worth = s.plan.reduce(
-    (n, g) => n + (g.axis.id === axis ? Math.ceil(g.count / 3) * STRIKE_WORTH[g.type] : 0),
-    0,
-  );
+  const worth = s.plan.reduce((n, g) => n + (g.axis.id === axis ? Math.ceil(g.count / 3) * WORTH[g.type] : 0), 0);
   return Math.round((40 + worth * 1.5) / 10) * 10;
 }
 export function strike(s: State, axis: string): boolean {
   if (!strikeSites(s).some((a) => a.id === axis) || s.credits < strikeCost(s, axis)) return false;
   s.credits -= strikeCost(s, axis);
   s.struck = axis;
-  s.plan = planOf(s);
+  forecast(s, s.mods);
   return true;
 }
 
@@ -816,7 +1127,39 @@ export function startRaid(s: State): void {
     u.rounds = roundsOf(s, u.type);
     u.cooldown = 0;
   }
-  launch(s);
+  if (s.red) {
+    s.red.wave = 0;
+    sendWave(s);
+  } else launch(s, s.plan);
+}
+
+// ---------- attacking (the rest is in attack.ts) ----------
+/** What the raiders cost the player who sends them. */
+export const PRICE: Record<ThreatType, number> = { drone: 8, decoy: 6, cruise: 22, jet: 30, hunter: 26, ballistic: 60 };
+/** The attacker brings the bigger guns one raid sooner than the computer does. */
+export const arsenal = (scenario: ScenarioId, raid: number): Record<ThreatType, number> => usual(scenario, raid + 1);
+/** Credits for the next attack: they grow with what the theatre usually throws at the defender. */
+export function redIncome(scenario: ScenarioId, raid: number): number {
+  const has = arsenal(scenario, raid),
+    worth = THREAT_TYPES.reduce((n, t) => n + has[t] * PRICE[t], 0);
+  return Math.round((worth * (SCENARIOS[scenario].red ?? 1.1)) / 10) * 10;
+}
+/** The next wave that is ready and waits for the order, or null. */
+export const nextWave = (s: State): number | null => {
+  const waiting = s.phase === 'raid' && s.red ? s.plan.map((g) => g.wave ?? 1).filter((w) => w > s.red!.wave) : [];
+  return waiting.length ? Math.min(...waiting) : null;
+};
+/** Sends the next wave. Its cruise missiles look for the gaps there are by then. */
+export function sendWave(s: State): boolean {
+  const wave = nextWave(s);
+  if (wave === null) return false;
+  s.red!.wave = wave;
+  launch(
+    s,
+    s.plan.filter((g) => (g.wave ?? 1) === wave),
+    wave,
+  );
+  return true;
 }
 
 /** The cities' health, weighted by size, 0–100. */
@@ -855,7 +1198,8 @@ export function scramble(s: State, to: Pt): boolean {
 }
 
 const live = (t: Threat) => t.delay <= 0;
-const eta = (t: Threat) => (t.length - t.gone) / THREATS[t.type].speed;
+const speedOf = (s: State, t: Threat) => THREATS[t.type].speed * (t.type === 'drone' && raining(s) ? RAIN.drones : 1);
+const eta = (s: State, t: Threat) => (t.length - t.gone) / speedOf(s, t);
 
 function fire(s: State, from: Pt, by: Unit | null, t: Threat, hit: number, ev: GameEvent[]): void {
   t.aimed++;
@@ -869,7 +1213,7 @@ function fire(s: State, from: Pt, by: Unit | null, t: Threat, hit: number, ev: G
 function pick(s: State, ok: (t: Threat) => boolean): Threat | undefined {
   let best: Threat | undefined;
   for (const t of s.threats)
-    if (live(t) && t.aimed < (t.type === 'ballistic' ? 2 : 1) && ok(t) && (!best || eta(t) < eta(best))) best = t;
+    if (live(t) && t.aimed < (t.type === 'ballistic' ? 2 : 1) && ok(t) && (!best || eta(s, t) < eta(s, best))) best = t;
   return best;
 }
 
@@ -887,9 +1231,19 @@ export function hitChance(s: Pick<State, 'tech'>, type: UnitType, t: ThreatType)
 }
 /** Shots at a track nobody has identified are this much less likely to hit. */
 export const BLIND = 0.55;
-/** The same against whatever the track is. Unidentified, only its height is known, so rounds go on anything. */
+/** What the raid's modifiers leave of a unit's aim: guns and lasers in rain, missiles from inside the jamming. */
+export function aimLeft(s: Pick<State, 'mods' | 'jam'>, type: UnitType | 'cap', pos: Pt): number {
+  if (type !== 'cap' && !UNITS[type].range) return 1; // radars do not shoot
+  if (type === 'short') return raining(s) ? RAIN.guns : 1;
+  return type !== 'bmd' && jammed(s, pos) ? JAM.hit : 1;
+}
+/** The chance against whatever the track is. Unidentified, only its height is known, so rounds go on anything. */
 function chanceAt(s: State, u: Unit, t: Threat): number {
-  if (known(t)) return hitChance(s, u.type, t.type);
+  return aimLeft(s, u.type, u.pos) * clearChance(s, u, t);
+}
+function clearChance(s: State, u: Unit, t: Threat): number {
+  // the computer's crews take a decoy for the cruise missile it looks like
+  if (known(t)) return hitChance(s, u.type, s.red && t.type === 'decoy' ? 'cruise' : t.type);
   if (!s.free || u.type === 'bmd') return 0;
   const alike: ThreatType = THREATS[t.type].low ? 'cruise' : 'jet'; // what its height suggests
   return hitChance(s, u.type, alike) && (hitChance(s, u.type, t.type) || hitChance(s, u.type, alike)) * BLIND;
@@ -915,6 +1269,16 @@ function arrive(s: State, t: Threat, ev: GameEvent[]): void {
   ev.push({ type: 'leak', threat: t.type, city: c.id, damage, pos: t.pos });
 }
 
+/** Edge of space: what is left of a ballistic missile stopped too close comes down on the city. */
+function debris(s: State, t: Threat, ev: GameEvent[]): void {
+  const c = s.cities.find((x) => x.id === t.city);
+  if (!SCENARIOS[s.scenario].debris || t.type !== 'ballistic' || !c) return;
+  if (dist(t.pos, cityOf(c.id).pos) > DEBRIS.reach) return;
+  s.leaksThisRaid++;
+  c.hp = Math.max(0, c.hp - DEBRIS.damage);
+  ev.push({ type: 'leak', threat: t.type, city: c.id, damage: DEBRIS.damage, pos: cityOf(c.id).pos, debris: true });
+}
+
 function stepCap(s: State, dt: number, ev: GameEvent[]): void {
   const c = s.cap;
   if (!c) return;
@@ -934,7 +1298,7 @@ function stepCap(s: State, dt: number, ev: GameEvent[]): void {
   if (!t) return;
   c.missiles--;
   c.cooldown = CAP.interval;
-  fire(s, c.pos, null, t, 0.75, ev);
+  fire(s, c.pos, null, t, 0.75 * aimLeft(s, 'cap', c.pos), ev);
 }
 
 // ---------- defend a city by hand: the player fights one swarm at the city's own gun or counter-drone post ----------
@@ -950,7 +1314,7 @@ export interface GunCall {
 }
 /** The cities the player could defend by hand now, the biggest swarm first. */
 export function gunCalls(s: State): GunCall[] {
-  if (s.phase !== 'raid') return [];
+  if (s.phase !== 'raid' || s.red) return [];
   const calls: GunCall[] = [];
   for (const c of s.cities) {
     const pos = cityOf(c.id).pos,
@@ -961,7 +1325,7 @@ export function gunCalls(s: State): GunCall[] {
       return live(t) && ((t.tracked && known(t) && d <= GUN.reach) || d <= GUN.sight);
     });
     if (!near) continue;
-    const due = (t: Threat) => eta(t) + Math.max(0, t.delay);
+    const due = (t: Threat) => eta(s, t) + Math.max(0, t.delay);
     const guns = s.units.filter((u) => u.type === 'short' && !u.out && dist(u.pos, pos) <= UNITS.short.range);
     calls.push({ unit: guns[0] ?? null, city: c.id, drones: swarm.sort((a, b) => due(a) - due(b)).slice(0, GUN.max) });
   }
@@ -1004,7 +1368,7 @@ export interface AirCall {
 /** What the patrol would meet: all that is tracked, and what its own radar finds. Nothing while it is on its way home, or while nobody sees anything it could fight. */
 export function airCall(s: State): AirCall | null {
   const c = s.cap;
-  if (s.phase !== 'raid' || !c || c.left <= 0 || c.missiles <= 0) return null;
+  if (s.phase !== 'raid' || s.red || !c || c.left <= 0 || c.missiles <= 0) return null;
   let jets = 0;
   const from = (t: Threat) => dist(t.pos, c.at);
   const bogeys = s.threats
@@ -1052,7 +1416,7 @@ export function step(s: State, dt: number): GameEvent[] {
       t.delay -= dt;
       continue;
     }
-    t.gone += THREATS[t.type].speed * dt;
+    t.gone += speedOf(s, t) * dt;
     t.pos = along(t.path, t.gone);
     if (t.gone >= t.length) arrived.push(t);
   }
@@ -1091,15 +1455,17 @@ export function step(s: State, dt: number): GameEvent[] {
       const u = s.units.find((x) => x.id === sh.by);
       if (u && t.type !== 'decoy') u.kills++;
       ev.push({ type: 'kill', threat: t.type, pos: t.pos });
+      debris(s, t, ev);
     } else ev.push({ type: 'miss', pos: t.pos });
     return false;
   });
 
-  if (shield(s) < FAIL_AT) return finish(s, false, ev);
-  if (s.threats.every((t) => t.type === 'decoy') && !s.shots.length) {
-    s.threats = [];
-    endRaid(s, ev);
-  }
+  if (shield(s) < FAIL_AT) return finish(s, !!s.red, ev);
+  // an attacker's decoys fly to the end of their way: they may be all there is
+  if (s.shots.length || s.threats.some((t) => s.red || t.type !== 'decoy')) return ev;
+  if (sendWave(s)) return ev; // a waiting wave goes by itself when there is nothing left to wait for
+  s.threats = [];
+  endRaid(s, ev);
   return ev;
 }
 
@@ -1113,7 +1479,7 @@ function finish(s: State, won: boolean, ev: GameEvent[]): GameEvent[] {
 function endRaid(s: State, ev: GameEvent[]): void {
   s.cap = null;
   if (s.raid >= raidsIn(s.scenario)) {
-    finish(s, true, ev);
+    finish(s, !s.red, ev);
     return;
   }
   const clean = s.leaksThisRaid === 0;
@@ -1123,12 +1489,18 @@ function endRaid(s: State, ev: GameEvent[]): void {
   s.raid++;
   s.phase = 'plan';
   s.struck = null;
-  s.plan = planOf(s);
-  ev.push({ type: 'raidOver', raid: s.raid - 1, income, clean, traced: strikeSites(s).length });
+  let pay = income;
+  if (s.red) {
+    s.red.last = s.plan;
+    s.plan = [];
+    s.red.credits += pay = redIncome(s.scenario, s.raid);
+  }
+  forecast(s);
+  ev.push({ type: 'raidOver', raid: s.raid - 1, income: pay, clean, traced: strikeSites(s).length });
 }
 
 /** Raids survived so far. */
-export const cleared = (s: State): number => (s.won ? raidsIn(s.scenario) : s.raid - 1);
+export const cleared = (s: State): number => (s.won && !s.red ? raidsIn(s.scenario) : s.raid - 1);
 
 /** The unit nearest to a point, within a distance. */
 export const unitNear = (s: State, p: Pt, within: number): Unit | undefined =>

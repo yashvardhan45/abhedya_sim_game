@@ -21,6 +21,10 @@ export interface Setup {
   missiles: number;
   /** gentler enemies */
   relaxed?: boolean;
+  /** monsoon: heat seekers see less far */
+  rain?: boolean;
+  /** the raid is jamming: radar missiles take longer to lock on */
+  jammed?: boolean;
 }
 
 interface Spec {
@@ -61,6 +65,15 @@ export const ARMS = {
   fuse: 16,
   damage: 5,
 };
+/** What the seeker of a missile can do in this weather. */
+export function seeker(setup: Pick<Setup, 'rain' | 'jammed'>, kind: 'radar' | 'heat') {
+  const { cone, range, lock } = ARMS[kind];
+  return {
+    cone,
+    range: kind === 'heat' && setup.rain ? range * 0.6 : range,
+    lock: kind === 'radar' && setup.jammed ? lock * 2.2 : lock,
+  };
+}
 /** Enemy missiles turn less, so a hard break at the right moment beats them even without flares. */
 const RED = { cone: 0.45, range: 8500, lock: 2.2, speed: 720, turn: 24, life: 13, hurt: 48 };
 const REACHED = 1500;
@@ -480,7 +493,7 @@ function fool(s: State, target: number, pos: Vec, dir: Vec, chance: number): voi
 
 /** What the seeker of the chosen weapon can see now, the one nearest to the nose first. */
 export function inSight(s: State, weapon: Weapon = s.weapon): Bogey[] {
-  const { cone, range } = weapon === 'gun' ? { cone: 0.6, range: 9000 } : ARMS[weapon],
+  const { cone, range } = weapon === 'gun' ? { cone: 0.6, range: 9000 } : seeker(s.setup, weapon),
     n = nose(s);
   return s.bogeys
     .map((b) => {
@@ -494,7 +507,7 @@ export function inSight(s: State, weapon: Weapon = s.weapon): Bogey[] {
 }
 /** Ready to launch: held on the target long enough, and something left to launch. */
 export const locked = (s: State): boolean =>
-  !!s.lock && s.weapon !== 'gun' && s.arms[s.weapon] > 0 && s.lock.held >= ARMS[s.weapon].lock;
+  !!s.lock && s.weapon !== 'gun' && s.arms[s.weapon] > 0 && s.lock.held >= seeker(s.setup, s.weapon).lock;
 /** Where to put the nose so that shells meet the target. */
 export function leadPoint(s: State, b: Bogey): Vec {
   const own = scale(s.dir, s.speed),

@@ -143,9 +143,11 @@ function prepare(): void {
     raid: duty?.raid ?? 2,
     missiles: duty?.arms ?? 8,
     relaxed: box('f-easy').checked,
+    rain: duty?.rain,
+    jammed: duty?.jammed,
   });
   view.reset();
-  view.setPlace(landPick(), timePick(), state.pos);
+  view.setPlace(landPick(), timePick(), state.pos, duty?.rain);
   controls.reset();
   strain = 0;
   leaving = 0;
@@ -157,6 +159,8 @@ function start(): void {
   savePrefs();
   const n = state.bogeys.length;
   banner(duty ? `${n} BOGEY${n > 1 ? 'S' : ''} AHEAD · DEFEND ${duty.place.toUpperCase()}` : 'WEAPONS FREE', 3);
+  if (duty?.jammed) feed('Jamming: radar missiles need longer to lock on', true);
+  if (duty?.rain) feed('Rain: heat seekers see less far', true);
   play('alarm');
   resume();
 }

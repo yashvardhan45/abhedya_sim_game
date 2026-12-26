@@ -2,20 +2,27 @@
 import { IN_STATES, NB_LAND } from '../legacy/geo';
 import {
   CAP,
+  DEBRIS,
+  JAM,
   SCENARIOS,
   UNITS,
+  afloat,
   cantPlace,
+  groundOf,
   known,
   lowCover,
+  raining,
   strikeSites,
   type State,
   THREATS,
   type Threat,
   type ThreatType,
   type UnitType,
+  quietRoute,
+  watched,
 } from './sim';
 import { createRelief, type Light, type Relief } from './relief';
-import { CITIES, RIDGES, type Pt, ridgeAt } from './world';
+import { CITIES, RIDGES, placeOf, type Pt, ridgeAt } from './world';
 
 export const UNIT_COLOR: Record<UnitType, string> = {
   radar: '#05d5aa',
@@ -133,13 +140,14 @@ export function createView(canvas: HTMLCanvasElement) {
   const toScreen = (p: Pt): Pt => ({ x: p.x * cam.k + cam.x, y: p.y * cam.k + cam.y });
   const toWorld = (x: number, y: number): Pt => ({ x: (x - cam.x) / cam.k, y: (y - cam.y) / cam.k });
 
+  let red = false;
   /** Room the panels leave free: top, right, bottom, left. */
   function margins(): [number, number, number, number] {
     if (room) return room;
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
-    if (h < 460) return [58, 10, 74, w > 700 ? 262 : 10];
-    return w < 760 ? [112, 10, 138, 10] : [66, 20, 118, 262];
+    if (h < 460) return [58, 10, red ? 116 : 74, w > 700 ? 262 : 10];
+    return w < 760 ? [112, 10, red ? 250 : 138, 10] : [66, 20, red ? 130 : 118, 262];
   }
   function fit(): void {
     const [t, r, b, l] = margins(),
@@ -168,6 +176,7 @@ export function createView(canvas: HTMLCanvasElement) {
   }
   /** Frames a front, with its cities and the ways in; null frames the whole country. */
   function setFront(s: State | null): void {
+    red = !!s?.red; // its bar at the bottom is taller
     marks = [];
     salvos = [];
     if (!s) {
@@ -284,8 +293,14 @@ export function createView(canvas: HTMLCanvasElement) {
         b.lineWidth = 9;
         b.stroke();
       }
-      b.strokeStyle = relief ? '#ffd9a0a0' : '#b08a5a';
-      b.lineWidth = relief ? 1.3 / cam.k : 1.1;
+      if (relief) {
+        // a dark band under it, or it would be lost on snow
+        b.strokeStyle = '#1208009a';
+        b.lineWidth = 4 / cam.k;
+        b.stroke();
+      }
+      b.strokeStyle = relief ? '#ffd9a0' : '#b08a5a';
+      b.lineWidth = relief ? 1.4 / cam.k : 1.1;
       if (relief) b.setLineDash([5 / cam.k, 4 / cam.k]);
       b.stroke();
       b.setLineDash([]);
@@ -293,24 +308,26 @@ export function createView(canvas: HTMLCanvasElement) {
     if (!names) return;
     onScreen();
     b.fillStyle = '#ffe0b0';
-    b.shadowColor = '#000';
-    b.shadowBlur = 4 * dpr;
+    b.strokeStyle = '#000000b0';
+    b.lineWidth = 3;
     b.font = `11px ${FONT}`;
     b.textAlign = 'center';
     for (const r of RIDGES) {
       const p = toScreen(r.line[Math.floor(r.line.length / 2)]);
+      b.strokeText(r.name, p.x, p.y + 20);
       b.fillText(r.name, p.x, p.y + 20);
     }
-    b.shadowBlur = 0;
   }
 
-  function coverPath(type: UnitType, pos: Pt, tech: State['tech']): Path2D {
-    const key = `${type} ${tech.includes('sharp')} ${pos.x.toFixed(2)} ${pos.y.toFixed(2)}`;
+  function coverPath(type: UnitType, pos: Pt, s: State): Path2D {
+    const { tech } = s,
+      ground = groundOf(s),
+      key = `${type} ${tech.includes('sharp')} ${ground.flat} ${pos.x.toFixed(2)} ${pos.y.toFixed(2)}`;
     let p = covers.get(key);
     if (!p) {
       if (covers.size > 300) covers.clear(); // the ghost leaves many behind
       p = new Path2D();
-      const pts = lowCover(type, pos, tech);
+      const pts = lowCover(type, pos, tech, ground);
       pts.forEach((q, i) => (i ? p!.lineTo(q.x, q.y) : p!.moveTo(q.x, q.y)));
       p.closePath();
       covers.set(key, p);
@@ -345,9 +362,39 @@ export function createView(canvas: HTMLCanvasElement) {
     g.setLineDash([]);
   }
 
-  function chip(type: UnitType, p: Pt, opts: { out?: boolean; picked?: boolean; empty?: boolean } = {}): void {
+  /** The hull under a unit at sea, bow to the west, where the raids come from, and its wake. */
+  function ship(p: Pt): void {
+    const c = toScreen(p);
+    g.fillStyle = '#5d7286';
+    g.strokeStyle = '#dbe7f2';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(c.x - 27, c.y);
+    g.quadraticCurveTo(c.x - 17, c.y - 8, c.x - 7, c.y - 8);
+    g.lineTo(c.x + 18, c.y - 7);
+    g.lineTo(c.x + 18, c.y + 7);
+    g.lineTo(c.x - 7, c.y + 8);
+    g.quadraticCurveTo(c.x - 17, c.y + 8, c.x - 27, c.y);
+    g.fill();
+    g.stroke();
+    g.strokeStyle = '#ffffff55';
+    g.beginPath();
+    for (const y of [-4, 0, 4]) {
+      g.moveTo(c.x + 21, c.y + y);
+      g.lineTo(c.x + 31 - Math.abs(y), c.y + y * 1.6);
+    }
+    g.stroke();
+    g.lineWidth = 1;
+  }
+
+  function chip(
+    type: UnitType,
+    p: Pt,
+    opts: { out?: boolean; picked?: boolean; empty?: boolean; sea?: boolean } = {},
+  ): void {
     const c = toScreen(p),
       r = 9;
+    if (opts.sea) ship(p);
     g.fillStyle = '#050b18';
     g.strokeStyle = opts.out ? '#64748b' : UNIT_COLOR[type];
     g.lineWidth = opts.picked ? 3 : 1.8;
@@ -488,12 +535,60 @@ export function createView(canvas: HTMLCanvasElement) {
     g.fillText(label, x, y);
   }
 
+  let way: { key: string; pts: { p: Pt; seen: boolean }[] } | null = null;
+  /** Attacking: the launch sites, and the way low flyers would take from the chosen one to the chosen city. */
+  function routes(s: State, t: number, from: string, city: string): void {
+    const { axes } = SCENARIOS[s.scenario],
+      site = axes.find((a) => a.id === from),
+      to = placeOf(city).pos;
+    if (site) {
+      const key = [s.seed, s.raid, from, city, ...s.units.map((u) => `${u.id}${u.out}`)].join();
+      if (way?.key !== key) way = { key, pts: watched(s, quietRoute(s, site.from, to).path) };
+      g.lineWidth = 3;
+      g.setLineDash([7, 6]);
+      for (const seen of [false, true]) {
+        g.strokeStyle = seen ? '#fcee09' : '#e2e8f0';
+        g.beginPath();
+        for (const [i, x] of way.pts.entries()) {
+          if (!i || x.seen !== seen) continue;
+          const a = toScreen(way.pts[i - 1].p),
+            b = toScreen(x.p);
+          g.moveTo(a.x, a.y);
+          g.lineTo(b.x, b.y);
+        }
+        g.stroke();
+      }
+      g.setLineDash([]);
+      const c = toScreen(to);
+      g.strokeStyle = '#fcee09';
+      g.beginPath();
+      g.arc(c.x, c.y, 24 + (calm ? 0 : 2 * Math.sin(t * 5)), 0, Math.PI * 2);
+      g.stroke();
+    }
+    for (const a of axes) {
+      const p = toScreen(a.from),
+        on = a.id === from;
+      g.lineWidth = 2;
+      g.fillStyle = on ? '#fcee09' : '#050b18';
+      g.strokeStyle = on ? '#fcee09' : RED;
+      g.beginPath();
+      g.moveTo(p.x, p.y - 9);
+      g.lineTo(p.x + 9, p.y + 7);
+      g.lineTo(p.x - 9, p.y + 7);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      tag(a.name.toUpperCase(), p.x, p.y + 23, on ? '#fcee09' : '#ff7a9f');
+    }
+    g.lineWidth = 1;
+  }
+
   /** Where the next raid comes from: one arrow for each way in and city. */
   function arrows(s: State, t: number): void {
     const by = new Map<string, { from: Pt; to: Pt; n: number }>();
     for (const group of s.plan) {
       const key = `${group.axis.id} ${group.city}`,
-        to = CITIES.find((c) => c.id === group.city)!.pos;
+        to = placeOf(group.city).pos;
       const a = by.get(key) ?? { from: group.axis.from, to, n: 0 };
       a.n += group.count;
       by.set(key, a);
@@ -522,7 +617,51 @@ export function createView(canvas: HTMLCanvasElement) {
       g.fill();
       g.globalAlpha = 1;
       g.lineWidth = 1;
+      if (s.red) tag(String(n), a.x + (e.x - a.x) * 0.4, a.y + (e.y - a.y) * 0.4 + 4, '#fff');
     }
+  }
+
+  /** The jammed zone: waves going out from its middle, so that it does not look like a unit's range. */
+  function jamming(s: State, t: number): void {
+    if (!s.jam) return;
+    const p = toScreen(s.jam.pos),
+      r = JAM.radius * cam.k;
+    g.fillStyle = '#ff9f1c3a';
+    g.strokeStyle = '#ffb84d';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(p.x, p.y, r, 0, Math.PI * 2);
+    g.fill();
+    g.setLineDash([3, 5]);
+    g.stroke();
+    g.setLineDash([]);
+    for (const i of [0, 1, 2]) {
+      const k = (i / 3 + (calm ? 0 : t * 0.22)) % 1;
+      g.globalAlpha = 0.5 * (1 - k);
+      g.beginPath();
+      g.arc(p.x, p.y, r * k, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    g.lineWidth = 1;
+  }
+  /** Monsoon rain over the whole map: a grey veil and streaks. */
+  function rain(w: number, h: number, t: number): void {
+    g.fillStyle = '#5b7a9a1f';
+    g.fillRect(0, 0, w, h);
+    if (calm) return;
+    const n = Math.min(150, Math.round((w * h) / 7000));
+    g.strokeStyle = '#c4d8ea3d';
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const speed = 0.9 + ((i * 37) % 60) / 100,
+        y = ((i * 0.7549 + t * speed) % 1) * (h + 40) - 30,
+        x = ((i * 0.618) % 1) * (w + 60) - y * 0.12;
+      g.moveTo(x, y);
+      g.lineTo(x - 3, y + 24);
+    }
+    g.stroke();
   }
 
   /** Sizes the canvas and draws the land; returns the screen's width, height and pixel ratio. */
@@ -652,8 +791,10 @@ export function createView(canvas: HTMLCanvasElement) {
     coach: Pt | null = null,
     /** cities the player could defend by hand now */
     calls: readonly string[] = [],
+    /** attacking: the launch site and the city that raiders are added for */
+    route: { from: string; city: string } | null = null,
   ): void {
-    const [, , dpr] = begin();
+    const [w, h, dpr] = begin();
 
     // what is seen near the ground, merged into one tint so overlaps don't add up
     const seen = s.units.filter((u) => !u.out && UNITS[u.type].low);
@@ -661,7 +802,7 @@ export function createView(canvas: HTMLCanvasElement) {
     g.strokeStyle = '#05d5aa';
     g.lineWidth = 1 / cam.k;
     for (const u of seen) {
-      const p = coverPath(u.type, u.pos, s.tech);
+      const p = coverPath(u.type, u.pos, s);
       g.globalAlpha = s.phase === 'plan' ? 0.13 : 0.06;
       g.fillStyle = '#05d5aa';
       g.fill(p);
@@ -669,7 +810,7 @@ export function createView(canvas: HTMLCanvasElement) {
       g.stroke(p);
     }
     if (ghost && UNITS[ghost.type].low) {
-      const p = coverPath(ghost.type, ghost.pos, s.tech);
+      const p = coverPath(ghost.type, ghost.pos, s);
       g.globalAlpha = 0.3;
       g.fillStyle = '#05d5aa';
       g.fill(p);
@@ -685,10 +826,14 @@ export function createView(canvas: HTMLCanvasElement) {
         ring(u.pos, UNITS[u.type].range, UNIT_COLOR[u.type] + (u.id === picked ? 'ff' : '38'));
     const pick = s.units.find((u) => u.id === picked);
     if (pick) ring(pick.pos, UNITS[pick.type].high, UNIT_COLOR[pick.type] + '99', [4, 5]);
+    jamming(s, t);
     if (s.phase === 'plan') arrows(s, t);
+    if (route) routes(s, t, route.from, route.city);
+    if (SCENARIOS[s.scenario].debris)
+      for (const c of s.cities) ring(placeOf(c.id).pos, DEBRIS.reach, '#ffb84de0', [3, 5]);
 
     for (const c of s.cities) {
-      const city = CITIES.find((x) => x.id === c.id)!,
+      const city = placeOf(c.id),
         p = toScreen(city.pos),
         r = 8 + city.value,
         col = c.hp > 65 ? '#05d5aa' : c.hp > 30 ? '#fcee09' : RED;
@@ -718,12 +863,23 @@ export function createView(canvas: HTMLCanvasElement) {
       chip(u.type, u.pos, {
         out: u.out,
         picked: u.id === picked,
+        sea: u.sea,
         empty: s.phase === 'raid' && !u.rounds && UNITS[u.type].rounds > 0,
       });
 
+    if (route && s.raid > 1)
+      for (const u of s.units)
+        if (u.bought === s.raid) {
+          const p = toScreen(u.pos);
+          g.font = `bold 10px ${FONT}`;
+          g.textAlign = 'center';
+          g.fillStyle = '#fcee09';
+          g.fillText('NEW', p.x, p.y + 19);
+        }
+
     // names go on top, or a ring of batteries hides them
     for (const c of s.cities) {
-      const city = CITIES.find((x) => x.id === c.id)!,
+      const city = placeOf(c.id),
         p = toScreen(city.pos);
       tag(
         `${city.name.toUpperCase()} ${c.hp}%`,
@@ -732,12 +888,21 @@ export function createView(canvas: HTMLCanvasElement) {
         '#fff',
       );
     }
-    if (s.phase === 'plan')
+    if (s.phase === 'plan' && !s.red)
       for (const a of new Set(s.plan.map((x) => x.axis))) {
         const p = toScreen(a.from);
-        tag(a.name.toUpperCase(), p.x, p.y - 8 - (s.plotted.includes(a.id) ? 14 : 0), '#ff7a9f');
+        const half = s.mods.includes('twofront') ? (s.plan.find((x) => x.axis === a)!.late ? ' · 2ND' : ' · 1ST') : '';
+        tag(a.name.toUpperCase() + half, p.x, p.y - 8 - (s.plotted.includes(a.id) ? 14 : 0), '#ff7a9f');
       }
     if (s.phase === 'plan') sites(s, t);
+    if (s.jam) {
+      // on the side away from the city, whose name would hide it
+      const p = toScreen(s.jam.pos),
+        c = toScreen(placeOf(s.jam.city).pos),
+        d = Math.hypot(p.x - c.x, p.y - c.y) || 1,
+        r = JAM.radius * cam.k + 16;
+      tag('GPS JAMMED', p.x + ((p.x - c.x) / d) * (r + 24), p.y + ((p.y - c.y) / d) * r + 4, '#ffb84d');
+    }
 
     if (ghost) {
       const bad = !!cantPlace(s, ghost.type, ghost.pos),
@@ -755,13 +920,14 @@ export function createView(canvas: HTMLCanvasElement) {
         g.fill();
         g.stroke();
       }
-      chip(ghost.type, ghost.pos, { out: bad, picked: true });
+      chip(ghost.type, ghost.pos, { out: bad, picked: true, sea: afloat(s, ghost.type, ghost.pos) });
       g.globalAlpha = 1;
       if (ghost.type === 'radar' && !bad && ridgeAt(ghost.pos)) {
+        const { hill, flat } = groundOf(s),
+          farther =
+            hill / flat >= 2 ? `${Math.round(hill / flat)}× AS FAR` : `${Math.round((hill / flat - 1) * 100)}% FARTHER`;
         const p = toScreen(ghost.pos);
-        g.fillStyle = '#c9a877';
-        g.font = `bold 12px ${FONT}`;
-        g.fillText('HILLTOP: SEES 50% FARTHER', p.x, p.y + 26);
+        tag(`HILLTOP: SEES ${farther}`, p.x, p.y + 28, '#ffd9a0');
       }
     }
 
@@ -810,10 +976,11 @@ export function createView(canvas: HTMLCanvasElement) {
       tag(`${cap.missiles} MISSILES`, p.x, p.y + r * cam.k + 20, '#fff');
     }
     if (aim) ring(aim, CAP.radius, '#ffffff', [6, 5]);
+    if (raining(s)) rain(w, h, t);
 
     for (const id of calls) {
       // a gunsight round the city: tap it to take over there
-      const c = toScreen(CITIES.find((x) => x.id === id)!.pos),
+      const c = toScreen(placeOf(id).pos),
         r = 24 + (calm ? 0 : 3 * Math.sin(t * 6));
       g.strokeStyle = '#fcee09';
       g.lineWidth = 2.5;

@@ -130,6 +130,18 @@ summary {
   padding: 0;
   font-size: 13px;
 }
+#t-intel[open] #t-intel-mods {
+  display: none;
+}
+#t-mods li {
+  padding: 5px 0 7px;
+  color: #cbd5e1;
+  border-bottom: 1px solid #1e293b;
+}
+#t-mods b {
+  display: block;
+  color: #fcee09;
+}
 #t-groups li {
   display: grid;
   grid-template-columns: minmax(26px, max-content) 1fr;
@@ -227,6 +239,9 @@ summary {
 }
 #t-feed .bad {
   color: #ff7a9f;
+}
+#t-feed .warn {
+  color: #fcee09;
 }
 #t-feed .good {
   color: #05d5aa;
@@ -417,9 +432,6 @@ body[data-phase='raid'] #t-do {
 .nav.main {
   grid-column: 1 / -1;
   min-height: 64px;
-}
-.nav:last-child {
-  grid-column: 1 / -1;
 }
 .nav.main b {
   font-size: 17px;
@@ -947,6 +959,14 @@ body:not([data-phase='raid'][data-fog='on']) #t-rule {
     left: 8px;
     width: 205px;
   }
+  /* folded away, the title has one line for what is special about the raid */
+  #t-intel:not([open]) {
+    width: auto;
+    max-width: calc(100vw - 76px);
+  }
+  #t-intel:not([open]) #t-intel-when:has(+ #t-intel-mods:not(:empty)) {
+    display: none;
+  }
   #t-intel ul {
     font-size: 12px;
   }
@@ -1065,5 +1085,144 @@ body:not([data-phase='raid'][data-fog='on']) #t-rule {
     left: auto;
     right: 8px;
     width: 230px;
+  }
+}
+.choice .about {
+  display: block;
+}
+/* seven fronts: only the chosen one explains itself */
+#t-fronts .choice:not(:has(:checked)) .about {
+  display: none;
+}
+
+/* Red Force: the player plans the raid */
+body:not([data-side='red']) :is(#t-route, #t-force),
+body[data-side='red'] :is(#t-shop, .hand, #t-cap, #t-key),
+body[data-phase='raid'] :is(#t-route, #t-force) {
+  display: none !important;
+}
+#t-route {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+  align-content: center;
+  width: 320px;
+}
+#t-route small {
+  display: block;
+  color: #00f0ff;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+#t-route select {
+  width: 100%;
+  min-height: 34px;
+  padding: 2px 6px;
+}
+#t-waves {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+#t-waves .b {
+  flex: 1;
+  min-height: 34px;
+}
+#t-force {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+#t-force .card small {
+  display: block;
+  margin-bottom: 3px;
+  color: #cbd5e1;
+  font-size: 11.5px;
+}
+#t-force .card[aria-disabled='true'] {
+  opacity: 0.45;
+}
+#t-wave {
+  flex-direction: column;
+  min-height: 56px;
+}
+#t-wave small {
+  font:
+    12px 'Share Tech Mono',
+    monospace;
+}
+body[data-side='red'] #t-groups li {
+  grid-template-columns: minmax(26px, max-content) 1fr 34px;
+}
+body[data-side='red'] #t-groups li small {
+  grid-row: 2;
+}
+.less {
+  grid-row: 1 / 3;
+  grid-column: 3;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+body[data-side='red'] #t-tip {
+  bottom: 132px;
+}
+.car-run.attack {
+  border-left-color: #ff9f1c;
+}
+@media (max-width: 760px) {
+  #t-route {
+    grid-template-columns: 1fr 1fr 1fr;
+    width: auto;
+  }
+  #t-waves {
+    grid-column: auto;
+    flex-wrap: wrap;
+    gap: 0 4px;
+  }
+  #t-waves small {
+    flex: 1 0 100%;
+  }
+  #t-waves .b {
+    min-width: 0;
+    padding: 0;
+  }
+  #t-force .card span {
+    display: none;
+  }
+  #t-force {
+    flex: none;
+  }
+  #t-wave {
+    flex: 1;
+  }
+  body[data-side='red'][data-phase='plan'] #t-tip {
+    bottom: 200px;
+  }
+  body[data-side='red'][data-phase='plan'] #t-feed {
+    bottom: 262px;
+  }
+}
+@media (max-height: 460px) {
+  #t-route {
+    width: 300px;
+    grid-template-columns: 1fr 1fr 84px;
+  }
+  #t-waves {
+    grid-column: auto;
+    gap: 2px;
+  }
+  #t-waves small {
+    display: none;
+  }
+  #t-waves .b {
+    min-width: 0;
+    padding: 0;
+  }
+  body[data-side='red'][data-phase='plan'] #t-tip {
+    bottom: 96px;
   }
 }

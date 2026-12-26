@@ -8,6 +8,8 @@ import {
   filterRuns,
   missionStars,
   onCareer,
+  bestAttack,
+  isAttack,
   partOf,
   runs,
   summary,
@@ -28,6 +30,7 @@ const CHART_RUNS = 40;
 const PART: Record<Part, string> = {
   campaign: 'CAMPAIGN',
   free: 'FREE PLAY',
+  attack: 'RED FORCE',
   range: 'GUN RANGE',
   old: 'OLD SALVO',
 };
@@ -66,7 +69,14 @@ export function numbers(r: Run): string[] {
   const s = r.stats,
     out: string[] = [];
   if (r.legacy) return s.leak === null ? [] : [`Leakers ${s.leak}`];
-  if (r.kind === 'theatre')
+  if (isAttack(r))
+    out.push(
+      `Shield left ${r.score ?? 0}%`,
+      `${r.defence === 'F' ? 'Held for' : 'Broken in'} ${plural(s.wave ?? 0, 'raid')}`,
+      `Got through ${s.passed}`,
+      `Stopped ${s.down}`,
+    );
+  else if (r.kind === 'theatre')
     out.push(
       `Shield ${r.score ?? 0}%`,
       `Raids held ${s.wave ?? 0}`,
@@ -170,6 +180,7 @@ function profileHtml(): string {
       <div><dt>BATTLES</dt><dd>${fmt(s.battles)}</dd></div>
       <div><dt>CAMPAIGN</dt><dd>${fmt(s.missions)}</dd></div>
       <div><dt>FREE PLAY</dt><dd>${fmt(s.free)}</dd></div>
+      <div><dt>RED FORCE</dt><dd>${fmt(s.attack)}</dd></div>
       <div><dt>GUN RANGE</dt><dd>${fmt(s.range)}</dd></div>
     </dl>
     <div class="car-acct">${acct}</div>
@@ -189,7 +200,7 @@ function bestsHtml(): string {
   const rows = FRONT_IDS.map((f) => {
     const cells = budgets
       .map((b) => {
-        const v = Math.max(bestShield(f, b), bestShield(f, `${b}-fog`)),
+        const v = Math.max(...['', '-fog', '-wild', '-fog-wild'].map((x) => bestShield(f, b + x))),
           what = `${SCENARIOS[f].name}, ${BUDGETS[b].name} budget: ${v ? `best shield ${v}%` : 'not won yet'}. Play it.`;
         return `<td><button type="button" class="car-cell${v ? '' : ' empty'}" data-setup="${f}|${b}"${v ? ` style="--g:${GRADE_C[grade(v)]}"` : ''} aria-label="${esc(what)}">${v ? `<b>${v}<small>%</small></b>` : '+'}</button></td>`;
       })
@@ -202,11 +213,16 @@ function bestsHtml(): string {
       return best ? `${role === 'aa' ? 'autocannon' : 'counter-drone kit'} ${fmt(best)}` : '';
     })
     .filter(Boolean);
+  const broken = FRONT_IDS.map((f) => {
+    const best = budgets.map((b) => bestAttack(f, `${b}-red`)).filter(Boolean);
+    return best.length ? `${SCENARIOS[f].name} in ${plural(Math.min(...best), 'raid')}` : '';
+  }).filter(Boolean);
   return `<div class="car-kicker">BESTS</div>
     <h3 class="car-h">CAMPAIGN · ${total} of ${MISSIONS.length * 3} stars</h3>
     <ul class="car-stars">${missions}</ul>
     <h3 class="car-h">FREE PLAY · best shield</h3>
     <div class="car-grid-wrap"><table class="car-grid"><thead><tr><td></td>${budgets.map((b) => `<th scope="col">${esc(BUDGETS[b].name.toUpperCase())}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    ${broken.length ? `<p class="car-note">Shields broken as Red Force: ${esc(broken.join(' · '))}</p>` : ''}
     ${gun.length ? `<p class="car-note">Gun range best: ${gun.join(' · ')}</p>` : ''}`;
 }
 
@@ -224,7 +240,8 @@ function chartSvg(box: HTMLElement): string {
   return gradeChart(
     chartRuns(),
     { w, h: w < 520 ? 170 : 210 },
-    (r) => `${when(r.at).short} · ${r.labels.scenario} · shield ${r.score ?? 0}%, grade ${r.defence ?? '—'}`,
+    (r) =>
+      `${when(r.at).short} · ${r.labels.scenario} · shield ${isAttack(r) ? 'left ' : ''}${r.score ?? 0}%, grade ${r.defence ?? '—'}`,
   );
 }
 
@@ -243,12 +260,12 @@ function rowHtml(r: Run): string {
     drill = r.kind === 'drill';
   const kind = drill ? 'OLD DRILL' : PART[part];
   const grades = r.defence
-    ? `${gradeTag('D', r.defence)}${gradeTag('S', r.strike)}`
+    ? `${gradeTag(part === 'attack' ? 'A' : 'D', r.defence)}${gradeTag('S', r.strike)}`
     : `<span class="car-pct">${r.score ?? '—'}<small>%</small></span><span class="car-pct-l">stopped</span>`;
   const tags = [r.pb.defence && 'NEW BEST', !r.pb.defence && r.pb.strike && 'BEST STRIKE'].filter(Boolean)[0];
   return `<li class="car-run ${part}">
     <div class="car-when" title="${esc(t.full)}">${esc(t.short)}</div>
-    <div class="car-what"><span class="car-kind">${kind}</span><b>${esc(r.labels.scenario)}</b><small>${esc([part === 'campaign' || part === 'free' ? '' : r.labels.asset, r.labels.posture.toLowerCase()].filter(Boolean).join(' · '))}</small></div>
+    <div class="car-what"><span class="car-kind">${kind}</span><b>${esc(r.labels.scenario)}</b><small>${esc([part === 'campaign' || part === 'free' || part === 'attack' ? '' : r.labels.asset, r.labels.posture.toLowerCase()].filter(Boolean).join(' · '))}</small></div>
     <div class="car-grades">${grades}</div>
     <div class="car-nums">${esc(numbers(r).join(' · '))}</div>
     <div class="car-xp"><b>+${fmt(r.xp)} XP</b>${tags ? `<em>${tags}</em>` : ''}${signedIn && !r.synced ? '<i title="Waiting to upload" aria-label="Waiting to upload">⟳</i>' : ''}</div>

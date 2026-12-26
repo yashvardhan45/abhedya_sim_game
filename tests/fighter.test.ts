@@ -8,6 +8,7 @@ import {
   len,
   locked,
   newSortie,
+  seeker,
   step,
   sub,
   type BogeyType,
@@ -218,6 +219,8 @@ describe('the messages between the map and the cockpit', () => {
     time: 'dusk',
     arms: 5,
     course: 285,
+    rain: false,
+    jammed: true,
   };
   it('an order survives the trip', () => {
     expect(readSortie(structuredClone(sortieOf(d, true)))).toEqual({ sortie: d, muted: true });
@@ -268,6 +271,37 @@ describe('jets after a dogfight', () => {
           for (let t = 0; t < 240 && !s.over; t += 1 / 30) step(s, idle, 1 / 30);
           expect(s.passed, `from ${x}, ${z} heading ${heading}`).toHaveLength(1);
         }
+  });
+});
+
+describe('the seekers in a changed raid', () => {
+  it('see less far with heat in rain, and lock on later with radar in jamming', () => {
+    const plain = {};
+    expect(seeker({ rain: true }, 'heat').range).toBeLessThan(seeker(plain, 'heat').range);
+    expect(seeker({ rain: true }, 'radar')).toEqual(seeker(plain, 'radar'));
+    expect(seeker({ jammed: true }, 'radar').lock).toBeGreaterThan(seeker(plain, 'radar').lock);
+    expect(seeker({ jammed: true }, 'heat')).toEqual(seeker(plain, 'heat'));
+    const s = sortie(['jet']);
+    s.lock = { id: s.bogeys[0].id, held: 1.2 };
+    expect(locked(s)).toBe(true);
+    s.setup.jammed = true;
+    expect(locked(s)).toBe(false);
+  });
+  it('still lets a steady pilot win', () => {
+    let won = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const s = newSortie(seed, {
+        bogeys: ['jet', 'cruise'],
+        land: 'plain',
+        raid: 3,
+        missiles: 8,
+        rain: true,
+        jammed: true,
+      });
+      fly(s, bot, 400);
+      won += +!!s.over?.won;
+    }
+    expect(won).toBeGreaterThanOrEqual(4);
   });
 });
 

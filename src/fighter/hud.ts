@@ -3,13 +3,18 @@ import {
   ARMS,
   BURNER,
   SPECS,
+  add,
   bankOf,
+  cross,
   dot,
   height,
   inSight,
   leadPoint,
   len,
   nose,
+  right,
+  scale,
+  seeker,
   sub,
   threat,
   unit,
@@ -59,6 +64,8 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
   };
   const font = (px: number, bold = false) => (g.font = `${bold ? 'bold ' : ''}${Math.round(px * small)}px ${FONT}`);
 
+  if (s.setup.rain) rain();
+
   // the grey and black at the edges in a long hard turn, and red when hurt
   if (o.strain > 0.02) {
     const v = g.createRadialGradient(
@@ -98,6 +105,34 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
     g.fill();
   }
   g.shadowBlur = 0;
+
+  /** Drops rush past from ahead, seen through the glass only: none over the dashboard. */
+  function rain(): void {
+    const n = nose(s),
+      r = right(s),
+      u = cross(n, r);
+    const drop = (turn: number, off: number) => {
+      const side = Math.cos(turn) * Math.sin(off),
+        up = Math.sin(turn) * Math.sin(off),
+        ahead = Math.cos(off);
+      if (up < -0.11 - 0.2 * Math.abs(side)) return null;
+      return at(add(add(scale(n, ahead), r, side), u, up));
+    };
+    g.strokeStyle = '#d4e4f266';
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let i = 0; i < 160; i++) {
+      const turn = i * 2.39996,
+        k = (i * 0.7549 + s.time * 1.9) % 1,
+        off = 0.1 + 1.3 * k * k,
+        from = drop(turn, off),
+        to = drop(turn, off + 0.015 + 0.08 * k);
+      if (!from || !to) continue;
+      g.moveTo(from.x, from.y);
+      g.lineTo(to.x, to.y);
+    }
+    g.stroke();
+  }
 
   /** Fixed to the aircraft: it moves out of view when the pilot looks away. */
   function headUp({ x: cx, y: cy }: { x: number; y: number }): void {
@@ -261,7 +296,7 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
       g.textBaseline = 'alphabetic';
       g.fillText(`${SPECS[as].name} ${(far / 1000).toFixed(1)} km`, p.x, p.y - r * 1.3 - 5);
       if (mine) {
-        const rail = s.weapon === 'gun' || !s.arms[s.weapon] ? null : ARMS[s.weapon],
+        const rail = s.weapon === 'gun' || !s.arms[s.weapon] ? null : seeker(s.setup, s.weapon),
           part = rail && s.lock ? Math.min(1, s.lock.held / rail.lock) : 0;
         if (rail) {
           g.strokeStyle = GREEN;

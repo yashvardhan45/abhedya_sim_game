@@ -41,8 +41,14 @@ One game, on one map. You command the air defence of India's cities against the 
 
 - **Campaign:** three story missions. Your controller, Lotus, teaches the game as you play. Stars open the next
   mission and bring extra credits. Missions can be picked straight from the map.
-- **Free play:** three fronts, three budgets, six raids. With **fog of war** you see only what your sensors see, and
-  choose between firing on sight and waiting to be sure.
+- **Free play:** seven fronts, three budgets, six raids. Four fronts have a rule of their own: open desert with great
+  drone swarms, Himalayan valleys and crests, ships off the western seaboard, and falling debris at the edge of space. With **fog of war** you see only what your sensors see, and
+  choose between firing on sight and waiting to be sure. With **changing raids** intel also warns of a monsoon, GPS
+  jamming or a second front, and the last raid brings two of them at once.
+- **Red Force:** a war game against your own shield. The computer places its batteries, you see them and plan the raid:
+  a launch site, a city, and up to three waves of drones, decoys, cruise missiles, jets, radar hunters and ballistic
+  missiles. Send the later waves when the radars are out. Break the shield within six raids; the defender strengthens
+  what you hit.
 - **Research:** career XP buys steps in sensors, weapons and command.
 - **Training:** the gun or the C-UAS kit by itself, for practice and high scores: five waves, endless survival, or a
   daily challenge that is the same for everyone, in three places, day to night, with rain, fog and dust. And flight
@@ -74,7 +80,7 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 | 3 (built, playtesting) | Gun prototype | First-person AA gunner, four drone types, five waves, score saved to history |
 | 4 (built, playtesting) | The gun, full | Counter-drone role, three places, night and weather, survival, daily challenge, unlocks, phone and gamepad controls |
 | 5 (built, playtesting) | One game on the map | Place batteries within a budget, three-mission campaign, fog of war, research, switching to the gun or the cockpit inside a raid, striking back, relief map and realistic 3D scenes |
-| 6 | Variety and community | New theatres, modifiers, attacker mode, scenario editor, leaderboards, installable app |
+| 6 (started) | Variety and community | Raid modifiers, four new theatres and attacker mode (built, playtesting), scenario editor, leaderboards, installable app |
 
 ---
 

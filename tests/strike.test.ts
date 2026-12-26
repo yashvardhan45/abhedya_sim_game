@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BUDGETS,
   FRONT_IDS,
+  forecast,
   newGame,
-  planOf,
   raidPlan,
   shield,
   startRaid,
@@ -62,7 +62,9 @@ describe('striking back', () => {
     expect(strikeSites(s)).toEqual([]);
     expect(strike(s, site.id)).toBe(false);
     // the same after a reload, which works the plan out again
-    expect(planOf(s)).toEqual(s.plan);
+    const now = structuredClone(s.plan);
+    forecast(s);
+    expect(s.plan).toEqual(now);
     fight(s);
     expect(s.struck).toBeNull();
     if (s.phase === 'plan') expect(s.plan).toEqual(raidPlan(s.scenario, s.seed, s.raid, s.fog));

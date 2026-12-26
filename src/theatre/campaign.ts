@@ -1,7 +1,7 @@
 // The campaign: three missions with a story, tutorial steps and stars. Their raids and budgets are in sim.ts.
 // Everything here is worked out from the game state, so a saved game carries on with the right tip.
-import { SCENARIOS, gunCall, shield, strikeSites, type MissionId, type State, type UnitType } from './sim';
-import { at, onLand, type Pt } from './world';
+import { SCENARIOS, gunCall, nextWave, shield, strikeSites, type MissionId, type State, type UnitType } from './sim';
+import { at, dist, onLand, type Pt } from './world';
 
 export interface TutorialStep {
   id: string;
@@ -12,7 +12,7 @@ export interface TutorialStep {
   unit?: UnitType;
   spot?: Pt | ((s: State) => Pt | null);
   /** light up the fighters button or the start button */
-  button?: 'cap' | 'go' | 'rule' | 'strike' | 'take';
+  button?: 'cap' | 'go' | 'rule' | 'strike' | 'take' | 'route' | 'force' | 'wave';
   /** wait for this before showing the step */
   when?: (s: State) => boolean;
   /** the step is over; without it, the player presses GOT IT */
@@ -300,11 +300,48 @@ export const FOG_STEPS: readonly TutorialStep[] = [
   ),
 ];
 
+/** The launch site a game as Red Force starts with: the nearest one to the biggest city. */
+const siteFor = (s: State): Pt => {
+  const { cities, axes } = SCENARIOS[s.scenario],
+    { pos } = [...cities].sort((a, b) => b.value - a.value)[0];
+  return [...axes].sort((a, b) => dist(a.from, pos) - dist(b.from, pos))[0].from;
+};
+/** Tips for the first game as Red Force. */
+export const RED_STEPS: readonly TutorialStep[] = [
+  say(
+    'red-route',
+    1,
+    'You are Red Force now: find the hole in the shield. Tap a launch site and a city on the map, or pick them in the lit box. The dashed line is the way your cruise missiles will take, yellow where a radar sees them.',
+    { button: 'route', spot: (s) => siteFor(s) },
+  ),
+  say('red-force', 1, 'Add raiders. One city hit hard is worth more than three that are scratched.', {
+    button: 'force',
+    done: (s) => s.plan.length > 0,
+  }),
+  say(
+    'red-waves',
+    1,
+    'A raid can fly in three waves. Send decoys as wave 1 to draw fire, and radar hunters as soon as you have them. Once the radars are out, wave 2 finds the gap.',
+    { button: 'route' },
+  ),
+  say('red-wave', 1, 'Wave 2 waits for your order. Send it when the first one has done its work.', {
+    phase: 'raid',
+    button: 'wave',
+    when: (s) => nextWave(s) !== null && s.time > 6,
+    done: (s) => nextWave(s) === null,
+  }),
+  say(
+    'red-learns',
+    2,
+    'The defender has spent its money, first of all where you hit it. NEW marks what was added. Hit the same city again, or go where it is thin now?',
+  ),
+];
+
 /** The tip to show now, if any. `read` holds the ids the player has already pressed GOT IT on. */
 export function currentStep(s: State, read: ReadonlySet<string>): TutorialStep | null {
   if (s.phase === 'over') return null;
   return (
-    (s.fog ? FOG_STEPS : missionOf(s.scenario)?.steps)?.find(
+    (s.red ? RED_STEPS : s.fog ? FOG_STEPS : missionOf(s.scenario)?.steps)?.find(
       (x) => x.raid === s.raid && x.phase === s.phase && !read.has(x.id) && !x.done?.(s) && (!x.when || x.when(s)),
     ) ?? null
   );

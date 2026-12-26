@@ -1,7 +1,7 @@
 // The map for map defence: projection, cities, mountains and which points are on land.
 // Units are those of the dashboard's India map (about 5 km each). Everything military here is made up:
 // ranges, routes and mountain lines are stylised to play well, not to measure anything.
-import { IN_STATES } from '../legacy/geo';
+import { IN_STATES, NB_LAND } from '../legacy/geo';
 
 export interface Pt {
   x: number;
@@ -37,6 +37,22 @@ export const CITIES: readonly City[] = [
   city('bengaluru', 'Bengaluru', 77.59, 12.97, 4),
   city('chennai', 'Chennai', 80.2, 13.08, 4),
 ];
+/** The big cities, and the places that only one theatre defends. */
+export const PLACES: readonly City[] = [
+  ...CITIES,
+  city('jaisalmer', 'Jaisalmer', 70.92, 26.91, 3),
+  city('bikaner', 'Bikaner', 73.31, 28.02, 3),
+  city('jodhpur', 'Jodhpur', 73.02, 26.24, 4),
+  city('srinagar', 'Srinagar', 74.8, 34.08, 4),
+  city('leh', 'Leh', 77.58, 34.15, 3),
+  city('shimla', 'Shimla', 77.17, 31.1, 3),
+  city('goa', 'Goa', 73.83, 15.49, 3),
+  city('kochi', 'Kochi', 76.27, 9.93, 4),
+  city('lakshadweep', 'Lakshadweep', 72.64, 10.57, 3),
+  city('bhopal', 'Bhopal', 77.41, 23.26, 3),
+  city('nagpur', 'Nagpur', 79.09, 21.15, 4),
+];
+export const placeOf = (id: string): City => PLACES.find((c) => c.id === id)!;
 
 export interface Ridge {
   name: string;
@@ -56,6 +72,8 @@ export const RIDGES: readonly Ridge[] = [
     [92.2, 27.5],
     [95.5, 28.4],
   ),
+  ridge('Zanskar', [75.3, 34.75], [76.7, 33.9], [78.4, 32.8], [79.6, 31.6]),
+  ridge('Karakoram', [74.4, 35.9], [76.3, 35.5], [77.8, 35], [79.2, 34.4]),
   ridge('Aravalli', [72.7, 24.6], [73.7, 25.5], [75, 27], [76.4, 28]),
   ridge('Vindhya', [74.5, 22.6], [77.5, 23.2], [80.5, 24.3], [83, 24.7]),
   ridge('Satpura', [73.9, 21.5], [76.5, 21.6], [78.5, 22.4], [80.8, 22.4]),
@@ -108,7 +126,8 @@ export function sightLimit(p: Pt, q: Pt, own: Ridge | null = ridgeAt(p)): number
 /** What the ground looks like from the air: hills, desert, coast or plain. */
 export function landAt(p: Pt): 'mountain' | 'desert' | 'coast' | 'plain' {
   const near = RIDGES.some((r) => r.line.some((b, i) => i > 0 && toSegment(p, r.line[i - 1], b) <= 12));
-  if (near) return 'mountain';
+  const north = at(74.2, 32.4);
+  if (near || (p.x > north.x && p.y < north.y)) return 'mountain';
   const sand = at(74.2, 24.4),
     south = p.y > at(80, 23.4).y; // farther north, what is not India is another country, not the sea
   if (p.x < sand.x && p.y < sand.y) return 'desert';
@@ -148,26 +167,33 @@ interface Shape {
   x1: number;
   y1: number;
 }
-let shapes: Shape[] | null = null;
-const states = (): Shape[] =>
-  (shapes ??= (IN_STATES as { d: string }[])
-    .flatMap((s) => outlines(s.d))
-    .map((pts) => {
-      const xs = pts.map((p) => p.x),
-        ys = pts.map((p) => p.y);
-      return { pts, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
-    }));
-
-/** True on Indian soil: the only place batteries can stand. */
-export function onLand(p: Pt): boolean {
-  return states().some(({ pts, x0, y0, x1, y1 }) => {
-    if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) return false;
-    let inside = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const a = pts[i],
-        b = pts[j];
-      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-    }
-    return inside;
+const shapesOf = (d: string): Shape[] =>
+  outlines(d).map((pts) => {
+    const xs = pts.map((p) => p.x),
+      ys = pts.map((p) => p.y);
+    return { pts, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
   });
+let shapes: Shape[] | null = null;
+let others: Shape[] | null = null;
+function within({ pts, x0, y0, x1, y1 }: Shape, p: Pt): boolean {
+  if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) return false;
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i],
+      b = pts[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** True on Indian soil: the only place batteries can stand, but for ships. */
+export function onLand(p: Pt): boolean {
+  shapes ??= (IN_STATES as { d: string }[]).flatMap((s) => shapesOf(s.d));
+  return shapes.some((s) => within(s, p));
+}
+/** True on open water, for ships. */
+export function atSea(p: Pt): boolean {
+  others ??= shapesOf(NB_LAND);
+  // the other countries are drawn with holes in them, so inside means inside an odd number of outlines
+  return !onLand(p) && others.filter((s) => within(s, p)).length % 2 === 0;
 }

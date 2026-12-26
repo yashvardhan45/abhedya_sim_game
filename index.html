@@ -37,7 +37,11 @@
       </header>
 
       <details id="t-intel" open>
-        <summary id="t-intel-title">INTEL · NEXT RAID</summary>
+        <summary>
+          <span id="t-intel-title">INTEL</span><span id="t-intel-when"> · NEXT RAID</span
+          ><span id="t-intel-mods"></span>
+        </summary>
+        <ul id="t-mods"></ul>
         <ul id="t-groups"></ul>
         <ul id="t-key">
           <li><i class="k low"></i>seen near the ground</li>
@@ -78,12 +82,30 @@
       </section>
 
       <footer id="t-bottom">
+        <div id="t-route" role="group" aria-label="Where the raiders fly">
+          <label
+            ><small>FROM</small
+            ><select id="t-from" class="sel"></select
+          ></label>
+          <label
+            ><small>AT</small
+            ><select id="t-at" class="sel"></select
+          ></label>
+          <div id="t-waves" role="group" aria-label="Wave">
+            <small>WAVE</small>
+            <button type="button" class="b" data-wave="1">1</button>
+            <button type="button" class="b" data-wave="2">2</button>
+            <button type="button" class="b" data-wave="3">3</button>
+          </div>
+        </div>
+        <div id="t-force" role="group" aria-label="Raiders to add"></div>
         <div id="t-shop" role="group" aria-label="Units to buy"></div>
         <div id="t-do">
           <button type="button" class="b" id="t-place" hidden>✓ PLACE</button>
           <button type="button" class="b" id="t-cancel" hidden>✕</button>
           <button type="button" class="b" id="t-strike" hidden>◎ STRIKE BACK</button>
           <button type="button" class="b go" id="t-go">▶ START RAID</button>
+          <button type="button" class="b go" id="t-wave"></button>
           <button type="button" class="b hand" id="t-take">⌖ AA GUN</button>
           <button type="button" class="b hand" id="t-kit">⌁ C-UAS</button>
           <button type="button" class="b" id="t-rule"></button>
@@ -101,7 +123,13 @@
           <button id="acct-signin" type="button" class="btn acct-signin" hidden>SIGN IN</button>
         </div>
         <div id="t-head">
-          <button type="button" class="b" id="t-back" data-on="campaign free research training" aria-label="Back">
+          <button
+            type="button"
+            class="b"
+            id="t-back"
+            data-on="campaign free attack research training"
+            aria-label="Back"
+          >
             ◀
           </button>
           <svg id="t-logo" data-on="home" viewBox="0 0 64 64" fill="none" stroke-width="2.5" aria-hidden="true">
@@ -123,6 +151,7 @@
           <button type="button" class="nav main" data-go="continue" id="t-continue"><b>▶ CONTINUE</b><i></i></button>
           <button type="button" class="nav main" data-go="campaign"><b>★ CAMPAIGN</b><i id="t-nav-stars"></i></button>
           <button type="button" class="nav" data-go="free"><b>FREE PLAY</b><i>any front, your rules</i></button>
+          <button type="button" class="nav" data-go="attack"><b>RED FORCE</b><i>plan the raids yourself</i></button>
           <button type="button" class="nav" data-go="research"><b>RESEARCH</b><i id="t-nav-points"></i></button>
           <button type="button" class="nav" data-go="training"><b>TRAINING</b><i>gun, C-UAS, fighter</i></button>
           <button type="button" class="nav" data-go="armory"><b>ARMORY</b><i>29 systems</i></button>
@@ -139,8 +168,11 @@
           <legend>MISSION</legend>
         </fieldset>
         <p id="t-brief" data-on="campaign"></p>
-        <fieldset id="t-fronts" data-on="free">
+        <fieldset id="t-fronts" data-on="free attack">
           <legend>FRONT</legend>
+        </fieldset>
+        <fieldset id="t-foes" data-on="attack">
+          <legend>DEFENDER</legend>
         </fieldset>
         <fieldset id="t-budgets" data-on="free">
           <legend>BUDGET</legend>
@@ -148,8 +180,11 @@
         <fieldset id="t-pictures" data-on="free">
           <legend>PICTURE</legend>
         </fieldset>
+        <fieldset id="t-raids" data-on="free">
+          <legend>RAIDS</legend>
+        </fieldset>
         <div id="t-lab" data-on="research"></div>
-        <p id="t-best" data-on="campaign free"></p>
+        <p id="t-best" data-on="campaign free attack"></p>
 
         <details id="t-how" data-on="home paused">
           <summary>HOW TO PLAY</summary>
@@ -171,17 +206,26 @@
               <b>Scramble</b> fighters once a raid, late: they stay about 25 seconds. Once they are up, take the stick
               and fly one from the cockpit.
             </li>
+            <li>
+              <b>Adapt.</b> With changing raids, intel also warns of a monsoon, GPS jamming or a second front, so you
+              can move before it starts.
+            </li>
+            <li>
+              <b>Red Force</b> turns it round: you see the batteries, then plan the raid. Pick a launch site, a city and
+              a wave, and add raiders. Break the shield below 50% within six raids. The defender learns from each.
+            </li>
             <li>Tap a unit to repair or remove it. Below 50% shield the defence has failed.</li>
             <li class="for-touch">Drag a unit from its card onto the map. Pinch to zoom.</li>
             <li class="for-mouse">
               Keys: 1–6 units, Space pause, G AA gun, C C-UAS, F scramble, V fly, B strike back, R fire rule, Esc menu.
+              As Red Force: 1–6 raiders, L launch site, T city, W wave, N send the next wave.
             </li>
           </ul>
         </details>
         <label class="opt" id="t-tips-opt"><input type="checkbox" id="t-tips" /> Tutorial tips</label>
         <label class="opt" data-on="home paused"><input type="checkbox" id="t-mute" /> Mute sound</label>
-        <div class="row" data-on="campaign free paused over">
-          <button type="button" class="b go" id="t-start" data-on="campaign free over">▶ START</button>
+        <div class="row" data-on="campaign free attack paused over">
+          <button type="button" class="b go" id="t-start" data-on="campaign free attack over">▶ START</button>
           <button type="button" class="b go" id="t-resume" data-on="paused">▶ RESUME</button>
           <button type="button" class="b" id="t-quit" data-on="paused over">MAIN MENU</button>
         </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lightOf, orderOf, readNews, readOrder, readSeed, type Duty } from '../src/core/duty';
-import { DEFAULT_SETUP, dutyPlan, newGame as newGunner, step as gunStep, type Setup } from '../src/gunner/sim';
+import { DEFAULT_SETUP, JAMMED, dutyPlan, newGame as newGunner, step as gunStep, type Setup } from '../src/gunner/sim';
 import { bot } from '../src/gunner/bot';
 import { GUN, endGun, gunCall, gunCalls, newGame, place, startRaid, step, type State } from '../src/theatre/sim';
 import { CITIES, at, dist } from '../src/theatre/world';
@@ -135,8 +135,32 @@ describe('the swarm in Gunner mode', () => {
   });
 });
 
+describe('the gun in a changed raid', () => {
+  it('can still stop a whole swarm in rain and jamming, with either weapon', () => {
+    for (const role of ['aa', 'cuav'] as const) {
+      const s = newGunner(5, { ...duty(16, 6), role, weather: 'rain', jammed: true });
+      while (!s.over && s.time < 120) gunStep(s, bot(s), 1 / 60);
+      expect(s, role).toMatchObject({ over: { won: true }, passed: 0 });
+    }
+  });
+  it('makes interceptors slower to lock on where GPS is jammed', () => {
+    const lock = (jammed: boolean) => newGunner(5, { ...duty(5, 2), role: 'cuav', jammed }).kit.interceptor.lock;
+    expect(lock(true)).toBeCloseTo(lock(false) * JAMMED);
+  });
+});
+
 describe('the messages between the map and the gun', () => {
-  const d: Duty = { drones: 9, raid: 3, seed: 12345, place: 'Delhi', site: 'mountain', time: 'night', role: 'cuav' };
+  const d: Duty = {
+    drones: 9,
+    raid: 3,
+    seed: 12345,
+    place: 'Delhi',
+    site: 'mountain',
+    time: 'night',
+    role: 'cuav',
+    rain: true,
+    jammed: false,
+  };
   it('an order survives the trip', () => {
     expect(readOrder(structuredClone(orderOf(d, true)))).toEqual({ duty: d, muted: true });
     expect([1, 2, 3, 4].map(lightOf)).toEqual(['day', 'dusk', 'night', 'day']);

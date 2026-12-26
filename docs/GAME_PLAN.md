@@ -290,9 +290,55 @@ Each phase ends with a playable build, pushed and hosted.
 - [ ] Playtest strike back: is it worth its price next to another battery?
 
 **Phase 6: variety and community**
-- [ ] Theatres: western desert, high Himalaya, maritime, space
-- [ ] Modifiers: monsoon, night, GPS jamming, two fronts
-- [ ] Attacker mode, scenario editor, leaderboards, replays
+- [x] Four theatres in free play, on the same map of India, each with one rule of its own (`SCENARIOS` in
+      `src/theatre/sim.ts`):
+  - Desert line (Jaisalmer, Bikaner, Jodhpur): radars see 30% farther near the ground, but drones come in raids of up
+    to 74 and radar hunters from raid 2
+  - High Himalaya (Srinagar, Leh, Shimla): a radar sees half as far from a valley and twice as far from a crest;
+    cruise missiles from raid 1, no ballistic ones
+  - Western seaboard (Mumbai, Goa, Kochi, Lakshadweep): units can stand on ships near the cities, for 25% more
+  - Edge of space (Bhopal, Nagpur, Hyderabad): ballistic missiles from raid 1; one stopped inside the ring round a city
+    still costs it 12%, so the missile shield belongs out in front
+  - In tests a simple planner wins 8 of 8 steady games on every budget with a clear picture. On a standard budget following the rule is worth
+    4 points of shield in the Himalaya (much more in fog), 4 on the seaboard and 12 at the edge of space
+- [ ] Playtest the four theatres: are the rules noticed, and are they worth following?
+- [x] Raid modifiers in free play ("Changing raids", XP ×1.25): raid 1 is plain, raids 2 to 5 bring each modifier once,
+      raid 6 brings two. Intel tells the player before the raid. Night was already part of every game
+  - Monsoon: radars see 35% less far near the ground (radar aircraft do not care), guns and lasers hit 40% less often,
+    drones fly slower. In the gun it rains; in the cockpit heat seekers see less far
+  - GPS jamming: a marked zone before one city where medium and long missiles, and the patrol, hit about half as often.
+    The answers are guns, a place outside it, or striking the launch site it comes from. Interceptor drones and radar
+    missiles need about twice as long to lock on
+  - Two fronts: about a third more raiders, half on one city and half on another from another side, 16 s later
+  - In tests a simple planner keeps 80% shield instead of 87% on a standard budget, and wins 23 of 24 games. All
+    India on a lean budget in fog is very hard: 2 wins of 8, against 6 of 8 with steady raids
+- [ ] Playtest changing raids with people: do they move their batteries, or ignore the warning?
+- [x] Attacker mode, "Red Force" in the menu (`src/theatre/attack.ts`): a war game on all seven fronts against a
+      computer that places its batteries first
+  - The player sees the batteries, picks a launch site, a city and one of three waves, and adds raiders from a limited
+    stock. Later waves wait for the order, and cruise missiles then look for the gaps there are
+  - Breaking the shield below 50% within six raids wins; the sooner, the better the grade. Saved, recorded and graded
+    apart from the defences. Research does not count: it belongs to the player's own shield
+  - The defender has the money a player would have, and prepares for everything, but first of all for what was hit last
+  - Its opening differs from game to game: which city it cares for most, and which side of each city the batteries stand
+    on. The map beside the menu shows the defence that START plays
+  - Drones, jets and cruise missiles are kept short (1.5 times what the front usually sends), so that no one kind is the
+    answer to everything
+  - Games won in tests, 24 a front for each line, 8 a front for the planner:
+
+    | Way of attacking | Thin shield | Standard shield | Strong shield |
+    | --- | --- | --- | --- |
+    | Raiders spread at random | 27 of 168 | 0 of 168 | 0 of 168 |
+    | One kind only, at one city (four kinds) | 80 of 672 | 19 of 672 | 3 of 672 |
+    | A mix at one city, hunters and decoys as wave 1 | 140 of 168 | 88 of 168 | 37 of 168 |
+    | A planner that tries 14 plans before each raid | not run | 54 of 56 | 44 of 56 |
+
+  - Weak spots: the fronts are not equally hard. On a standard shield that mix wins 22 and 23 of 24 on the western front
+    and the peninsula, 5 in the desert and none at the edge of space. On a thin shield drones alone win 16 of 24 in the
+    desert and 22 over All India
+- [ ] Playtest attacking: do people use the waves, and find the gaps the dashed line shows?
+- [ ] Attacking with the defence hidden until a scout finds it
+- [ ] Scenario editor, leaderboards, replays
 - [ ] Installable app (PWA); later desktop and phone store builds
 
 **Parked:** asynchronous multiplayer, supply-chain logistics.

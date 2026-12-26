@@ -345,6 +345,7 @@ export interface Summary {
   battles: number;
   missions: number;
   free: number;
+  attack: number;
   range: number;
   /** battles not yet uploaded to the account */
   pending: number;
@@ -362,6 +363,7 @@ export function summary(id = activeId()): Summary {
     battles: s.battlesBase + s.runs.length,
     missions: s.runs.filter((r) => partOf(r) === 'campaign').length,
     free: s.runs.filter((r) => partOf(r) === 'free').length,
+    attack: s.runs.filter((r) => partOf(r) === 'attack').length,
     range: s.runs.filter((r) => partOf(r) === 'range').length,
     pending: id === GUEST ? 0 : s.runs.filter((r) => !r.synced).length,
     rank: rankFor(xp),
@@ -532,7 +534,7 @@ export const bestShield = (front: string, budget: string, list: readonly Run[] =
 export const theatreXp = (r: Pick<TheatreResult, 'won' | 'cleared' | 'shield' | 'bonus'>, newBest = false): number =>
   Math.round(
     (10 + 8 * clamp(r.cleared, 0, 6) + { A: 60, B: 45, C: 30, D: 15, F: 0 }[theatreGrade(r.won, r.shield)]) *
-      clamp(r.bonus, 0.5, 2.5),
+      clamp(r.bonus, 0.5, 3),
   ) + (newBest ? 15 : 0);
 
 /** Stores a finished mission or free play game in the active career. */
@@ -567,6 +569,71 @@ export function addTheatreRun(t: TheatreResult, now = new Date(), id = uuid()) {
     synced: false,
   };
   return { ...saveRun(run), newBest, best: t.won ? Math.max(best, t.shield) : best };
+}
+
+// ---------- attacking ----------
+export interface AttackResult {
+  seed: number;
+  front: string;
+  frontName: string;
+  /** how strong the defender was, ending in '-red' so that it is never taken for a defence */
+  budget: string;
+  budgetName: string;
+  won: boolean;
+  /** the raid it ended in */
+  raid: number;
+  /** what is left of the defender's shield */
+  shield: number;
+  /** raiders that were stopped, and that got through */
+  down: number;
+  passed: number;
+  /** what the defender fired */
+  shots: number;
+  bonus: number;
+}
+export const isAttack = (r: Pick<Run, 'kind' | 'asset'>): boolean => r.kind === 'theatre' && r.asset === 'red';
+/** The sooner the shield breaks, the better; a shield that held is always F. */
+export const attackGrade = (won: boolean, raid: number): Grade =>
+  !won ? 'F' : raid <= 3 ? 'A' : raid === 4 ? 'B' : raid === 5 ? 'C' : 'D';
+/** Fewest raids needed to break a shield; 0 if it never broke. */
+export const bestAttack = (front: string, budget: string, list: readonly Run[] = runs()): number =>
+  list
+    .filter((r) => isAttack(r) && r.scenario === front && r.posture === budget && r.defence !== 'F')
+    .reduce((m, r) => (m ? Math.min(m, r.stats.wave ?? m) : (r.stats.wave ?? 0)), 0);
+/** 10 for playing, up to 48 for the damage done, up to 60 for the grade, all times the bonus; 15 more for a new best. */
+export const attackXp = (r: Pick<AttackResult, 'won' | 'raid' | 'shield' | 'bonus'>, newBest = false): number =>
+  Math.round(
+    (10 +
+      (r.won ? 48 : 8 * clamp(Math.floor((100 - r.shield) / 10), 0, 5)) +
+      { A: 60, B: 45, C: 30, D: 15, F: 0 }[attackGrade(r.won, r.raid)]) *
+      clamp(r.bonus, 0.5, 3),
+  ) + (newBest ? 15 : 0);
+
+/** Stores a finished attack in the active career. */
+export function addAttackRun(t: AttackResult, now = new Date(), id = uuid()) {
+  const best = bestAttack(t.front, t.budget),
+    newBest = t.won && best > 0 && t.raid < best;
+  const run: Run = {
+    id,
+    at: now.toISOString(),
+    mode: 'command',
+    kind: 'theatre',
+    tier: null,
+    scenario: t.front,
+    asset: 'red',
+    posture: t.budget,
+    labels: { scenario: t.frontName, asset: 'Attack', posture: t.budgetName },
+    settings: {},
+    seed: t.seed,
+    defence: attackGrade(t.won, t.raid),
+    strike: null,
+    score: t.shield,
+    xp: attackXp(t, newBest),
+    pb: { defence: newBest, strike: false },
+    stats: { ...emptyStats(), down: t.down, passed: t.passed, shots: t.shots, wave: t.raid },
+    synced: false,
+  };
+  return { ...saveRun(run), newBest };
 }
 
 /** Another tab or the gun's frame saved a battle: read storage again instead of overwriting it. */
@@ -677,10 +744,18 @@ export function clearGuest(): void {
 }
 
 // ---------- browsing the history ----------
-export type Part = 'campaign' | 'free' | 'range' | 'old';
+export type Part = 'campaign' | 'free' | 'attack' | 'range' | 'old';
 /** Which part of the game a battle belongs to; 'old' are the salvos of the first version. */
 export const partOf = (r: Pick<Run, 'kind' | 'asset'>): Part =>
-  isMission(r) ? 'campaign' : r.kind === 'theatre' ? 'free' : r.kind === 'gunner' ? 'range' : 'old';
+  isMission(r)
+    ? 'campaign'
+    : isAttack(r)
+      ? 'attack'
+      : r.kind === 'theatre'
+        ? 'free'
+        : r.kind === 'gunner'
+          ? 'range'
+          : 'old';
 
 export interface RunFilter {
   part: 'all' | Part;

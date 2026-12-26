@@ -1,12 +1,19 @@
 // The country from above: a small WebGL shader paints hills, desert, farmland, snow and sea in the style of a
 // satellite picture. Nothing is downloaded; colours and heights follow the ridges of world.ts and some noise.
 // It is only a backdrop: where units may stand and what hides what is decided by the rules.
-import { CITIES, RIDGES, at } from './world';
+import { PLACES, RIDGES, at } from './world';
 
 export type Light = 'day' | 'dusk' | 'night';
 const EDGES = RIDGES.flatMap((r) => r.line.slice(1).map((b, i) => ({ a: r.line[i], b, r })));
 /** How high each ridge stands, compared to the Himalaya. */
-const TALL: Record<string, number> = { Himalaya: 1, Patkai: 0.6, 'Western Ghats': 0.5, 'Southern Ghats': 0.5 };
+const TALL: Record<string, number> = {
+  Himalaya: 1,
+  Zanskar: 0.82,
+  Karakoram: 0.86,
+  Patkai: 0.6,
+  'Western Ghats': 0.5,
+  'Southern Ghats': 0.5,
+};
 const v2 = (p: { x: number; y: number }) => `vec2(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`;
 
 const FRAGMENT = /* glsl */ `
@@ -15,7 +22,7 @@ uniform vec4 cam;    // map units per pixel, left, top, height in pixels
 uniform float sea;   // 1 paints the sea, 0 the land
 uniform float night; // 0 day, 0.5 dusk, 1 night
 uniform vec4 edge[${EDGES.length}];
-uniform vec3 city[${CITIES.length}];
+uniform vec3 city[${PLACES.length}];
 uniform float tall[${EDGES.length}];
 uniform sampler2D coast;
 uniform vec4 box;    // where the coast picture lies on the map: left, top, width, height
@@ -50,7 +57,7 @@ vec2 hills(vec2 p) {
   for (int i = 0; i < ${EDGES.length}; i++) {
     vec2 a = edge[i].xy, b = edge[i].zw - a, q = w - a;
     float d = length(q - b * clamp(dot(q, b) / dot(b, b), 0.0, 1.0));
-    float big = step(0.9, tall[i]);
+    float big = smoothstep(0.7, 1.0, tall[i]);
     h.x = max(h.x, tall[i] * exp(-d * d / mix(75.0, 1000.0, big)));
     h.y = max(h.y, big * exp(-d * d / 1100.0));
   }
@@ -102,7 +109,7 @@ void main() {
     c = mix(c, (c * 0.35 + dot(c, vec3(0.33))) * vec3(0.24, 0.34, 0.52) + 0.012, dark);
     // towns light up after dark
     float lights = 0.0;
-    for (int i = 0; i < ${CITIES.length}; i++) {
+    for (int i = 0; i < ${PLACES.length}; i++) {
       float r = 2.4 + city[i].z * 0.75;
       lights += near(p, city[i].xy, r) * 1.4 + 0.22 * near(p, city[i].xy, r * 4.0);
     }
@@ -172,7 +179,7 @@ export function createRelief(
   );
   gl.uniform3fv(
     at4('city'),
-    CITIES.flatMap((c) => [c.pos.x, c.pos.y, c.value]),
+    PLACES.flatMap((c) => [c.pos.x, c.pos.y, c.value]),
   );
 
   // the land, blurred: how shallow the sea is near it

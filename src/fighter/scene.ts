@@ -308,9 +308,9 @@ export function createView(canvas: HTMLCanvasElement) {
     engine,
     screens: glass,
     /** Prepares a sortie: the land it is over, the hour and the start. May take a moment. */
-    setPlace(l: Land, light: 'day' | 'dusk' | 'night', at: Vec): void {
+    setPlace(l: Land, light: 'day' | 'dusk' | 'night', at: Vec, rain = false): void {
       world.origin.set(at.x, at.y, at.z);
-      world.setLight(light, 'clear', l === 'desert' ? 1.25 : 1);
+      world.setLight(light, rain ? 'rain' : 'clear', rain ? 0.12 : l === 'desert' ? 1.25 : 1);
       setPlace(l, at);
     },
     setQuality(q: Quality): void {
