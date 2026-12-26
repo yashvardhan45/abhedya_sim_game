@@ -261,7 +261,7 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
       g.textBaseline = 'alphabetic';
       g.fillText(`${SPECS[as].name} ${(far / 1000).toFixed(1)} km`, p.x, p.y - r * 1.3 - 5);
       if (mine) {
-        const rail = s.weapon === 'gun' ? null : ARMS[s.weapon],
+        const rail = s.weapon === 'gun' || !s.arms[s.weapon] ? null : ARMS[s.weapon],
           part = rail && s.lock ? Math.min(1, s.lock.held / rail.lock) : 0;
         if (rail) {
           g.strokeStyle = GREEN;

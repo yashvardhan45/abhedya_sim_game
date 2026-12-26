@@ -108,7 +108,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   let base: { x: number; y: number } | null = null;
   const REACH = () => Math.min(80, innerHeight * 0.2);
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse') return setTouch(false); // a laptop with a touch screen has both
     e.preventDefault();
     setTouch(true);
     if (!on.playing()) return;
@@ -256,6 +256,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     release(): void {
       keys.clear();
       fingers.clear();
+      if (base) stick.x = stick.y = 0; // the thumb may lift unseen
       base = null;
       fire = padFire = looking = false;
       once = {};

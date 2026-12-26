@@ -125,12 +125,19 @@ export interface Relief {
   ): HTMLCanvasElement;
 }
 
-/** null where there is no WebGL: the map is then painted flat. `outline` fills the land into a picture. */
-export function createRelief(outline: (g: CanvasRenderingContext2D) => void): Relief | null {
+/**
+ * null where there is no WebGL: the map is then painted flat. `outline` fills the land into a picture.
+ * A phone may take the graphics card away from a page in the background: `gone` says so, and `back` that a new
+ * relief can be made.
+ */
+export function createRelief(
+  outline: (g: CanvasRenderingContext2D) => void,
+  gone: () => void,
+  back: () => void,
+): Relief | null {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
-  if (!gl) return null;
-  let lost = false;
+  if (!gl || gl.isContextLost()) return null;
   const program = gl.createProgram();
   for (const [type, source] of [
     [gl.VERTEX_SHADER, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }'],
@@ -144,7 +151,11 @@ export function createRelief(outline: (g: CanvasRenderingContext2D) => void): Re
   }
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  canvas.addEventListener('webglcontextlost', () => (lost = true));
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault(); // or it would never be given back
+    gone();
+  });
+  canvas.addEventListener('webglcontextrestored', back);
   gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -193,7 +204,6 @@ export function createRelief(outline: (g: CanvasRenderingContext2D) => void): Re
         canvas.height = h;
         gl.viewport(0, 0, w, h);
       }
-      if (lost) return canvas;
       gl.uniform4f(cam, 1 / c.k, -c.x / c.k, -c.y / c.k, h);
       gl.uniform1f(sea, what === 'sea' ? 1 : 0);
       gl.uniform1f(night, { day: 0, dusk: 0.5, night: 1 }[light]);

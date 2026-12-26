@@ -338,7 +338,10 @@ function takeOver(d: Duty): void {
   duty = d;
   mode = 'ready';
   mute.checked = isMuted();
+  // the player's own pace and upgrade, also when the range last showed a daily challenge or the other weapon
+  fillSetup();
   for (const r of roleInputs) r.checked = r.value === d.role;
+  fillGear();
   view.resize();
   $('g-kicker').textContent = `RAID ${d.raid}`;
   if (briefed) return start();
@@ -522,7 +525,7 @@ menu.addEventListener('change', (e) => {
   if (e.target === modeSel) fillSetup();
   else if (gameMode() !== 'daily')
     Object.assign(own, {
-      role: role(),
+      role: duty ? own.role : role(), // the raid chose this one
       site: siteSel.value,
       time: timeSel.value,
       weather: weatherSel.value,

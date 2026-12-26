@@ -278,6 +278,8 @@ function react(e: GameEvent): void {
     case 'empty':
       play('empty');
       if (state.weapon === 'gun') feed('Gun empty', true);
+      else if (!state.arms[state.weapon])
+        feed(state.weapon === 'heat' ? 'No heat seekers left' : 'No radar missiles left', true);
       else if (!locked(state)) feed(state.lock ? 'Wait for SHOOT' : 'No target: point the nose at a box', true);
       break;
     case 'over':
@@ -422,7 +424,7 @@ view.engine.runRenderLoop(() => {
       throttle: state.throttle,
       speed: state.speed,
       g: state.g,
-      seek: state.weapon === 'gun' || !state.lock ? 0 : locked(state) ? 1 : 0.5,
+      seek: state.weapon === 'gun' || !state.arms[state.weapon] || !state.lock ? 0 : locked(state) ? 1 : 0.5,
       warn: m ? Math.max(0.1, 1 - m.far / 7000) : 0,
     });
   }

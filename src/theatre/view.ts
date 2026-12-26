@@ -125,6 +125,8 @@ export function createView(canvas: HTMLCanvasElement) {
   let marks: Mark[] = [];
   let salvos: { from: Pt; to: Pt; age: number }[] = []; // our own missiles, on their way to a launch site
   let room: [number, number, number, number] | null = null;
+  let own = false; // the player has moved the map since it was last fitted
+  let was = { w: 0, h: 0 }; // the size it was fitted to
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const covers = new Map<string, Path2D>();
 
@@ -146,6 +148,17 @@ export function createView(canvas: HTMLCanvasElement) {
     cam.k = Math.min(w / (home.x1 - home.x0), h / (home.y1 - home.y0));
     cam.x = l + w / 2 - ((home.x0 + home.x1) / 2) * cam.k;
     cam.y = t + h / 2 - ((home.y0 + home.y1) / 2) * cam.k;
+    own = false;
+    was = { w: canvas.clientWidth, h: canvas.clientHeight };
+  }
+  /** The window has a new size: what was in the middle stays there, unless the whole front was in view. */
+  function resize(): void {
+    if (!own) return fit();
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight;
+    cam.x += (w - was.w) / 2;
+    cam.y += (h - was.h) / 2;
+    was = { w, h };
   }
   /** Room that a menu leaves free (top, right, bottom, left); null while a game is on. */
   function setRoom(r: [number, number, number, number] | null): void {
@@ -179,10 +192,27 @@ export function createView(canvas: HTMLCanvasElement) {
     cam.x = x - (x - cam.x) * r;
     cam.y = y - (y - cam.y) * r;
     cam.k = k;
+    own = true;
   }
   function pan(dx: number, dy: number): void {
     cam.x += dx;
     cam.y += dy;
+    own = true;
+  }
+
+  function makeRelief(): Relief | null {
+    const use = (r: null | undefined) => () => {
+      relief = r;
+      baseKey = ''; // paint the land again
+    };
+    return createRelief(
+      (g2) => {
+        g2.fill(around, 'evenodd');
+        for (const p of land) g2.fill(p);
+      },
+      use(null),
+      use(undefined),
+    );
   }
 
   function drawBase(w: number, h: number, dpr: number, names: boolean): void {
@@ -192,10 +222,7 @@ export function createView(canvas: HTMLCanvasElement) {
     base.width = canvas.width;
     base.height = canvas.height;
     const b = base.getContext('2d')!;
-    relief ??= createRelief((g2) => {
-      g2.fill(around, 'evenodd');
-      for (const p of land) g2.fill(p);
-    });
+    if (relief === undefined) relief = makeRelief();
     const onMap = () => b.setTransform(dpr * cam.k, 0, 0, dpr * cam.k, dpr * cam.x, dpr * cam.y),
       onScreen = () => b.setTransform(dpr, 0, 0, dpr, 0, 0);
     b.lineCap = b.lineJoin = 'round';
@@ -745,8 +772,7 @@ export function createView(canvas: HTMLCanvasElement) {
     }
     for (const sh of s.shots) {
       const color = sh.type === 'cap' ? '#ffffff' : UNIT_COLOR[sh.type],
-        past = trail(sh, sh.type === 'short' ? 3 : 16, 0.9),
-        before = past[past.length - 2];
+        past = trail(sh, sh.type === 'short' ? 3 : 16, 0.9);
       wake(past, sh.type === 'short' ? '#ffe08a' : '#e8eef6', sh.type === 'short' ? 1.4 : 2.4);
       const p = toScreen(sh.pos);
       g.shadowColor = color;
@@ -755,7 +781,7 @@ export function createView(canvas: HTMLCanvasElement) {
         g.fillStyle = '#fff3c4';
         g.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
       } else {
-        const ahead = { x: 2 * sh.pos.x - before.x, y: 2 * sh.pos.y - before.y };
+        const ahead = onward(past) ?? s.threats.find((x) => x.id === sh.target)?.pos ?? sh.pos;
         craft(SHAPES.missile, sh.pos, ahead, 0.8, color);
       }
       g.shadowBlur = 0;
@@ -764,7 +790,7 @@ export function createView(canvas: HTMLCanvasElement) {
       const { cap } = s;
       ring(cap.at, CAP.radius, '#ffffff88', [6, 5]);
       const past = trail(cap, 14, 1.2),
-        before = past[past.length - 2],
+        next = onward(past) ?? cap.at,
         there = Math.hypot(cap.pos.x - cap.at.x, cap.pos.y - cap.at.y) < 1.2,
         r = 5.5,
         size = Math.max(0.95, Math.min(1.6, cam.k / 2.7));
@@ -777,7 +803,7 @@ export function createView(canvas: HTMLCanvasElement) {
             : { x: cap.pos.x - k * 2.2, y: cap.pos.y + k * 2.2 },
           ahead = there
             ? { x: pos.x - Math.sin(a), y: pos.y + Math.cos(a) }
-            : { x: pos.x + cap.pos.x - before.x, y: pos.y + cap.pos.y - before.y };
+            : { x: pos.x + next.x - cap.pos.x, y: pos.y + next.y - cap.pos.y };
         craft(SHAPES.fighter, pos, ahead, size, '#7fe3ff');
       }
       const p = toScreen(cap.pos);
@@ -853,6 +879,7 @@ export function createView(canvas: HTMLCanvasElement) {
     zoomAt,
     pan,
     fit,
+    resize,
     /** The middle of the part of the map that no panel covers. */
     middle: (): Pt => {
       const [t, r, b, l] = margins();
@@ -883,4 +910,16 @@ function heading(t: { path: readonly Pt[]; gone: number }): Pt {
     d -= l;
   }
   return t.path[t.path.length - 1];
+}
+
+/** A point ahead of something that left this trail, to point it the right way; null before it has moved. */
+export function onward(past: readonly Pt[]): Pt | null {
+  const now = past[past.length - 1];
+  // the last point on the trail can be the very place it is at
+  for (let i = past.length - 2; i >= 0; i--) {
+    const dx = now.x - past[i].x,
+      dy = now.y - past[i].y;
+    if (Math.hypot(dx, dy) > 0.01) return { x: now.x + dx, y: now.y + dy };
+  }
+  return null;
 }

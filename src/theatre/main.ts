@@ -571,6 +571,7 @@ function coach(): void {
   const next = tips && mode === 'playing' ? currentStep(state, read) : null;
   if (next === tipNow) return;
   tipNow = next;
+  dirty = true; // the take-over card makes room for a tip, and comes back after it
   $('t-coach').hidden = !next;
   if (next) {
     text('t-coach-text', next.text);
@@ -709,11 +710,21 @@ $('t-cancel').addEventListener('click', () => {
   choose(null);
   aiming = false;
 });
-function aimCap(): void {
+function aimCap(byKey = false): void {
   if (mode !== 'playing' || !canScramble(state)) return;
   aiming = !aiming;
+  ghost = aiming && byKey ? view.middle() : null; // the mouse and a finger bring their own place
   if (aiming) standBy(JET_SEAT); // it has time to load while the player picks the place
   dirty = true;
+}
+/** Sends the patrol to a place. */
+function sendCap(p: Pt): void {
+  aiming = false;
+  ghost = null;
+  dirty = true;
+  if (!scramble(state, p)) return;
+  play('act', { k: 'cap' });
+  if (!airCall(state)) feed('Fighters on their way. Nothing in sight for them yet');
 }
 $('t-cap').addEventListener('click', () => (state.cap ? takeOver('fly') : aimCap()));
 function flipRule(): void {
@@ -772,9 +783,11 @@ function ask(next: NonNullable<typeof alert>): void {
 }
 /** Looks for a fight the player could take over, and says so once for each city and each patrol. */
 function watchHands(): void {
+  // a pause, or a tip that holds the raid, leaves the question as it was
+  if (mode === 'paused' || (mode === 'playing' && held())) return;
   const key = () => [offers.map((o) => o.city + o.drones.length), sortie?.bogeys.length].join(),
     was = key(),
-    free = mode === 'playing' && (!tipNow?.hold || tipNow.button === 'take');
+    free = mode === 'playing';
   offers = free ? gunCalls(state) : [];
   sortie = free ? airCall(state) : null;
   if (!state.cap) askedAir = false;
@@ -792,6 +805,8 @@ function watchHands(): void {
   called.add(swarm.city);
   ask({ kind: 'gun', city: swarm.city });
 }
+/** A tip has stopped the raid, and is about something else than taking over. */
+const held = () => !!tipNow?.hold && tipNow.button !== 'take';
 function closeAlert(): void {
   alert = null;
   think = 0;
@@ -804,7 +819,7 @@ function leaveIt(): void {
 }
 function alertCard(): void {
   const box = $('t-alert');
-  box.hidden = !alert || mode !== 'playing';
+  box.hidden = !alert || mode !== 'playing' || held();
   if (!alert) return;
   box.dataset.kind = alert.kind;
   const leave = box.querySelector('[data-do=leave]')!;
@@ -1119,14 +1134,8 @@ canvas.addEventListener('pointermove', (e) => {
 function up(e: PointerEvent): void {
   if (!fingers.delete(e.pointerId) || e.type === 'pointercancel' || moved > slop() || mode !== 'playing') return;
   const p = view.toWorld(e.clientX, e.clientY);
-  if (aiming) {
-    aiming = false;
-    ghost = null;
-    if (scramble(state, p)) {
-      play('act', { k: 'cap' });
-      if (!airCall(state)) feed('Fighters on their way. Nothing in sight for them yet');
-    }
-  } else if (buying) {
+  if (aiming) sendCap(p);
+  else if (buying) {
     if (!grab) ghost = touch ? (nearestSpot(state, buying, p) ?? p) : p;
     if (!touch || grab) tryPlace(); // a tap on the marker itself places it
   } else if (state.phase === 'raid' && swarmAt(e.clientX, e.clientY))
@@ -1169,10 +1178,11 @@ addEventListener('keydown', (e) => {
     canvas.focus({ preventScroll: true });
   } else if (arrow) {
     const d = (e.shiftKey ? 30 : 8) / view.scale();
-    if (buying && ghost) ghost = { x: ghost.x + arrow[0] * d, y: ghost.y + arrow[1] * d };
+    if ((buying || aiming) && ghost) ghost = { x: ghost.x + arrow[0] * d, y: ghost.y + arrow[1] * d };
     else view.pan(-arrow[0] * 40, -arrow[1] * 40);
     dirty = true;
   } else if (e.key === 'Enter' && !onButton && buying) tryPlace();
+  else if (e.key === 'Enter' && !onButton && aiming && ghost) sendCap(ghost);
   else if (e.key === 'Escape') {
     if (alert) leaveIt();
     else if (buying || aiming || striking || picked !== null) {
@@ -1183,8 +1193,10 @@ addEventListener('keydown', (e) => {
   } else if (e.key === ' ' && !onButton && state.phase === 'raid') {
     speed = speed ? 0 : 1;
     think = 0;
-  } else if (e.key === 'f' || e.key === 'F') aimCap();
-  else if (e.key === 'v' || e.key === 'V') takeOver('fly');
+  } else if (e.key === 'f' || e.key === 'F') {
+    aimCap(true);
+    canvas.focus({ preventScroll: true }); // or Enter would press the button that was used last
+  } else if (e.key === 'v' || e.key === 'V') takeOver('fly');
   else if (e.key === 'c' || e.key === 'C') takeOver('cuav');
   else if (e.key === 'r' || e.key === 'R') flipRule();
   else if (e.key === 'g' || e.key === 'G') takeOver('aa');
@@ -1202,9 +1214,11 @@ function react(e: GameEvent): void {
       play(e.by === 'short' ? 'gun' : e.by === 'cap' ? 'aam' : e.by === 'bmd' ? 'launchBig' : 'launch', {
         x: x(e.pos),
       });
+      if (picked !== null) dirty = true; // its card counts the rounds
       break;
     case 'kill':
       view.blast(e.pos, e.threat);
+      if (picked !== null) dirty = true;
       if (e.threat === 'decoy') feed('That was a decoy');
       play(e.threat === 'drone' ? 'killDrone' : e.threat === 'ballistic' ? 'killBig' : 'kill', { x: x(e.pos) });
       break;
@@ -1537,7 +1551,7 @@ function frame(now: number): void {
 }
 addEventListener('resize', () => {
   fitMenu();
-  view.fit();
+  view.resize();
 });
 onCareer(menuNote);
 setFrame(0, 1000, 500);

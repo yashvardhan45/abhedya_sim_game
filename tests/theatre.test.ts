@@ -26,6 +26,7 @@ import { plan, react } from '../src/theatre/bot';
 import { CITIES, at, dist, onLand, outlines, ridgeAt, sightLimit } from '../src/theatre/world';
 import { addTheatreRun, bestShield, theatreGrade, theatreXp, type TheatreResult } from '../src/core/career';
 import { fromRow, toRow } from '../src/core/cloud';
+import { onward } from '../src/theatre/view';
 
 const fight = (s: State, smart = true) => {
   startRaid(s);
@@ -217,6 +218,15 @@ describe('career', () => {
     const { run } = addTheatreRun(result);
     const back = fromRow({ ...toRow(run), created_at: run.at });
     expect(back).toMatchObject({ kind: 'theatre', scenario: 'west', defence: 'B', score: 90, xp: run.xp });
+  });
+});
+
+describe('what a missile on the map points at', () => {
+  it('is the way it flies, also when its trail has just been added to', () => {
+    const here = { x: 5, y: 8 };
+    expect(onward([{ x: 3, y: 9 }, here, { ...here }])).toEqual({ x: 7, y: 7 });
+    expect(onward([{ x: 4, y: 8 }, here])).toEqual({ x: 6, y: 8 });
+    expect(onward([here, { ...here }])).toBeNull(); // not moved yet
   });
 });
 

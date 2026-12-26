@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { readNews, readSortie, sortieOf, type AirDone, type Sortie } from '../src/core/duty';
 import { bot } from '../src/fighter/bot';
-import { bankOf, height, len, newSortie, step, sub, type BogeyType, type Input, type State } from '../src/fighter/sim';
+import { createControls } from '../src/fighter/controls';
+import {
+  bankOf,
+  height,
+  len,
+  locked,
+  newSortie,
+  step,
+  sub,
+  type BogeyType,
+  type Input,
+  type State,
+} from '../src/fighter/sim';
 import { CAP, SORTIE, airCall, endSortie, newGame, scramble, startRaid, step as raidStep } from '../src/theatre/sim';
 import { CITIES, at, landAt } from '../src/theatre/world';
 import { LANDS, type Land } from '../src/world3d/terrain';
@@ -136,6 +148,16 @@ describe('taking the stick in a raid', () => {
     s.cap = null;
     expect(airCall(s)).toBeNull();
   });
+  it('counts radar hunters with no radar to hunt as jets, because that is how they fly', () => {
+    const s = newGame(3, 'west'),
+      axis = { id: 'desert', name: 'Western desert', from: at(72, 27) };
+    s.plan = [{ type: 'hunter', count: 6, axis, city: 'delhi' }];
+    startRaid(s);
+    for (const t of s.threats) t.delay = 0;
+    scramble(s, at(74, 27.8));
+    raidStep(s, 1 / 30);
+    expect(airCall(s)!.bogeys).toHaveLength(SORTIE.jets);
+  });
   it('brings back what was shot down and what got by, and sends the patrol home', () => {
     const s = raid(),
       call = airCall(s)!,
@@ -223,6 +245,76 @@ describe('the messages between the map and the cockpit', () => {
     expect(readNews(ok)).toEqual(ok);
     for (const bad of [{ down: [-1] }, { down: [1.5] }, { passed: '1' }, { down: [99] }, { arms: -1 }])
       expect(readNews({ ...ok, ...bad }), JSON.stringify(bad)).toBeNull();
+  });
+});
+
+describe('jets after a dogfight', () => {
+  it('reach the city from wherever the fight has left them', () => {
+    for (const relaxed of [false, true])
+      for (const [x, z] of [
+        [6000, 0],
+        [-7500, 1500],
+        [4500, -3000],
+        [0, -6000],
+        [9000, 4500],
+        [-3000, -1500],
+      ])
+        for (const heading of [0, 1.6, 3.1, 4.7]) {
+          const s = sortie(['jet'], 5, 'plain', relaxed),
+            [b] = s.bogeys;
+          Object.assign(b.pos, { x, z });
+          Object.assign(b, { arms: 0, fights: 2, dir: { x: Math.sin(heading), y: 0, z: Math.cos(heading) } });
+          s.pos.x = 60000; // nobody is after it
+          for (let t = 0; t < 240 && !s.over; t += 1 / 30) step(s, idle, 1 / 30);
+          expect(s.passed, `from ${x}, ${z} heading ${heading}`).toHaveLength(1);
+        }
+  });
+});
+
+describe('an empty rail', () => {
+  it('never says it is ready to launch', () => {
+    const s = sortie(['jet']);
+    s.lock = { id: s.bogeys[0].id, held: 5 };
+    expect(locked(s)).toBe(true);
+    s.arms.radar = 0;
+    expect(locked(s)).toBe(false);
+  });
+});
+
+describe('the controls', () => {
+  /** jsdom has no pointer events */
+  const pointer = (type: string, on: EventTarget, pointerType: string, x = 0, y = 0) =>
+    on.dispatchEvent(
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }), { pointerId: 1, pointerType }),
+    );
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  const controls = createControls(canvas, document.createElement('div'), {
+    playing: () => true,
+    toggle: () => {},
+    confirm: () => {},
+    leave: () => {},
+  });
+  const roll = () => {
+    const input = { ...idle };
+    controls.read(input, DT, false, 1);
+    return input.roll;
+  };
+  it('let go of the stick when the game pauses under a thumb', () => {
+    pointer('pointerdown', canvas, 'touch', 100, 300);
+    pointer('pointermove', canvas, 'touch', 250, 300);
+    expect(roll()).toBeGreaterThan(0.9);
+    controls.release(); // paused; the thumb lifts over the menu
+    expect(roll()).toBe(0);
+  });
+  it('listen to the mouse again after a finger has touched the screen', () => {
+    controls.reset();
+    pointer('pointerdown', canvas, 'touch', 900, 300);
+    pointer('pointerup', canvas, 'touch', 900, 300);
+    expect(controls.touch).toBe(true);
+    pointer('pointerdown', canvas, 'mouse');
+    dispatchEvent(Object.assign(new MouseEvent('mousemove'), { movementX: 90, movementY: 0 }));
+    expect(controls.touch).toBe(false);
+    expect(roll()).toBeGreaterThan(0.2);
   });
 });
 

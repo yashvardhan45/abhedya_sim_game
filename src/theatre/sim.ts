@@ -1010,7 +1010,7 @@ export function airCall(s: State): AirCall | null {
   const bogeys = s.threats
     .filter((t) => live(t) && t.city && t.type !== 'ballistic' && (t.tracked || from(t) <= SORTIE.reach))
     .sort((a, b) => from(a) - from(b))
-    .filter((t) => t.type !== 'jet' || ++jets <= SORTIE.jets)
+    .filter((t) => (t.type !== 'jet' && t.type !== 'hunter') || ++jets <= SORTIE.jets) // a hunter flies like a jet
     .slice(0, SORTIE.max);
   if (!bogeys.length) return null;
   const after = (id: string) => bogeys.filter((t) => t.city === id).length,

@@ -404,7 +404,14 @@ function flyBogey(s: State, b: Bogey, dt: number, ev: GameEvent[]): void {
     }
   } else if (b.mind === 'fight') want = sub(add(s.pos, s.dir, s.speed * clamp(far / 1400, 0, 3)), b.pos);
   else {
-    if (b.pos.z < 1300) aim.z = -4000;
+    // a fight can leave it beside or behind the city: then it turns straight for it, but not from so near that it
+    // would only circle round it
+    if (b.pos.z < 1300 || Math.abs(b.pos.x) > b.pos.z) {
+      const home = unit({ x: -b.pos.x, y: 0, z: -b.pos.z }),
+        tight = Math.hypot(b.pos.x, b.pos.z) < 5000 && dot(home, b.dir) < 0.6;
+      aim.x = b.pos.x + (tight ? b.dir.x : home.x) * 1200;
+      aim.z = b.pos.z + (tight ? b.dir.z : home.z) * 1200;
+    }
     aim.y = b.pos.y + clamp(surface(land, b.pos.x, b.pos.z) + 1500 - b.pos.y, -500, 500);
     want = sub(aim, b.pos);
   }
@@ -485,7 +492,9 @@ export function inSight(s: State, weapon: Weapon = s.weapon): Bogey[] {
     .sort((x, y) => x.a - y.a)
     .map((x) => x.b);
 }
-export const locked = (s: State): boolean => !!s.lock && s.weapon !== 'gun' && s.lock.held >= ARMS[s.weapon].lock;
+/** Ready to launch: held on the target long enough, and something left to launch. */
+export const locked = (s: State): boolean =>
+  !!s.lock && s.weapon !== 'gun' && s.arms[s.weapon] > 0 && s.lock.held >= ARMS[s.weapon].lock;
 /** Where to put the nose so that shells meet the target. */
 export function leadPoint(s: State, b: Bogey): Vec {
   const own = scale(s.dir, s.speed),
@@ -532,7 +541,7 @@ function weapons(s: State, input: Input, dt: number, ev: GameEvent[]): void {
   if (input.launch) {
     if (s.weapon === 'gun') {
       // the trigger, not the launch button, fires the gun
-    } else if (locked(s) && s.arms[s.weapon] > 0) {
+    } else if (locked(s)) {
       s.arms[s.weapon]--;
       s.shots++;
       shoot(s, s.pos, nose(s), s.speed, true, s.weapon, s.lock!.id);
