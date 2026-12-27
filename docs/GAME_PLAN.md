@@ -359,7 +359,16 @@ Each phase ends with a playable build, pushed and hosted.
     and the peninsula, 5 in the desert and none at the edge of space. On a thin shield drones alone win 16 of 24 in the
     desert and 22 over All India
 - [ ] Playtest attacking: do people use the waves, and find the gaps the dashed line shows?
-- [ ] Attacking with the defence hidden until a scout finds it
+- [x] Attacking with the defence hidden until a scout finds it (`scout` and `sighted` in `src/theatre/sim.ts`): how Red
+      Force starts now, XP ×1.25; "In the open" shows every battery as before
+  - Up to three scouts before each raid, 12 credits each, along the chosen way. A scout shows what it passes and what
+    shoots at it, and flies until it is shot down: about half of what guards a city. Another launch site shows more
+  - Batteries that shoot show themselves. Radars stay dark until a scout or a radar hunter finds them
+  - Cruise missiles, and the dashed line, steer clear only of the radars that have been found
+  - What the defender adds stays hidden, and everything is shown when the game is over
+  - In tests a planner that tries many plans before each raid, on a standard shield: it wins 42 of 42 games when it sees
+    everything, 35 of 84 when it never scouts, and 60 of 84 when it sends three scouts from two sides before each raid
+- [ ] Playtest hidden batteries: do people scout, and do they use what they find?
 - [ ] Scenario editor, leaderboards, replays
 - [ ] Installable app (PWA); later desktop and phone store builds
 

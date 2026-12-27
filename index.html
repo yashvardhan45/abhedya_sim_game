@@ -167,6 +167,7 @@
           <button type="button" class="b" id="t-place" hidden>✓ PLACE</button>
           <button type="button" class="b" id="t-cancel" hidden>✕</button>
           <button type="button" class="b" id="t-strike" hidden>◎ STRIKE BACK</button>
+          <button type="button" class="b" id="t-scout" hidden></button>
           <button type="button" class="b go" id="t-go">▶ START RAID</button>
           <button type="button" class="b go" id="t-wave"></button>
           <button type="button" class="b hand" id="t-take">⌖ AA GUN</button>
@@ -239,6 +240,9 @@
         <fieldset id="t-foes" data-on="attack">
           <legend>DEFENDER</legend>
         </fieldset>
+        <fieldset id="t-veils" data-on="attack">
+          <legend>BATTERIES</legend>
+        </fieldset>
         <fieldset id="t-budgets" data-on="free">
           <legend>BUDGET</legend>
         </fieldset>
@@ -276,14 +280,15 @@
               can move before it starts.
             </li>
             <li>
-              <b>Red Force</b> turns it round: you see the batteries, then plan the raid. Pick a launch site, a city and
-              a wave, and add raiders. Break the shield below 50% within six raids. The defender learns from each.
+              <b>Red Force</b> turns it round: you plan the raids. The batteries are hidden until a scout passes them or
+              they shoot. Pick a launch site, a city and a wave, and add raiders. Break the shield below 50% within six
+              raids. The defender learns from each.
             </li>
             <li>Tap a unit to repair or remove it. Below 50% shield the defence has failed.</li>
             <li class="for-touch">Drag a unit from its card onto the map. Pinch to zoom.</li>
             <li class="for-mouse">
               Keys: 1–6 units, Space pause, G AA gun, C drone kit, F scramble, V fly, B strike back, R fire rule, Esc
-              menu. As Red Force: 1–6 raiders, L launch site, T city, W wave, N send the next wave.
+              menu. As Red Force: 1–6 raiders, L launch site, T city, W wave, S scout, N send the next wave.
             </li>
           </ul>
         </details>

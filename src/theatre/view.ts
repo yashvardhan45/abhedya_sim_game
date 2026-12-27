@@ -5,14 +5,18 @@ import {
   DEBRIS,
   JAM,
   SCENARIOS,
+  SCOUT,
   UNITS,
   afloat,
+  along,
   cantPlace,
   groundOf,
   known,
   lowCover,
   raining,
+  sighted,
   strikeSites,
+  type Flight,
   type State,
   THREATS,
   type Threat,
@@ -119,6 +123,9 @@ interface Mark {
   age: number;
 }
 
+/** How far a scout flies over the map in a second. */
+const SCOUT_SPEED = 55;
+
 export function createView(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')!;
   const base = document.createElement('canvas'); // the land, redrawn only when the map moves
@@ -131,6 +138,8 @@ export function createView(canvas: HTMLCanvasElement) {
   let home: { x0: number; y0: number; x1: number; y1: number } = { x0: 0, y0: 0, x1: 600, y1: 700 };
   let marks: Mark[] = [];
   let notes: { pos: Pt; text: string; age: number }[] = []; // what the player did by hand, left on the map for a while
+  /** scouts on their way, and how far each has flown; what they are about to find stays off the map until then */
+  let scouts: (Flight & { gone: number })[] = [];
   let salvos: { from: Pt; to: Pt; age: number }[] = []; // our own missiles, on their way to a launch site
   let room: [number, number, number, number] | null = null;
   let own = false; // the player has moved the map since it was last fitted
@@ -180,6 +189,7 @@ export function createView(canvas: HTMLCanvasElement) {
     red = !!s?.red; // its bar at the bottom is taller
     marks = [];
     salvos = [];
+    scouts = [];
     if (!s) {
       home = { x0: 10, y0: 0, x1: 612, y1: 690 };
       return fit();
@@ -569,7 +579,7 @@ export function createView(canvas: HTMLCanvasElement) {
       site = axes.find((a) => a.id === from),
       to = placeOf(city).pos;
     if (site) {
-      const key = [s.seed, s.raid, from, city, ...s.units.map((u) => `${u.id}${u.out}`)].join();
+      const key = [s.seed, s.raid, from, city, ...sighted(s).map((u) => `${u.id}${u.out}`)].join();
       if (way?.key !== key) way = { key, pts: watched(s, quietRoute(s, site.from, to).path) };
       g.lineWidth = 3;
       g.setLineDash([7, 6]);
@@ -822,9 +832,10 @@ export function createView(canvas: HTMLCanvasElement) {
     route: { from: string; city: string } | null = null,
   ): void {
     const [w, h, dpr] = begin();
+    const units = sighted(s).filter((u) => !scouts.some((f) => f.finds.some((x) => x.id === u.id && x.at > f.gone)));
 
     // what is seen near the ground, merged into one tint so overlaps don't add up
-    const seen = s.units.filter((u) => !u.out && UNITS[u.type].low);
+    const seen = units.filter((u) => !u.out && UNITS[u.type].low);
     g.setTransform(dpr * cam.k, 0, 0, dpr * cam.k, dpr * cam.x, dpr * cam.y);
     g.strokeStyle = '#05d5aa';
     g.lineWidth = 1 / cam.k;
@@ -848,10 +859,10 @@ export function createView(canvas: HTMLCanvasElement) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.lineWidth = 1;
 
-    for (const u of s.units)
+    for (const u of units)
       if (!u.out && UNITS[u.type].range)
         ring(u.pos, UNITS[u.type].range, UNIT_COLOR[u.type] + (u.id === picked ? 'ff' : '38'));
-    const pick = s.units.find((u) => u.id === picked);
+    const pick = units.find((u) => u.id === picked);
     if (pick) ring(pick.pos, UNITS[pick.type].high, UNIT_COLOR[pick.type] + '99', [4, 5]);
     jamming(s, t);
     if (s.phase === 'plan') arrows(s, t);
@@ -886,7 +897,7 @@ export function createView(canvas: HTMLCanvasElement) {
       g.stroke();
       g.lineWidth = 1;
     }
-    for (const u of s.units)
+    for (const u of units)
       chip(u.type, u.pos, {
         out: u.out,
         picked: u.id === picked,
@@ -895,7 +906,7 @@ export function createView(canvas: HTMLCanvasElement) {
       });
 
     if (route && s.raid > 1)
-      for (const u of s.units)
+      for (const u of units)
         if (u.bought === s.raid) {
           const p = toScreen(u.pos);
           g.font = `bold 10px ${FONT}`;
@@ -1031,6 +1042,18 @@ export function createView(canvas: HTMLCanvasElement) {
         g.fillStyle = i ? '#ffffff88' : '#fff';
         g.fillRect(p.x - 3, p.y - 3, 6, 6);
       }
+    for (const f of scouts) {
+      const was = f.gone;
+      f.gone += dt * SCOUT_SPEED;
+      const p = along(f.path, Math.min(f.gone, f.flown));
+      for (const x of f.finds)
+        if (x.at > was && x.at <= f.gone) mark(s.units.find((u) => u.id === x.id)!.pos, '#fcee09', 26, false);
+      if (f.gone < f.flown) {
+        ring(p, SCOUT.sight, '#ffffffb0', [3, 4]);
+        craft(SHAPES.drone, p, along(f.path, f.gone + 1), 1.4, '#ffffff');
+      } else if (f.lost) mark(p, '#ff2a6d', 30, true);
+    }
+    scouts = scouts.filter((f) => f.gone < f.flown);
     marks = marks.filter((m) => (m.age += dt * 1.6) < 1);
     for (const m of marks) {
       const p = toScreen(m.pos),
@@ -1085,6 +1108,9 @@ export function createView(canvas: HTMLCanvasElement) {
     setFront,
     setRoom,
     salvo: (from: Pt, to: Pt) => salvos.push({ from, to, age: 0 }),
+    scout: (f: Flight) => scouts.push({ ...f, gone: 0 }),
+    /** Is a scout still in the air? */
+    scouting: () => scouts.length > 0,
     zoomAt,
     pan,
     reveal,

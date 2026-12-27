@@ -532,6 +532,14 @@ export interface Red {
   wave: number;
   /** what flew in the last raid: the defender prepares for it */
   last: Group[];
+  /** a hidden shield: what the player knows of it; absent when all of it lies open */
+  hidden?: Hidden;
+}
+export interface Hidden {
+  /** ids of the units found so far */
+  found: number[];
+  /** the ways scouts have flown before this raid, "launch site city" */
+  flown: string[];
 }
 export interface Cap {
   pos: Pt;
@@ -757,7 +765,8 @@ export function intel(s: Pick<State, 'plan' | 'fog' | 'tech' | 'seed' | 'raid'>)
 const cityOf = placeOf;
 const lengthOf = (path: readonly Pt[]) => path.reduce((n, p, i) => n + (i ? dist(path[i - 1], p) : 0), 0);
 
-function along(path: readonly Pt[], d: number): Pt {
+/** The point a way along a path. */
+export function along(path: readonly Pt[], d: number): Pt {
   for (let i = 1; i < path.length; i++) {
     const l = dist(path[i - 1], path[i]);
     if (d <= l || i === path.length - 1) {
@@ -795,24 +804,38 @@ export function exposure(
   return seen / (n + 1);
 }
 
-/** The way round that the sensors see the least of: cruise missiles look for the gap in the radar cover. */
+/** The units the player knows of: all of them, but for a hidden shield that is not found yet. */
+export function sighted(s: State): readonly Unit[] {
+  const hidden = s.phase === 'over' ? null : s.red?.hidden; // the war game ends with the cards on the table
+  return hidden ? s.units.filter((u) => hidden.found.includes(u.id)) : s.units;
+}
+/** A unit has shown where it is. */
+function show(s: State, id: number): void {
+  const found = s.red?.hidden?.found;
+  if (found && !found.includes(id)) found.push(id);
+}
+
+/** The way round that the sensors see the least of: cruise missiles look for the gap in the radar cover. Attacking,
+ *  they can only steer clear of the radars that have been found. */
 export function quietRoute(s: State, from: Pt, to: Pt): { bend: number; path: Pt[]; seen: number } {
+  const eyes = sighted(s);
   return [0, 0.28, -0.28, 0.5, -0.5]
     .map((bend) => {
       const path = route(from, to, bend);
-      return { bend, path, seen: exposure(s.units, path, s.tech, groundOf(s)) };
+      return { bend, path, seen: exposure(eyes, path, s.tech, groundOf(s)) };
     })
     .reduce((a, b) => (b.seen < a.seen - 0.02 ? b : a));
 }
 
-/** Points along a low route, and whether a sensor sees each. */
+/** Points along a low route, and whether a sensor sees each; attacking, one the player knows of. */
 export function watched(s: State, path: readonly Pt[], every = 4): { p: Pt; seen: boolean }[] {
   const len = lengthOf(path),
     n = Math.max(2, Math.ceil(len / every)),
-    ground = groundOf(s);
+    ground = groundOf(s),
+    eyes = sighted(s);
   return Array.from({ length: n + 1 }, (_, i) => {
     const p = along(path, (len * i) / n);
-    return { p, seen: s.units.some((u) => unitSees(u, p, true, s.tech, ground)) };
+    return { p, seen: eyes.some((u) => unitSees(u, p, true, s.tech, ground)) };
   });
 }
 
@@ -964,7 +987,7 @@ export function newGame(
   scenario: ScenarioId,
   budget: BudgetId = 'standard',
   extra = 0,
-  opts: { fog?: boolean; wild?: boolean; tech?: readonly TechId[]; red?: boolean } = {},
+  opts: { fog?: boolean; wild?: boolean; tech?: readonly TechId[]; red?: boolean; hidden?: boolean } = {},
 ): State {
   const sc = SCENARIOS[scenario],
     tech = [...(opts.tech ?? [])],
@@ -1004,7 +1027,14 @@ export function newGame(
     mods: [], // the first raid is a plain one
     jam: null,
     tech,
-    red: opts.red ? { credits: redIncome(scenario, 1), wave: 0, last: [] } : null,
+    red: opts.red
+      ? {
+          credits: redIncome(scenario, 1),
+          wave: 0,
+          last: [],
+          ...(opts.hidden && { hidden: { found: [], flown: [] } }),
+        }
+      : null,
   };
 }
 
@@ -1162,6 +1192,56 @@ export function sendWave(s: State): boolean {
   return true;
 }
 
+// ---------- scouting a hidden shield, between raids ----------
+/** Little drones with a camera. `sight`: how near they must pass to see a unit; `nerve`: how far they fly under the
+ *  fire of one battery before they fall; `beyond`: how far they go on behind the city. */
+export const SCOUT = { cost: 12, raid: 3, sight: 14, nerve: 18, beyond: 14 };
+const SIDES = [0, 0.28, -0.28]; // another scout on the same way tries another side
+export interface Flight {
+  path: Pt[];
+  /** how far it got, and whether it was shot down there */
+  flown: number;
+  lost: boolean;
+  /** the units it found, and how far it had flown by then */
+  finds: { id: number; at: number }[];
+}
+/** Why no scout can fly, or null when one can. */
+export function cantScout(s: State): string | null {
+  const hidden = s.red?.hidden;
+  if (!hidden || s.phase !== 'plan') return 'Scouts fly between raids';
+  if (hidden.flown.length >= SCOUT.raid) return `Only ${SCOUT.raid} scouts before each raid`;
+  return s.red!.credits < SCOUT.cost ? 'Not enough credits' : null;
+}
+/** Sends a scout from a launch site over a city. It sees what it passes, and what shoots at it. */
+export function scout(s: State, axis: string, city: string): Flight | null {
+  const from = SCENARIOS[s.scenario].axes.find((a) => a.id === axis)?.from;
+  if (cantScout(s) || !from || !s.cities.some((c) => c.id === city)) return null;
+  const { found, flown } = s.red!.hidden!,
+    way = `${axis} ${city}`,
+    c = cityOf(city).pos,
+    k = SCOUT.beyond / dist(from, c),
+    path = route(from, c, SIDES[flown.filter((x) => x === way).length % SIDES.length]);
+  path.push({ x: c.x + (c.x - from.x) * k, y: c.y + (c.y - from.y) * k });
+  s.red!.credits -= SCOUT.cost;
+  flown.push(way);
+  const len = lengthOf(path),
+    ground = groundOf(s),
+    guns = s.units.filter((u) => !u.out && UNITS[u.type].hit.drone),
+    out: Flight = { path, flown: len, lost: false, finds: [] };
+  for (let at = 0, nerve = SCOUT.nerve; at <= len; at++) {
+    const p = along(path, at),
+      seen = s.units.some((u) => unitSees(u, p, true, s.tech, ground)),
+      firing = seen ? guns.filter((u) => dist(u.pos, p) <= UNITS[u.type].range) : [];
+    for (const u of s.units)
+      if (!found.includes(u.id) && (firing.includes(u) || dist(u.pos, p) <= SCOUT.sight)) {
+        show(s, u.id);
+        out.finds.push({ id: u.id, at });
+      }
+    if ((nerve -= firing.length) <= 0) return { ...out, flown: at, lost: true };
+  }
+  return out;
+}
+
 /** The cities' health, weighted by size, 0–100. */
 export function shield(s: State): number {
   let sum = 0,
@@ -1204,6 +1284,7 @@ const eta = (s: State, t: Threat) => (t.length - t.gone) / speedOf(s, t);
 function fire(s: State, from: Pt, by: Unit | null, t: Threat, hit: number, ev: GameEvent[]): void {
   t.aimed++;
   s.fired++;
+  if (by) show(s, by.id); // the flash gives it away
   const type = by?.type ?? 'cap';
   s.shots.push({ pos: { ...from }, target: t.id, by: by?.id ?? null, type, hit });
   ev.push({ type: 'shot', by: type, pos: { ...from } });
@@ -1258,6 +1339,7 @@ function arrive(s: State, t: Threat, ev: GameEvent[]): void {
     const u = s.units.find((x) => x.id === t.unit);
     if (u && !u.out) {
       u.out = true;
+      show(s, u.id);
       ev.push({ type: 'out', unit: u.type, pos: u.pos });
     }
     return;
@@ -1491,6 +1573,7 @@ function endRaid(s: State, ev: GameEvent[]): void {
     s.red.last = s.plan;
     s.plan = [];
     s.red.credits += pay = redIncome(s.scenario, s.raid);
+    if (s.red.hidden) s.red.hidden.flown = [];
   }
   forecast(s);
   ev.push({ type: 'raidOver', raid: s.raid - 1, income: pay, clean, traced: strikeSites(s).length });
@@ -1499,6 +1582,8 @@ function endRaid(s: State, ev: GameEvent[]): void {
 /** Raids survived so far. */
 export const cleared = (s: State): number => (s.won && !s.red ? raidsIn(s.scenario) : s.raid - 1);
 
-/** The unit nearest to a point, within a distance. */
+/** The unit nearest to a point, within a distance, that the player knows of. */
 export const unitNear = (s: State, p: Pt, within: number): Unit | undefined =>
-  s.units.filter((u) => dist(u.pos, p) <= within).sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];
+  sighted(s)
+    .filter((u) => dist(u.pos, p) <= within)
+    .sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];

@@ -47,6 +47,9 @@ export const FOES: Record<BudgetId, { name: string; about: string; bonus: number
   generous: { name: 'Strong shield', about: 'A quarter more money for the defender.', bonus: 1.3 },
 };
 
+/** XP for attacking a shield that has to be found first. */
+export const HIDDEN_BONUS = 1.25;
+
 /** Which raid first brings a kind of raider here, or null if none does. */
 export function comesIn(scenario: ScenarioId, type: ThreatType, raids = 6): number | null {
   if (type === 'decoy') return 1;

@@ -12,7 +12,7 @@ export interface TutorialStep {
   unit?: UnitType;
   spot?: Pt | ((s: State) => Pt | null);
   /** light up the fighters button or the start button */
-  button?: 'cap' | 'go' | 'rule' | 'strike' | 'take' | 'route' | 'force' | 'wave';
+  button?: 'cap' | 'go' | 'rule' | 'strike' | 'take' | 'route' | 'force' | 'wave' | 'scout';
   /** wait for this before showing the step */
   when?: (s: State) => boolean;
   /** the step is over; without it, the player presses GOT IT */
@@ -337,11 +337,34 @@ export const RED_STEPS: readonly TutorialStep[] = [
   ),
 ];
 
+/** The same against a hidden shield: the scouts come first. */
+export const SCOUT_STEPS: readonly TutorialStep[] = [
+  say(
+    'scout-first',
+    1,
+    'You are Red Force, and the batteries are hidden. Tap a launch site and a city, then SCOUT. The drone shows what it passes and what shoots at it.',
+    { button: 'scout', spot: (s) => siteFor(s), done: (s) => !!s.red?.hidden?.flown.length },
+  ),
+  say(
+    'scout-way',
+    1,
+    'The dashed line is the way your cruise missiles will take. They steer clear of the radars you have found, and of no others. A scout from another launch site sees another side.',
+    { button: 'route' },
+  ),
+  ...RED_STEPS.filter((x) => x.id !== 'red-route' && x.id !== 'red-learns'),
+  say(
+    'scout-again',
+    2,
+    'Batteries that fired are on your map now. Radars stay dark until a scout or a radar hunter finds them. The defender has built more, first of all where you hit it: scout again.',
+    { button: 'scout' },
+  ),
+];
+
 /** The tip to show now, if any. `read` holds the ids the player has already pressed GOT IT on. */
 export function currentStep(s: State, read: ReadonlySet<string>): TutorialStep | null {
   if (s.phase === 'over') return null;
   return (
-    (s.red ? RED_STEPS : s.fog ? FOG_STEPS : missionOf(s.scenario)?.steps)?.find(
+    (s.red ? (s.red.hidden ? SCOUT_STEPS : RED_STEPS) : s.fog ? FOG_STEPS : missionOf(s.scenario)?.steps)?.find(
       (x) => x.raid === s.raid && x.phase === s.phase && !read.has(x.id) && !x.done?.(s) && (!x.when || x.when(s)),
     ) ?? null
   );

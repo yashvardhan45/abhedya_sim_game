@@ -47,9 +47,10 @@ One game, on one map. You command the air defence of India's cities against the 
   drone swarms, Himalayan valleys and crests, ships off the western seaboard, and falling debris at the edge of space. With **fog of war** you see only what your sensors see, and
   choose between firing on sight and waiting to be sure. With **changing raids** intel also warns of a monsoon, GPS
   jamming or a second front, and the last raid brings two of them at once.
-- **Red Force:** a war game against your own shield. The computer places its batteries, you see them and plan the raid:
-  a launch site, a city, and up to three waves of drones, decoys, cruise missiles, jets, radar hunters and ballistic
-  missiles. Send the later waves when the radars are out. Break the shield within six raids; the defender strengthens
+- **Red Force:** a war game against your own shield. The computer places its batteries and hides them. Scout drones find
+  them before a raid, and batteries that shoot give themselves away. Then plan the raid: a launch site, a city, and up to
+  three waves of drones, decoys, cruise missiles, jets, radar hunters and ballistic missiles. Send the later waves when
+  the radars are out. The batteries can also stand in the open, to learn with. Break the shield within six raids; the defender strengthens
   what you hit.
 - **Research:** career XP buys steps in sensors, weapons and command.
 - **Training:** the gun or the drone kit by itself, for practice and high scores: five waves, endless survival, or a

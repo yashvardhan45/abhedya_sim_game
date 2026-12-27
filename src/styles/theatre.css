@@ -1145,11 +1145,15 @@ body[data-phase='raid'] :is(#t-route, #t-force) {
 #t-force .card[aria-disabled='true'] {
   opacity: 0.45;
 }
-#t-wave {
+#t-wave,
+#t-scout {
   flex-direction: column;
   min-height: 56px;
 }
-#t-wave small {
+#t-scout[aria-disabled='true'] {
+  opacity: 0.45;
+}
+:is(#t-wave, #t-scout) small {
   font:
     12px 'Share Tech Mono',
     monospace;
@@ -1224,5 +1228,8 @@ body[data-side='red'] #t-tip {
   }
   body[data-side='red'][data-phase='plan'] #t-tip {
     bottom: 96px;
+  }
+  body[data-side='red'] #t-do .b {
+    padding-inline: 8px;
   }
 }

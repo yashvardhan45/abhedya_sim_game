@@ -214,7 +214,10 @@ function bestsHtml(): string {
     })
     .filter(Boolean);
   const broken = FRONT_IDS.map((f) => {
-    const best = budgets.map((b) => bestAttack(f, `${b}-red`)).filter(Boolean);
+    const best = budgets
+      .flatMap((b) => [`${b}-red`, `${b}-hidden-red`])
+      .map((b) => bestAttack(f, b))
+      .filter(Boolean);
     return best.length ? `${SCENARIOS[f].name} in ${plural(Math.min(...best), 'raid')}` : '';
   }).filter(Boolean);
   return `<div class="car-kicker">BESTS</div>

@@ -28,11 +28,13 @@ import {
   UNITS,
   UNIT_TYPES,
   afloat,
+  SCOUT,
   aimLeft,
   airCall,
   canBuy,
   canScramble,
   cantPlace,
+  cantScout,
   cleared,
   costAt,
   costOf,
@@ -53,10 +55,12 @@ import {
   repair,
   repairCost,
   roundsOf,
+  scout,
   scramble,
   sell,
   sendWave,
   shield,
+  sighted,
   startRaid,
   step,
   strike,
@@ -91,6 +95,7 @@ import {
 import {
   FOG_STEPS,
   RED_STEPS,
+  SCOUT_STEPS,
   GOOD_SHIELD,
   MISSIONS,
   currentStep,
@@ -107,6 +112,7 @@ import { PLACES, at, landAt, placeOf, ridgeAt, type Pt } from './world';
 import * as planner from './bot';
 import {
   FOES,
+  HIDDEN_BONUS,
   PACKS,
   RAIDERS,
   WAVES,
@@ -144,6 +150,9 @@ interface Prefs {
   /** attacking: how strong the defender is, and whether its tips have been shown */
   foe: string;
   redSeen: boolean;
+  /** attacking a hidden shield, and whether the tips about scouts have been shown */
+  hidden: boolean;
+  scoutSeen: boolean;
 }
 const SAVE = 'theatre-game';
 const prefs = load<Partial<Prefs>>('theatre', 1, {});
@@ -157,6 +166,10 @@ let fogSeen = prefs.fogSeen === true;
 let wild = prefs.wild === true;
 let foe: BudgetId = isBudget(prefs.foe) ? prefs.foe : 'standard';
 let redSeen = prefs.redSeen === true;
+let hidden = prefs.hidden !== false;
+let scoutSeen = prefs.scoutSeen === true;
+/** How the career tells attacks apart. */
+const foeKey = (b: BudgetId, h: boolean) => `${b}${h ? '-hidden' : ''}-red`;
 /** How the career tells games apart: 'lean', 'lean-fog', 'lean-wild' or 'lean-fog-wild'. */
 const budgetKey = (b: BudgetId, f: boolean, w: boolean) => b + (f ? '-fog' : '') + (w ? '-wild' : '');
 const points = () => pointsFor(summary().xp);
@@ -172,7 +185,7 @@ function fresh(seed: number): State {
     return newGame(seed, mission, 'standard', starBonus(missionStars(), mission), { tech: tech() });
   if (tab === 'free') return newGame(seed, front, budget, 0, { fog, wild, tech: tech() });
   // the player's research is for their own shield, not for the computer's
-  const s = newGame(seed, front, foe, 0, { red: true });
+  const s = newGame(seed, front, foe, 0, { red: true, hidden });
   defend(s);
   return s;
 }
@@ -205,6 +218,7 @@ function savedGame(): State | null {
   // or before the player could attack
   if (!s.red || typeof s.red.credits !== 'number' || !Array.isArray(s.red.last)) s.red = null;
   if (s.red && !s.plan.every((g) => g.type in PACKS)) return null;
+  if (s.red?.hidden && !(Array.isArray(s.red.hidden.found) && Array.isArray(s.red.hidden.flown))) delete s.red.hidden;
   forecast(s);
   return s;
 }
@@ -298,6 +312,19 @@ choices(
     about: `${FOES[id].about} XP ×${FOES[id].bonus}`,
   })),
   foe,
+);
+choices(
+  $('t-veils'),
+  'veil',
+  [
+    {
+      id: 'hidden',
+      name: 'Hidden',
+      about: `Scouts must find them, or they show themselves when they shoot. XP ×${HIDDEN_BONUS}`,
+    },
+    { id: 'open', name: 'In the open', about: 'You see every battery from the start, to learn with.' },
+  ],
+  hidden ? 'hidden' : 'open',
 );
 choices(
   $('t-budgets'),
@@ -409,6 +436,7 @@ function menuNote(): void {
     ['picture', fog ? 'fog' : 'clear'],
     ['raids', wild ? 'wild' : 'steady'],
     ['foe', foe],
+    ['veil', hidden ? 'hidden' : 'open'],
   ])
     document.querySelector<HTMLInputElement>(`input[name=${name}][value=${value}]`)!.checked = true;
   for (const el of menu.querySelectorAll<HTMLElement>('[data-on]'))
@@ -417,7 +445,7 @@ function menuNote(): void {
     page === 'campaign' ||
     page === 'paused' ||
     (page === 'free' && fog && !fogSeen) ||
-    (page === 'attack' && !redSeen)
+    (page === 'attack' && (!redSeen || (hidden && !scoutSeen)))
   );
   for (const id of FRONT_IDS)
     document.querySelector(`input[name=front][value=${id}]`)!.parentElement!.querySelector('.about')!.textContent =
@@ -454,7 +482,7 @@ function menuNote(): void {
     const best = bestShield(front, budgetKey(budget, fog, wild));
     if (best) notes.push(`Your best here: ${best}% shield.`);
   } else if (page === 'attack') {
-    const best = bestAttack(front, `${foe}-red`);
+    const best = bestAttack(front, foeKey(foe, hidden));
     if (best) notes.push(`Your best here: broken in raid ${best}.`);
   }
   if (waiting && (page === 'campaign' || page === 'free' || page === 'attack'))
@@ -490,6 +518,7 @@ menu.addEventListener('change', (e) => {
   else if (el.name === 'picture') fog = el.value === 'fog';
   else if (el.name === 'raids') wild = el.value === 'wild';
   else if (el.name === 'foe' && isBudget(el.value)) foe = el.value;
+  else if (el.name === 'veil') hidden = el.value === 'hidden';
   else if (el.name === 'mission' && isMissionId(el.value)) mission = el.value;
   else return;
   preview();
@@ -516,7 +545,7 @@ function fitMenu(): void {
   );
 }
 const RED_BRIEF =
-  'A war game against your own shield. See where the batteries stand, find the hole, and plan the raid.';
+  'A war game against your own shield. Find the batteries, then the hole between them, and plan the raid.';
 function openPage(p: Page, title = p === 'over' ? '' : TITLES[p], body = p === 'attack' ? RED_BRIEF : ''): void {
   page = p;
   $('t-title').textContent = title;
@@ -566,7 +595,8 @@ $('t-nav').addEventListener('click', (e) => {
   else goTo(go as Parameters<typeof goTo>[0]);
 });
 
-const savePrefs = () => save('theatre', 1, { front, budget, tips, fog, fogSeen, wild, foe, redSeen } satisfies Prefs);
+const savePrefs = () =>
+  save('theatre', 1, { front, budget, tips, fog, fogSeen, wild, foe, redSeen, hidden, scoutSeen } satisfies Prefs);
 /** Points the menu at the game being played, so that what it offers next follows from it. */
 function follow(s: State): void {
   if (isMissionId(s.scenario)) {
@@ -576,6 +606,7 @@ function follow(s: State): void {
     tab = 'attack';
     front = s.scenario;
     foe = s.budget;
+    hidden = !!s.red.hidden;
   } else {
     tab = 'free';
     front = s.scenario;
@@ -591,6 +622,7 @@ function begin(s: State): void {
   read.clear();
   if (fogSeen) for (const x of FOG_STEPS) read.add(x.id);
   if (redSeen) for (const x of RED_STEPS) read.add(x.id);
+  if (scoutSeen) for (const x of SCOUT_STEPS) if (x.id.startsWith('scout')) read.add(x.id);
   savePrefs();
   for (const b of document.querySelectorAll<HTMLElement>('#t-shop .card'))
     b.hidden = !canBuy(s.scenario, b.dataset.unit as UnitType);
@@ -802,6 +834,7 @@ function tryPlace(): void {
   changed();
 }
 
+let knew = 0; // batteries found before this raid
 function go(): void {
   if (mode !== 'playing' || state.phase !== 'plan') return;
   if (state.red && !state.plan.length) {
@@ -813,6 +846,7 @@ function go(): void {
   picked = null;
   striking = false;
   if (small()) $<HTMLDetailsElement>('t-intel').open = false;
+  knew = state.red?.hidden?.found.length ?? 0;
   startRaid(state);
   if (!speed) speed = 1; // left paused in an earlier game
   document.body.dataset.phase = 'raid';
@@ -910,6 +944,35 @@ for (const [i, t] of RAIDERS.entries()) {
   b.addEventListener('click', () => addRaiders(t));
   $('t-force').append(b);
 }
+/** A drone with a camera flies the chosen way, before the raid. */
+function sendScout(): void {
+  if (mode !== 'playing' || !state.red?.hidden) return;
+  if (view.scouting()) return; // one at a time, or the map is hard to follow
+  const why = cantScout(state),
+    f = why ? null : scout(state, route.from, route.city);
+  if (!f) {
+    play('empty');
+    return feed(why ?? 'Pick a launch site and a city', 'bad');
+  }
+  view.scout(f);
+  play('launch');
+  const names = f.finds.map((x) => UNITS[state.units.find((u) => u.id === x.id)!.type].name.toLowerCase());
+  spotted = `${f.lost ? 'Scout shot down' : 'Scout done'}: ${names.length ? `found ${tally(names)}` : 'nothing new. Try another launch site'}`;
+  changed();
+}
+$('t-scout').addEventListener('click', sendScout);
+let spotted = ''; // what the scout in the air will report
+/** The report comes when the scout has flown, not before. */
+function watchScout(): void {
+  if (!spotted || view.scouting()) return;
+  feed(spotted, spotted.includes('found ') && !spotted.includes('nothing') ? 'good' : 'warn');
+  spotted = '';
+  play('thud');
+  dirty = true;
+}
+/** "2 × radar, 1 × medium missiles". */
+const tally = (names: readonly string[]): string =>
+  [...new Set(names)].map((n) => `${names.filter((x) => x === n).length} × ${n}`).join(', ');
 const waveSize = (w: number) => state.plan.reduce((n, g) => n + (g.wave === w ? g.count : 0), 0);
 function orderWave(): void {
   if (mode === 'playing' && sendWave(state)) waveAway();
@@ -935,6 +998,15 @@ function redPanels(): void {
       all = stock(state, t);
     b.setAttribute('aria-disabled', String(!!why)); // it can still be tapped, to hear why not
     b.querySelector('small')!.textContent = all ? `${all - booked(state, t)} of ${all} left` : (why ?? '');
+  }
+  const eye = $('t-scout'),
+    { hidden: veil } = state.red!;
+  eye.hidden = !planning || !veil;
+  if (veil) {
+    const left = document.createElement('small');
+    left.textContent = `−${SCOUT.cost} · ${SCOUT.raid - veil.flown.length} left`;
+    eye.replaceChildren('◉ SCOUT', left);
+    eye.setAttribute('aria-disabled', String(!!cantScout(state)));
   }
   const wave = $('t-wave');
   wave.hidden = planning || next === null;
@@ -981,7 +1053,9 @@ function rebuild(): void {
   route.wave = 1;
   defend(state);
   const names = state.units.filter((u) => !had.has(u.id)).map((u) => UNITS[u.type].name.toLowerCase());
-  const line = [...new Set(names)].map((n) => `${names.filter((x) => x === n).length} × ${n}`).join(', ');
+  if (state.red!.hidden)
+    return feed(names.length ? 'The defender builds again, out of your sight' : 'The defender adds nothing', 'bad');
+  const line = tally(names);
   feed(line ? `The defender adds ${line}` : 'The defender adds nothing', 'bad');
 }
 let chased = false;
@@ -1500,6 +1574,7 @@ addEventListener('keydown', (e) => {
   if (red && /^[1-6]$/.test(key)) addRaiders(RAIDERS[Number(key) - 1]);
   else if (red && key === 'l') setRoute({ from: after(axes(), route.from) });
   else if (red && key === 't') setRoute({ city: after(SCENARIOS[state.scenario].cities, route.city) });
+  else if (red && key === 's') sendScout();
   else if (red && key === 'w') setRoute({ wave: (route.wave % WAVES) + 1 });
   else if (state.red && key === 'n') orderWave();
   else if (state.red && 'fvcrgb'.includes(key))
@@ -1583,8 +1658,11 @@ function react(e: GameEvent): void {
         banner(`RAID ${e.raid} OVER · SHIELD ${shield(state)}% · +${e.income} CREDITS`, 3.6);
         if (e.clean) feed('Nothing got through', good);
         rebuild();
-        if (e.raid === 2 && !redSeen) {
+        if (state.red.hidden && state.red.hidden.found.length > knew)
+          feed(`Batteries found in this raid: ${state.red.hidden.found.length - knew}`, 'good');
+        if (e.raid === 2 && (!redSeen || (state.red.hidden && !scoutSeen))) {
           redSeen = true;
+          scoutSeen ||= !!state.red.hidden;
           savePrefs();
         }
         planPhase();
@@ -1693,15 +1771,15 @@ function endAttack(won: boolean): void {
     seed: state.seed,
     front: state.scenario,
     frontName: SCENARIOS[state.scenario].name,
-    budget: `${state.budget}-red`,
-    budgetName: FOES[state.budget].name,
+    budget: foeKey(state.budget, !!state.red!.hidden),
+    budgetName: FOES[state.budget].name + (state.red!.hidden ? ' · hidden' : ''),
     won,
     raid: state.raid,
     shield: pct,
     down: state.down,
     passed: state.passed,
     shots: state.fired,
-    bonus: FOES[state.budget].bonus,
+    bonus: FOES[state.budget].bonus * (state.red!.hidden ? HIDDEN_BONUS : 1),
   });
   play(won ? 'win' : 'lose');
   const gained = points() - had;
@@ -1791,7 +1869,7 @@ function panels(): void {
       return li;
     }),
   );
-  $('t-wave').hidden = true;
+  $('t-wave').hidden = $('t-scout').hidden = true;
   if (state.red) redPanels();
   else
     $('t-groups').replaceChildren(
@@ -1892,12 +1970,19 @@ function routeHint(): string {
   if (!site) return '';
   if (!state.cities.find((c) => c.id === route.city)?.hp)
     return `${cityName(route.city)} is down already: pick another city`;
-  const key = [state.seed, state.raid, state.units.length, route.from, route.city].join();
+  const eyes = sighted(state),
+    key = [state.seed, state.raid, eyes.length, route.from, route.city].join();
   if (told.key !== key) {
     const { seen } = quietRoute(state, site.from, cityPos(route.city));
     told = {
       key,
-      text: `${site.name} → ${cityName(route.city)}: radars see ${Math.round(seen * 100)}% of the low way in`,
+      text:
+        `${site.name} → ${cityName(route.city)}: ` +
+        (!state.red?.hidden
+          ? `radars see ${Math.round(seen * 100)}% of the low way in`
+          : eyes.some((u) => u.type === 'radar' || u.type === 'aew')
+            ? `the radars found so far see ${Math.round(seen * 100)}% of the low way in`
+            : 'no radar found yet'),
     };
   }
   return told.text;
@@ -1961,6 +2046,7 @@ function frame(now: number): void {
     return;
   }
   coach();
+  watchScout();
   prepareSeats(dt);
   if (mode === 'playing' && state.phase === 'raid' && !tipNow?.hold) {
     advance(dt * speed * (think > 0 ? THINK.pace : PACE));
@@ -2010,6 +2096,7 @@ function openLink(q: URLSearchParams): void {
     const [b, ...more] = (q.get('budget') ?? '').split('-');
     if (isBudget(b) && more.includes('red')) {
       foe = b;
+      hidden = more.includes('hidden');
       goTo('attack');
       preview(readSeed(q.get('seed')) ?? undefined);
       return;
