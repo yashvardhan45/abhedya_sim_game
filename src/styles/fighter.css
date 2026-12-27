@@ -138,6 +138,130 @@ body.duty:has(#f-menu[hidden]) #f-leave {
 body.duty .solo {
   display: none;
 }
+/* what to do now */
+#f-coach {
+  position: fixed;
+  left: 50%;
+  bottom: 25vh; /* on the dashboard, right below the glass */
+  transform: translateX(-50%);
+  max-width: min(560px, 92vw);
+  padding: 8px 18px;
+  text-align: center;
+  pointer-events: none;
+  background: #030712d9;
+  border: 2px solid var(--tone);
+  border-radius: 8px;
+  --tone: #fcee09;
+}
+#f-coach[hidden] {
+  display: none;
+}
+#f-coach b {
+  display: block;
+  font:
+    800 20px Orbitron,
+    sans-serif;
+  color: var(--tone);
+}
+#f-coach span,
+#f-coach small {
+  display: block;
+  font-size: 14px;
+  color: #e2e8f0;
+}
+#f-coach small {
+  font-size: 12px;
+  color: #00f0ff;
+}
+#f-coach :is(span, small):empty {
+  display: none;
+}
+#f-coach[data-tone='wait'] {
+  --tone: #dbe7f3;
+}
+#f-coach[data-tone='fire'] {
+  --tone: #5dff9b;
+}
+#f-coach[data-tone='danger'] {
+  --tone: #ff5a72;
+}
+#f-coach[data-side='left'] b::before {
+  content: '◀ ';
+}
+#f-coach[data-side='right'] b::after {
+  content: ' ▶';
+}
+#f-score {
+  position: fixed;
+  top: calc(48px + env(safe-area-inset-top));
+  width: 100%;
+  text-align: center;
+  white-space: pre;
+  font-size: 15px;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+#f-score.bad {
+  color: #ff5a72;
+}
+#f-keys {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  font-size: 14px;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+#f-keys kbd {
+  padding: 2px 7px;
+  margin-right: 3px;
+  font: inherit;
+  color: #030712;
+  background: #dbe7f3;
+  border-radius: 4px;
+}
+body.touch #f-keys,
+body:has(#f-menu:not([hidden])) :is(#f-keys, #f-coach, #f-score) {
+  display: none;
+}
+#f-touch .now {
+  outline: 4px solid #fff;
+  animation: f-now 0.5s infinite alternate;
+}
+@keyframes f-now {
+  to {
+    outline-color: #fcee09;
+    transform: scale(1.08);
+  }
+}
+#f-skip {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  left: calc(110px + env(safe-area-inset-left));
+  width: auto;
+  height: 44px;
+  padding: 0 14px;
+}
+#f-skip[hidden],
+#f-learn[hidden] {
+  display: none;
+}
+#f-learn.first {
+  color: #030712;
+  background: #fcee09;
+  border-color: #fcee09;
+}
+.yellow {
+  color: #fcee09;
+}
+#f-how .more {
+  color: #94a3b8;
+}
 @media (max-height: 420px) {
   .panel h1 {
     margin: 0 0 4px;
@@ -155,5 +279,38 @@ body.duty .solo {
   }
   #f-touch .flare {
     right: calc(150px + env(safe-area-inset-right));
+  }
+  #f-coach {
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    max-width: 40vw;
+    padding: 5px 10px;
+  }
+  #f-coach b {
+    font-size: 15px;
+  }
+  #f-coach span {
+    font-size: 12px;
+  }
+  #f-score {
+    top: calc(34px + env(safe-area-inset-top));
+    font-size: 13px;
+  }
+}
+@media (max-width: 520px) {
+  /* a phone held upright: above the buttons */
+  #f-coach {
+    bottom: calc(200px + env(safe-area-inset-bottom));
+    width: 92vw;
+  }
+  #f-coach b {
+    font-size: 16px;
+  }
+  #f-banner {
+    top: calc(64px + env(safe-area-inset-top));
+    font-size: 16px;
+  }
+  #f-score {
+    top: calc(92px + env(safe-area-inset-top));
+    font-size: 13px;
   }
 }

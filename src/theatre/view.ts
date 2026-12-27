@@ -130,6 +130,7 @@ export function createView(canvas: HTMLCanvasElement) {
   let light: Light = 'day';
   let home: { x0: number; y0: number; x1: number; y1: number } = { x0: 0, y0: 0, x1: 600, y1: 700 };
   let marks: Mark[] = [];
+  let notes: { pos: Pt; text: string; age: number }[] = []; // what the player did by hand, left on the map for a while
   let salvos: { from: Pt; to: Pt; age: number }[] = []; // our own missiles, on their way to a launch site
   let room: [number, number, number, number] | null = null;
   let own = false; // the player has moved the map since it was last fitted
@@ -207,6 +208,31 @@ export function createView(canvas: HTMLCanvasElement) {
     cam.x += dx;
     cam.y += dy;
     own = true;
+  }
+
+  /** Moves the map, no more than it must, until these places are where no panel covers them; `low` is where a card begins. */
+  function reveal(places: readonly Pt[], low = Infinity): void {
+    if (!places.length) return;
+    const [t, r, b, l] = margins(),
+      pts = places.map(toScreen),
+      shift = (v: number[], from: number, to: number) => {
+        const a = Math.min(...v),
+          z = Math.max(...v);
+        // more than fits: the middle of it goes to the middle
+        if (z - a > to - from) return (from + to) / 2 - (a + z) / 2;
+        return a < from ? from - a : z > to ? to - z : 0;
+      };
+    const dx = shift(
+        pts.map((p) => p.x),
+        l + 30,
+        canvas.clientWidth - r - 30,
+      ),
+      dy = shift(
+        pts.map((p) => p.y),
+        t + 40,
+        Math.min(canvas.clientHeight - b, low) - 40,
+      );
+    if (dx || dy) pan(dx, dy);
   }
 
   function makeRelief(): Relief | null {
@@ -1028,6 +1054,21 @@ export function createView(canvas: HTMLCanvasElement) {
       g.stroke();
       g.globalAlpha = 1;
     }
+    notes = notes.filter((x) => (x.age += dt) < 6);
+    for (const x of notes) {
+      const p = toScreen(x.pos);
+      g.globalAlpha = Math.min(1, 6 - x.age);
+      g.strokeStyle = '#05d5aa';
+      g.lineWidth = 3;
+      g.beginPath();
+      for (const k of [-1, 1]) {
+        g.moveTo(p.x - 7, p.y - 7 * k);
+        g.lineTo(p.x + 7, p.y + 7 * k);
+      }
+      g.stroke();
+      if (x.text) tag(x.text, p.x, p.y + 24, '#05d5aa');
+      g.globalAlpha = 1;
+    }
     g.lineWidth = 1;
   }
 
@@ -1045,6 +1086,7 @@ export function createView(canvas: HTMLCanvasElement) {
     salvo: (from: Pt, to: Pt) => salvos.push({ from, to, age: 0 }),
     zoomAt,
     pan,
+    reveal,
     fit,
     resize,
     /** The middle of the part of the map that no panel covers. */
@@ -1056,6 +1098,8 @@ export function createView(canvas: HTMLCanvasElement) {
     toScreen,
     scale: () => cam.k,
     mark,
+    /** A cross where the player shot something down. */
+    note: (p: Pt, text: string) => notes.push({ pos: { ...p }, text, age: 0 }),
     /** Something was shot down. */
     blast: (p: Pt, type: ThreatType) =>
       mark(

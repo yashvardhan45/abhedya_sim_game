@@ -224,9 +224,10 @@ describe('taking the stick in a raid', () => {
     raidStep(s, 1 / 30);
     expect(airCall(s)!.bogeys).toHaveLength(SORTIE.jets);
   });
-  it('brings back what was shot down and what got by, and sends the patrol home', () => {
+  it('brings back what was shot down and what got by, and keeps the patrol up for the rest of the raid', () => {
     const s = raid(),
       call = airCall(s)!,
+      { left } = s.cap!,
       n = call.bogeys.length,
       before = { down: s.down, passed: s.passed, left: s.threats.length };
     const ev = endSortie(s, call, {
@@ -239,7 +240,8 @@ describe('taking the stick in a raid', () => {
     expect(ev.filter((e) => e.type === 'leak')).toHaveLength(1);
     expect(s).toMatchObject({ down: before.down + n - 1, passed: before.passed + 1, airDown: n - 1 });
     expect(s.threats).toHaveLength(before.left - n);
-    expect(s.cap).toMatchObject({ left: 0, missiles: 2 });
+    expect(s.cap).toMatchObject({ left, missiles: 2 });
+    for (const t of call.bogeys) expect(s.threats).not.toContain(t);
   });
   it('lets the patrol go on when the jet is handed back early, and loses it when it is shot down', () => {
     const s = raid(),
@@ -424,7 +426,7 @@ describe('the controls', () => {
     read();
     expect(input.aim).toBeUndefined();
     dispatchEvent(
-      Object.assign(new MouseEvent('mousemove', { clientX: 500, clientY: 300 }), { movementX: 90, movementY: -40 }),
+      Object.assign(new MouseEvent('mousemove', { clientX: 500, clientY: 300 }), { movementX: 90, movementY: -60 }),
     );
     read();
     expect(input.aim!.x).toBeGreaterThan(0.1);

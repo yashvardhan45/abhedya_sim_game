@@ -33,7 +33,8 @@ One game, on one map. You command the air defence of India's cities against the 
   stop is gone from the map, what gets past you hits the city, and you can go back and forth as often as you like.
 - **Fly the fighter.** Scramble fighters and take command of the lead jet: a cockpit with a head-up display, radar
   and stores screens, radar-guided and heat-seeking missiles, a gun with a lead ring, and flares against what is
-  fired at you. Bogeys you shoot down are gone from the raid; the missiles you used are gone from the patrol.
+  fired at you. Bogeys you shoot down are gone from the raid; the missiles you used are gone from the patrol. A
+  two-minute lesson teaches it, and one line on the screen always says what to do next.
 - **Strike back.** Raids your sensors tracked give their launch sites away. Between raids, spend credits to hit one:
   about a third fewer come from there next time.
 
@@ -228,7 +229,7 @@ src/gunner/           the gun
   main.ts               gun range menu, game loop, HUD, handing back to the map
   gear.ts               upgrades and tracers, and the XP that unlocks them
   bot.ts                perfect-aim player for tests and dev builds
-src/fighter/          the cockpit
+src/fighter/          the cockpit (coach.ts and lesson.ts: what to do next in plain words, and the lesson)
   sim.ts                rules with no graphics: flight, G, radar and heat missiles, gun, flares, enemy jets (seeded)
   ground.ts             height of the ground, shared by the rules and the picture
   scene.ts, cockpit.ts  Babylon.js view: the land, the sky, aircraft, and the cockpit around the pilot

@@ -30,8 +30,10 @@ import {
   type Vec,
 } from './sim';
 import { bot } from './bot';
+import { KEYS, advise, pick, type Hint } from './coach';
 import { createControls } from './controls';
-import { compass, drawHud, drawScreens } from './hud';
+import { compass, drawHud, drawScreens, type Note } from './hud';
+import { createLesson, type Lesson } from './lesson';
 import { REST, createView, type Quality } from './scene';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -45,27 +47,40 @@ const pickOf = (id: string) => $<HTMLSelectElement>(id);
 interface Prefs {
   assist: boolean;
   back: boolean;
-  easy: boolean;
+  gentle: boolean;
+  guide: boolean;
+  arm: boolean;
+  tips: boolean;
   sens: string;
   quality: string;
   /** the first sortie of a raid explains the controls */
-  briefed: boolean;
+  told: boolean;
+  /** the lesson has been flown */
+  taught: boolean;
 }
 const prefs = load<Partial<Prefs>>('fighter', 1, {});
 box('f-assist').checked = prefs.assist ?? true;
 box('f-back').checked = prefs.back ?? false;
-box('f-easy').checked = prefs.easy ?? matchMedia('(pointer: coarse)').matches;
+box('f-easy').checked = prefs.gentle ?? true;
+box('f-guide').checked = prefs.guide ?? true;
+box('f-auto').checked = prefs.arm ?? true;
+box('f-tips').checked = prefs.tips ?? true;
 box('f-sens').value = prefs.sens ?? '1';
 if ([...pickOf('f-quality').options].some((o) => o.value === prefs.quality)) pickOf('f-quality').value = prefs.quality!;
-let briefed = prefs.briefed === true;
+let told = prefs.told === true,
+  taught = prefs.taught === true;
 function savePrefs(): void {
   save('fighter', 1, {
     assist: box('f-assist').checked,
     back: box('f-back').checked,
-    easy: box('f-easy').checked,
+    gentle: box('f-easy').checked,
+    guide: box('f-guide').checked,
+    arm: box('f-auto').checked,
+    tips: box('f-tips').checked,
     sens: box('f-sens').value,
     quality: pickOf('f-quality').value,
-    briefed,
+    told,
+    taught,
   } satisfies Prefs);
 }
 
@@ -88,12 +103,21 @@ let pace = STEP, // the time a frame takes, evened out
   screenAge = 1;
 /** a pause for breath after the fight ends, before going back */
 let leaving = 0;
+let lesson: Lesson | null = null;
+let notes: Note[] = []; // what just happened, written where it happened
+let ownPick: number | null = null; // the target the player has chosen a weapon for: the computer leaves that choice alone
 
 const controls = createControls(canvas, $('f-touch'), {
   playing: () => mode === 'playing',
   toggle: () => (mode === 'playing' ? pause() : mode === 'paused' && resume()),
   confirm: () => $('f-go').click(),
   grab,
+  pixel: () => 1 / (innerHeight / 2 / Math.tan(view.fov() / 2)),
+  tips: () => {
+    box('f-tips').checked = !box('f-tips').checked;
+    savePrefs();
+  },
+  skip: () => lesson?.skip(),
   leave: () => duty && backToMap(),
 });
 
@@ -118,6 +142,8 @@ function showMenu(title: string, text: string, go: string, restart: boolean): vo
   $('f-text').textContent = text;
   $('f-go').textContent = go;
   $('f-restart').hidden = !restart;
+  $('f-learn').hidden = mode === 'paused';
+  $('f-learn').classList.toggle('first', !taught);
   menu.hidden = false;
   $('f-go').focus();
 }
@@ -140,12 +166,13 @@ function grab(): void {
 const landPick = () => (duty ? duty.land : (pickOf('f-land').value as Land));
 const timePick = () => (duty ? duty.time : (pickOf('f-time').value as Sortie['time']));
 /** Sets up the fight and the world around it, without starting it. */
-function prepare(): void {
+function prepare(learn = false): void {
   state = newSortie(duty?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1, {
-    bogeys: duty?.bogeys ?? (pickOf('f-who').value.split(',') as BogeyType[]),
+    bogeys: learn ? [] : (duty?.bogeys ?? (pickOf('f-who').value.split(',') as BogeyType[])),
     land: landPick(),
     raid: duty?.raid ?? 2,
-    missiles: duty?.arms ?? 8,
+    missiles: learn ? 8 : (duty?.arms ?? 8),
+    drill: learn,
     relaxed: box('f-easy').checked,
     rain: duty?.rain,
     jammed: duty?.jammed,
@@ -155,6 +182,34 @@ function prepare(): void {
   controls.reset();
   strain = 0;
   leaving = 0;
+  notes = [];
+  ownPick = null;
+  lesson = learn ? createLesson(state) : null;
+}
+function learn(): void {
+  prepare(true);
+  mode = 'ready';
+  $('f-feed').textContent = '';
+  savePrefs();
+  banner('', 0);
+  resume();
+}
+/** The lesson is flown: back to the menu, or to the sortie that has been waiting. */
+function learned(): void {
+  taught = true;
+  savePrefs();
+  release();
+  play('win');
+  lesson = null;
+  mode = 'ready';
+  if (duty) return brief(duty, 'YOU CAN FLY');
+  pickOf('f-who').value = 'jet';
+  showMenu(
+    'YOU CAN FLY',
+    'Turn, climb, shoot, dodge: that is all of it. Now try one enemy jet. The yellow line goes on helping you.',
+    '▶ FLY AGAINST A JET',
+    false,
+  );
 }
 function start(): void {
   prepare();
@@ -162,7 +217,7 @@ function start(): void {
   $('f-feed').textContent = '';
   savePrefs();
   const n = state.bogeys.length;
-  banner(duty ? `${n} BOGEY${n > 1 ? 'S' : ''} AHEAD · DEFEND ${duty.place.toUpperCase()}` : 'WEAPONS FREE', 3);
+  banner(duty ? `${n} ENEM${n > 1 ? 'IES' : 'Y'} AHEAD · DEFEND ${duty.place.toUpperCase()}` : 'WEAPONS FREE', 3);
   if (duty?.jammed) feed('Jamming: radar missiles need longer to lock on', true);
   if (duty?.rain) feed('Rain: heat seekers see less far', true);
   play('alarm');
@@ -178,6 +233,7 @@ function pause(): void {
   if (state.over) return;
   mode = 'paused';
   release();
+  if (lesson) return showMenu('PAUSED', 'The lesson waits.', '▶ RESUME', true);
   showMenu(
     'PAUSED',
     duty
@@ -190,7 +246,7 @@ function pause(): void {
 function backToMap(): void {
   if (!duty) return;
   if (mode === 'playing') release();
-  const fought = mode !== 'ready',
+  const fought = mode !== 'ready' && !lesson,
     place = (ids: number[]) => (fought ? ids.map((id) => id - 1) : []);
   const news: AirDone = {
     abhedya: 'air-done',
@@ -201,7 +257,7 @@ function backToMap(): void {
     arms: fought ? state.arms.radar + state.arms.heat : duty.arms,
     muted: isMuted(),
   };
-  duty = null;
+  duty = lesson = null;
   mode = 'ready';
   menu.hidden = true;
   tellMap(news);
@@ -212,13 +268,17 @@ function takeOver(d: Sortie): void {
   mode = 'ready';
   box('f-mute').checked = isMuted();
   view.resize();
-  $('f-kicker').textContent = `RAID ${d.raid} · ${d.bogeys.length} BOGEY${d.bogeys.length > 1 ? 'S' : ''}`;
-  if (briefed) return start();
-  briefed = true;
+  $('f-kicker').textContent = `RAID ${d.raid} · ${d.bogeys.length} ENEM${d.bogeys.length > 1 ? 'IES' : 'Y'}`;
+  if (told) return start();
+  told = true;
   prepare();
+  brief(d);
+}
+function brief(d: Sortie, title = `DEFEND ${d.place.toUpperCase()}`): void {
+  const n = d.bogeys.length;
   showMenu(
-    `DEFEND ${d.place.toUpperCase()}`,
-    'You have the jet. Whatever you shoot down is gone from the map; whatever gets past you hits the city. The raid waits.',
+    title,
+    `${n === 1 ? 'One enemy is' : `${n} enemies are`} ahead. What you shoot down is gone from the map, what gets past you hits ${d.place}. Others in the raid may still be on their way. The raid waits while you fly.`,
     '▶ TAKE THE STICK',
     true,
   );
@@ -237,6 +297,7 @@ function finish(): void {
 }
 
 // ---------- what happened in a step ----------
+const note = (pos: Vec, text: string, color: string) => notes.push({ pos: { ...pos }, text, color, age: 0 });
 const zero = { x: 0, y: 0, z: 0 };
 function react(e: GameEvent): void {
   const x = (p: Vec) => 500 + 450 * dot(unit(sub(p, state.pos)), right(state)),
@@ -248,10 +309,10 @@ function react(e: GameEvent): void {
       break;
     case 'launch':
       play(e.mine ? 'launchBig' : 'launch', { x: 500 });
-      if (e.mine) feed(e.kind === 'radar' ? 'FOX THREE: radar missile away' : 'FOX TWO: heat seeker away');
+      if (e.mine) feed(e.kind === 'radar' ? 'Radar missile fired' : 'Heat seeker fired');
       break;
     case 'incoming':
-      feed('Missile launched at you!', true);
+      banner('MISSILE FIRED AT YOU', 1.6, true);
       play('alarm');
       break;
     case 'locked':
@@ -259,21 +320,31 @@ function react(e: GameEvent): void {
       break;
     case 'hit':
       view.spark(e.pos);
+      play('click');
+      note(e.pos, 'HIT', '#ffffff');
       break;
     case 'kill':
       view.burst(e.pos, e.bogey, e.vel);
       play(e.bogey === 'jet' ? 'killBig' : 'kill', { x: x(e.pos), vol: vol(e.pos) });
-      banner(e.bogey === 'decoy' ? 'ONLY A DECOY' : `SPLASH ONE · ${state.bogeys.filter((b) => b.hp > 0).length} LEFT`);
-      feed(`${SPECS[e.bogey].name} shot down`);
+      note(e.pos, `✕ ${SPECS[e.bogey].name} DOWN`, '#5dff9b');
+      if (!lesson) {
+        const left = state.bogeys.filter((b) => b.hp > 0).length;
+        banner(
+          e.bogey === 'decoy'
+            ? 'IT WAS ONLY A DECOY'
+            : `YOU SHOT DOWN A ${SPECS[e.bogey].name}${left ? ` · ${left} LEFT` : ''}`,
+        );
+      }
       break;
     case 'miss':
       if (len(sub(e.pos, state.pos)) < 6000) view.burst(e.pos, 'missile');
-      feed(e.mine ? 'Your missile missed' : 'You shook the missile off', e.mine);
+      if (lesson && !e.mine) break; // the lesson says it
+      banner(e.mine ? 'YOUR MISSILE MISSED' : 'YOU DODGED IT', 2, e.mine);
       break;
     case 'hurt':
       play(e.by === 'gun' ? 'thud' : 'damage', { x: 500 });
       view.shake(e.by === 'gun' ? 0.8 : 3);
-      feed(e.by === 'gun' ? 'Gun hits on you!' : 'You are hit!', true);
+      if (!lesson) banner(`YOU ARE HIT · ${Math.max(0, Math.round(state.hp))}% LEFT`, 2, true);
       break;
     case 'flare':
       view.flare(e.pos, e.vel);
@@ -288,11 +359,15 @@ function react(e: GameEvent): void {
       if (state.weapon === 'gun') feed('Gun empty', true);
       else if (!state.arms[state.weapon])
         feed(state.weapon === 'heat' ? 'No heat seekers left' : 'No radar missiles left', true);
-      else if (!locked(state)) feed(state.lock ? 'Wait for SHOOT' : 'No target: point the nose at a box', true);
+      else if (!locked(state))
+        feed(state.lock ? 'Not yet: wait until it says SHOOT' : 'Nothing ahead to shoot at', true);
+      break;
+    case 'busy':
+      feed('Your missile is still on its way');
       break;
     case 'over':
       banner(
-        e.lost ? 'EJECTED · YOU ARE SAFE' : e.won ? 'SKY CLEAR' : `${state.passed.length} GOT THROUGH`,
+        e.lost ? 'SHOT DOWN · YOU EJECTED SAFELY' : e.won ? 'ALL SHOT DOWN' : `${state.passed.length} GOT THROUGH`,
         9,
         e.lost || !e.won,
       );
@@ -339,7 +414,8 @@ $('f-full').addEventListener('click', () => {
   else void document.documentElement.requestFullscreen().catch(() => {});
 });
 $('f-go').addEventListener('click', () => (mode === 'paused' ? resume() : start()));
-$('f-restart').addEventListener('click', () => (duty ? backToMap() : start()));
+$('f-learn').addEventListener('click', learn);
+$('f-restart').addEventListener('click', () => (duty ? backToMap() : lesson ? learn() : start()));
 $('f-exit').addEventListener('click', () => tellMap({ abhedya: 'gun-exit', muted: isMuted() }));
 $('f-leave').addEventListener('click', backToMap);
 box('f-mute').checked = isMuted();
@@ -352,10 +428,24 @@ function tick(dt: number): void {
     Object.assign(input, { gun: false, launch: false, flare: false, next: false, weapon: undefined }, bot(state));
   else {
     const help = box('f-assist').checked;
-    controls.read(input, dt, box('f-back').checked, Number(box('f-sens').value), help ? state : null);
+    controls.read(
+      input,
+      dt,
+      box('f-back').checked,
+      Number(box('f-sens').value),
+      help ? state : null,
+      box('f-guide').checked,
+      box('f-auto').checked ? state : null,
+    );
+    if (input.weapon) ownPick = state.lock?.id ?? 0;
+    if (ownPick !== null && ownPick !== (state.lock?.id ?? 0)) ownPick = null;
+    if (lesson?.weapon) input.weapon = lesson.weapon;
+    else if (box('f-auto').checked && ownPick === null) input.weapon = pick(state);
   }
   input.assist = auto || box('f-assist').checked;
-  for (const e of step(state, input, dt)) react(e);
+  const events = step(state, input, dt);
+  for (const e of events) react(e);
+  lesson?.step(events, dt);
   controls.setWeapon(state.weapon);
 }
 
@@ -381,8 +471,56 @@ function turnHead(dt: number): void {
   head.pitch += (pitch - head.pitch) * k;
 }
 
+/** Writes only what has changed: this runs every frame. */
+function put(id: string, text: string): void {
+  const el = $(id);
+  if (el.textContent !== text) el.textContent = text;
+}
+/** The one line that says what to do now, and the score. */
+let shown = '',
+  shownFor = 0;
+let hint: Hint | null = null;
+function coach(dt: number): void {
+  const keys = KEYS[controls.device],
+    steer = { mouse: 'Move the mouse', touch: 'Put your left thumb down and slide it', pad: 'Push the left stick' }[
+      controls.device
+    ];
+  const next = state.over
+    ? null
+    : lesson
+      ? lesson.hint(keys, steer)
+      : box('f-tips').checked
+        ? advise(state, keys)
+        : null;
+  // a line stays long enough to be read, unless something more pressing comes up
+  shownFor += dt;
+  const kind = next ? next.text.replace(/[\d.]+/g, '') : '';
+  if (kind === shown || shownFor > 0.5 || next?.act || next?.tone === 'danger') {
+    if (kind !== shown) shownFor = 0;
+    shown = kind;
+    hint = next;
+  }
+  const box_ = $('f-coach');
+  box_.hidden = !hint;
+  if (hint) {
+    put('f-say', hint.text);
+    put('f-more', hint.more ?? '');
+    box_.dataset.tone = hint.tone;
+    box_.dataset.side = hint.side ?? '';
+  }
+  put('f-part', lesson && !lesson.over ? `LESSON ${lesson.at + 1} OF ${lesson.total}` : '');
+  $('f-skip').hidden = !lesson;
+  for (const act of ['fire', 'flare'])
+    document.querySelector(`[data-act="${act}"]`)!.classList.toggle('now', hint?.act === act);
+  const n = state.bogeys.length;
+  put('f-score', lesson ? '' : `✕ ${state.down.length} DOWN   ◇ ${n} LEFT   ♥ ${Math.max(0, Math.round(state.hp))}%`);
+  $('f-score').classList.toggle('bad', state.hp <= 50);
+}
+
 function draw(dt: number): void {
   clock += dt;
+  coach(dt);
+  notes = notes.filter((x) => (x.age += dt) < 2.6);
   turnHead(dt);
   view.sync(state, input, controls.head, dt);
   // a hard turn drains the blood from the head after a while, and it comes back slowly
@@ -399,6 +537,8 @@ function draw(dt: number): void {
     place: duty?.place ?? 'base',
     stick: controls.touch || input.assist ? null : { x: input.roll, y: input.pitch },
     aim: controls.aim,
+    notes,
+    coached: !!hint,
     strain,
     time: clock,
   });
@@ -430,7 +570,8 @@ view.engine.runRenderLoop(() => {
     watchSpeed(dt);
     const n = Math.max(1, Math.round(dt / STEP));
     for (let i = 0; i < n && !state.over; i++) tick(dt / n);
-    if (state.over && (leaving -= dt) <= 0) finish();
+    if (lesson?.over) learned();
+    else if (state.over && (leaving -= dt) <= 0) finish();
     if ((bannerLeft -= dt) <= 0) $('f-banner').textContent = '';
     const m = threat(state);
     setCockpit({
@@ -446,6 +587,7 @@ view.engine.runRenderLoop(() => {
 addEventListener('resize', () => view.resize());
 
 applyQuality();
+$('f-learn').classList.toggle('first', !taught);
 if (standby) {
   document.body.classList.add('duty');
   menu.hidden = true;
@@ -480,6 +622,13 @@ if (import.meta.env.DEV)
         return mode;
       },
       start,
+      learn,
+      get lesson() {
+        return lesson;
+      },
+      get hint() {
+        return hint;
+      },
       pause,
       resume,
       backToMap,

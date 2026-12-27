@@ -1053,7 +1053,8 @@ function ask(next: NonNullable<typeof alert>): void {
   const spot = next.kind === 'gun' ? cityPos(next.city) : state.cap?.at,
     p = spot && view.toScreen(spot),
     top = $('t-alert').getBoundingClientRect().top;
-  if (p && p.y > top - 50) view.pan(0, top - 50 - p.y);
+  if (next.kind === 'air') view.reveal([...(spot ? [spot] : []), ...sortie!.bogeys.map((t) => t.pos)], top);
+  else if (p && p.y > top - 50) view.pan(0, top - 50 - p.y);
 }
 /** Looks for a fight the player could take over, and says so once for each city and each patrol. */
 function watchHands(): void {
@@ -1070,6 +1071,7 @@ function watchHands(): void {
   if (alert && !(alert.kind === 'air' ? sortie : offers.some((o) => o.city === (alert as { city: string }).city)))
     closeAlert();
   if (alert && think > 0) return; // one at a time
+  if (!alert && think > 1.5) return; // just back from a fight: first the result
   if (sortie && !askedAir) {
     askedAir = true;
     return ask({ kind: 'air' });
@@ -1109,8 +1111,12 @@ function alertCard(): void {
     leave.textContent = 'LEAVE IT TO THE CREWS';
   } else {
     const n = sortie?.bogeys.length ?? 0;
-    text('t-alert-title', `FIGHTERS AIRBORNE · ${n} BOGEY${n === 1 ? '' : 'S'} AHEAD`);
-    text('t-alert-text', 'Take command of the lead jet? The raid waits for you.');
+    text('t-alert-title', `YOUR FIGHTERS ARE UP · ${n} ENEM${n === 1 ? 'Y' : 'IES'} IN REACH`);
+    const rest = state.threats.length - n;
+    text(
+      't-alert-text',
+      `Fly the lead jet yourself? The raid waits for you.${rest > 0 && !state.fog ? ` ${rest} other${rest > 1 ? 's are' : ' is'} still too far away.` : ''}`,
+    );
     leave.textContent = 'LEAVE IT TO THE PILOTS';
   }
 }
@@ -1253,22 +1259,35 @@ function comeBack(result: () => GameEvent[], said = ''): void {
   dirty = true;
   let hurt = 0,
     where = '';
-  const events = result();
+  const events = result(),
+    crosses: Pt[] = [];
+  if (events.length) think = 5; // slow motion, to take in what has changed
+  if ('air' in fight && events.length) askedAir = false; // ask again when more of them come near
   fight = null;
   for (const e of events) {
-    if (e.type === 'kill') view.blast(e.pos, e.threat);
-    else if (e.type === 'leak') {
+    if (e.type === 'kill') {
+      view.blast(e.pos, e.threat);
+      // crosses close together share one label
+      view.note(e.pos, crosses.some((p) => far(p, e.pos) < 40) ? '' : 'YOU SHOT THIS DOWN');
+      crosses.push(e.pos);
+    } else if (e.type === 'leak') {
       view.mark(e.pos, '#ff2a6d', 34);
       hurt += e.damage;
       where = cityName(e.city);
     }
   }
+  view.reveal(events.flatMap((e) => (e.type === 'kill' ? [e.pos] : []))); // the fight may have been off the screen
   if (events.length) play(hurt ? 'leakBig' : 'kill', { x: 500 });
   if (hurt) feed(`${where} hit −${hurt}%`, 'bad');
-  if (said) banner(said);
+  if (said) banner(said + others(), 6);
+}
+/** The ones the player did not meet are still coming: without a word they would look like the ones just shot down. */
+function others(): string {
+  const n = state.threats.length;
+  return !n ? '' : state.fog ? ' · OTHERS STILL COMING' : ` · ${n} OTHER${n > 1 ? 'S' : ''} STILL COMING`;
 }
 const score = (down: number, passed: number) =>
-  down || passed ? `YOU STOPPED ${down}${passed ? ` · ${passed} GOT THROUGH` : ''}` : '';
+  down || passed ? `YOU SHOT DOWN ${down}${passed ? ` · ${passed} GOT THROUGH` : ''}` : '';
 $('t-take').addEventListener('click', () => takeOver('aa'));
 $('t-kit').addEventListener('click', () => takeOver('cuav'));
 $('t-gun-back').addEventListener('click', () => (mode === 'range' ? leaveRange() : comeBack(() => [])));

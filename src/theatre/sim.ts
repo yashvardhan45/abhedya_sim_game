@@ -1388,7 +1388,7 @@ export interface SortieResult {
   lost: boolean;
   missiles: number;
 }
-/** Brings the sortie back to the map. A fight flown to its end sends the patrol home; handed back early, it stays. */
+/** Brings the sortie back to the map. The patrol stays up while it has missiles and fuel: more may be on the way. */
 export function endSortie(s: State, call: AirCall, r: SortieResult): GameEvent[] {
   if (s.phase !== 'raid') return [];
   const pick = (list: number[]) => call.bogeys.filter((_, i) => list.includes(i)),
@@ -1396,10 +1396,7 @@ export function endSortie(s: State, call: AirCall, r: SortieResult): GameEvent[]
     through = pick(r.passed).filter((t) => !stopped.includes(t));
   s.airDown += stopped.filter((t) => t.type !== 'decoy').length;
   if (r.lost) s.cap = null;
-  else if (s.cap) {
-    s.cap.missiles = Math.min(s.cap.missiles, r.missiles);
-    if (stopped.length + through.length === call.bogeys.length) s.cap.left = 0;
-  }
+  else if (s.cap) s.cap.missiles = Math.min(s.cap.missiles, r.missiles);
   return settle(s, stopped, through);
 }
 

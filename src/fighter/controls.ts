@@ -1,6 +1,7 @@
 // Flying with a mouse, a keyboard, a thumb or a gamepad. read() turns it all into the input the rules understand.
 import { stick as curve } from '../gunner/controls';
-import { WEAPONS, bearing, wrap, type Input, type State, type Vec, type Weapon } from './sim';
+import { pace, target } from './coach';
+import { WEAPONS, bearing, mark, nose, sub, unit, wrap, type Input, type State, type Vec, type Weapon } from './sim';
 
 export interface Handlers {
   playing(): boolean;
@@ -8,10 +9,18 @@ export interface Handlers {
   confirm(): void;
   /** takes hold of the mouse */
   grab(): void;
+  /** how many radians one pixel in the middle of the view is */
+  pixel?(): number;
+  /** shows or hides the instructions, and goes on to the next part of the lesson */
+  tips?(): void;
+  skip?(): void;
   /** back to the map */
   leave(): void;
 }
 const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, l3: 10, r3: 11 };
+
+/** Aiming help: how near the ring or the nose must be to a target, and how little the stick may be held over. */
+const CATCH = { ring: 0.1, nose: 0.24, stick: 0.12, turn: 0.35 };
 
 export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Handlers) {
   const keys = new Set<string>();
@@ -19,6 +28,9 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   const mouse = { x: 0, y: 0 }; // moved since the last step
   const edge = { x: 0, y: 0 }; // where a mouse that could not be caught pushes against the side of the window
   let aim: { yaw: number; pitch: number } | null = null; // with flying help, the mouse points where to fly
+  let still = 0; // seconds since the mouse last moved
+  let was = 0; // the course a step ago
+  let caught = false; // the ring is on a target
   const arrows = { x: 0, y: 0 }; // keys move the stick smoothly rather than at once
   const head = { yaw: 0, pitch: 0 };
   let throttle = 0.8;
@@ -31,6 +43,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   let touch = matchMedia('(pointer: coarse)').matches;
   let padBefore: boolean[] = [];
   let padOn = false;
+  let padLast = false; // the gamepad was used last, so the hints name its buttons
   const setTouch = (v: boolean) => {
     touch = v;
     document.body.classList.toggle('touch', v);
@@ -57,6 +70,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   // ---------- mouse ----------
   addEventListener('mousemove', (e) => {
     if (!on.playing() || touch) return;
+    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) padLast = false;
     if (Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return; // some browsers report wild jumps
     if (looking) return turnHead(e.movementX * 0.0032, -e.movementY * 0.0032);
     const push = (at: number, size: number) => (at < size * 0.04 ? -1 : at > size * 0.96 ? 1 : 0),
@@ -101,10 +115,13 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
       if (e.code === 'KeyQ') cycle();
       if (e.code === 'KeyV') follow = !follow;
       if (e.code === 'KeyG' || e.code === 'KeyM') return on.leave();
+      if (e.code === 'KeyH') on.tips?.();
+      if (e.code === 'KeyN') on.skip?.();
       const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
       if (n >= 0) once.weapon = WEAPONS[n];
     }
     keys.add(e.code);
+    padLast = false;
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
 
@@ -116,7 +133,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   }
   const fingers = new Map<number, Finger>();
   let base: { x: number; y: number } | null = null;
-  const REACH = () => Math.min(80, innerHeight * 0.2);
+  const REACH = () => Math.min(96, innerHeight * 0.24);
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') return setTouch(false); // a laptop with a touch screen has both
     e.preventDefault();
@@ -173,6 +190,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     else if (act === 'next') once.next = true;
     else if (act === 'arm') cycle();
     else if (act === 'look') follow = !follow;
+    else if (act === 'skip') on.skip?.();
   });
 
   // ---------- gamepad ----------
@@ -182,6 +200,8 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     const now = p ? p.buttons.map((b) => b.pressed || b.value > 0.4) : [],
       hit = (i: number) => now[i] && !padBefore[i];
     padOn = false;
+    padGas = 0;
+    if (now.some(Boolean)) padLast = true;
     if (p) {
       if (hit(PAD.start)) on.toggle();
       else if (!on.playing() && hit(PAD.a)) on.confirm();
@@ -191,7 +211,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
         if (x || y) {
           stick.x = x;
           stick.y = y;
-          padOn = true;
+          padOn = padLast = true;
         } else if (padWas) stick.x = stick.y = 0;
         const lx = curve(p.axes[2]),
           ly = curve(p.axes[3]);
@@ -201,8 +221,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
         if (hit(PAD.y)) once.next = true;
         if (hit(PAD.lt)) cycle();
         if (hit(PAD.r3)) follow = !follow;
-        if (now[PAD.rb]) throttle = Math.min(1, throttle + 0.7 * dt);
-        if (now[PAD.lb]) throttle = Math.max(0, throttle - 0.7 * dt);
+        padGas = (now[PAD.rb] ? 1 : 0) - (now[PAD.lb] ? 1 : 0);
       }
     }
     padWas = padOn;
@@ -210,12 +229,16 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     padBefore = now;
   }
   let padWas = false;
+  let padGas = 0; // the shoulder buttons: faster or slower
 
   return {
     pollPad,
     head,
     get touch() {
       return touch;
+    },
+    get device(): 'mouse' | 'touch' | 'pad' {
+      return padLast ? 'pad' : touch ? 'touch' : 'mouse';
     },
     /** what the head should turn to when it follows the target */
     get follow() {
@@ -239,27 +262,67 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
       return throttle;
     },
     /** `back`: pulling back climbs, as on a real stick. With `helped`, the aircraft whose flying help is on, the mouse
-     *  points where to fly; without it, the mouse holds the stick. */
-    read(input: Input, dt: number, back: boolean, sens: number, helped: State | null = null): void {
-      if (keys.has('KeyW')) throttle = Math.min(1, throttle + 0.6 * dt);
-      if (keys.has('KeyS')) throttle = Math.max(0, throttle - 0.6 * dt);
+     *  points where to fly; without it, the mouse holds the stick. `guide`: near a target, the nose finds it by itself.
+     *  `cruise`: the computer looks after the speed whenever the player does not. */
+    read(
+      input: Input,
+      dt: number,
+      back: boolean,
+      sens: number,
+      helped: State | null = null,
+      guide = false,
+      cruise: State | null = null,
+    ): void {
+      const more = keys.has('KeyW') || padGas > 0,
+        less = keys.has('KeyS') || padGas < 0,
+        own = [...fingers.values()].some((f) => f.use === 'gas');
+      if (more || less) throttle = Math.max(0, Math.min(1, throttle + (more ? 0.9 : -0.9) * dt));
+      else if (cruise && !own) throttle += Math.max(-dt, Math.min(dt, pace(cruise) - throttle)); // the computer's choice
       const want = {
         x: (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0),
         y: (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0),
       };
-      for (const k of ['x', 'y'] as const) arrows[k] += (want[k] - arrows[k]) * Math.min(1, dt * 5);
+      // a tap is a nudge; only a key that stays down goes all the way
+      for (const k of ['x', 'y'] as const) {
+        const by = want[k] - arrows[k],
+          most = (want[k] && want[k] * arrows[k] >= 0 ? 1.3 : 6) * dt;
+        arrows[k] += Math.max(-most, Math.min(most, by));
+      }
+      const near = helped && guide ? target(helped) : null,
+        goal = helped && near ? (mark(helped) ?? unit(sub(near.pos, helped.pos))) : null;
       if (!document.pointerLockElement && !touch) {
         mouse.x += edge.x * 500 * dt;
         mouse.y += edge.y * 500 * dt;
       }
       if (helped && !touch && !padOn) {
         const { dir } = helped,
-          path = Math.asin(Math.max(-1, Math.min(1, dir.y)));
+          path = Math.asin(Math.max(-1, Math.min(1, dir.y))),
+          px = on.pixel?.() ?? 0.0012; // the ring moves just as far as a mouse pointer would
+        still = mouse.x || mouse.y ? 0 : still + dt;
+        const now = bearing(dir),
+          // held far over to the side, the ring goes round with the jet, so that it keeps turning
+          round = aim && Math.abs(wrap(aim.yaw - was)) > CATCH.turn;
+        if (aim && round && !caught) aim.yaw += wrap(now - was);
+        was = now;
         if (want.x || want.y) aim = null;
         else if (mouse.x || mouse.y) {
           aim ??= { yaw: bearing(dir), pitch: path };
-          aim.yaw += mouse.x * 0.0019 * sens;
-          aim.pitch += mouse.y * 0.0019 * sens * (back ? 1 : -1);
+          aim.yaw += mouse.x * px * sens;
+          aim.pitch += mouse.y * px * sens * (back ? 1 : -1);
+        }
+        // left alone, it comes back to level flight by itself
+        if (aim && still > 0.8) aim.pitch *= Math.exp(-dt * 0.4);
+        caught = false;
+        if (aim && goal && still > 0.1) {
+          // the ring slides onto a target close to it, and stays on it
+          const dx = wrap(bearing(goal) - aim.yaw),
+            dy = Math.asin(goal.y) - aim.pitch;
+          caught = Math.hypot(dx, dy) < CATCH.ring;
+          if (caught) {
+            const k = Math.min(1, dt * 7);
+            aim.yaw += dx * k;
+            aim.pitch += dy * k;
+          }
         }
         if (aim) {
           // never so far off that it leaves the view
@@ -282,12 +345,17 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
         stick.y *= d;
       }
       // a thumb is coarse: the middle of its circle is gentler than the edge
-      const soft = (v: number) => Math.sign(v) * Math.min(1, Math.abs(v) * sens) ** (touch ? 1.4 : 1.15);
+      const soft = (v: number) => Math.sign(v) * Math.min(1, Math.abs(v) * sens) ** (touch ? 1.7 : 1.3);
       const y = soft(stick.y) + arrows.y;
       input.roll = Math.max(-1, Math.min(1, soft(stick.x) + arrows.x));
       input.pitch = Math.max(-1, Math.min(1, back ? -y : y));
       input.throttle = throttle;
       input.aim = this.aim ?? undefined;
+      if (goal && helped && !input.aim && Math.hypot(input.roll, input.pitch) < CATCH.stick) {
+        // let go near a target, and the nose goes on to it
+        const n = nose(helped);
+        if (n.x * goal.x + n.y * goal.y + n.z * goal.z > Math.cos(CATCH.nose)) input.aim = goal;
+      }
       input.gun = fire || padFire || keys.has('Space');
       input.launch = once.launch;
       input.flare = once.flare;

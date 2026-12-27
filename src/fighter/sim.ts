@@ -21,6 +21,8 @@ export interface Setup {
   missiles: number;
   /** gentler enemies */
   relaxed?: boolean;
+  /** a lesson: nobody gets hurt, nobody gets through, and it goes on until the lesson ends it */
+  drill?: boolean;
   /** monsoon: heat seekers see less far */
   rain?: boolean;
   /** the raid is jamming: radar missiles take longer to lock on */
@@ -133,6 +135,7 @@ export type GameEvent =
   | { type: 'flare'; pos: Vec; vel: Vec }
   | { type: 'locked' }
   | { type: 'empty' }
+  | { type: 'busy' }
   | { type: 'over'; won: boolean; lost: boolean };
 
 export interface Input {
@@ -172,6 +175,8 @@ export interface State {
   hold: number;
   /** the ground-collision system has the stick */
   saved: boolean;
+  /** flying help breaks across an enemy missile: to which side, for how long, and flares still to drop */
+  dodge: { side: number; left: number; drops: number } | null;
   weapon: Weapon;
   arms: { radar: number; heat: number };
   rounds: number;
@@ -251,6 +256,7 @@ export function newSortie(seed: number, setup: Setup): State {
       rolling: 0,
       hold: 0,
       saved: false,
+      dodge: null,
       weapon: setup.missiles > heat ? 'radar' : heat ? 'heat' : 'gun',
       arms: { radar: setup.missiles - heat, heat },
       rounds: JET.rounds,
@@ -276,26 +282,32 @@ export function newSortie(seed: number, setup: Setup): State {
       spec = SPECS[type],
       off = (n % 2 ? 1 : -1) * Math.floor(n / 2) * (type === 'jet' ? 1400 : 700) + between(s, -900, 900),
       z = spec.from + (n - 1) * (type === 'drone' ? 450 : 900) + between(s, 0, 900);
-    s.bogeys.push({
-      id: s.nextId++,
-      type,
-      pos: { x: off, y: surface(setup.land, off, z) + level(type, n), z },
-      dir: { x: 0, y: 0, z: -1 },
-      speed: spec.speed,
-      hp: spec.hp,
-      bank: 0,
-      mind: 'in',
-      mindLeft: 0,
-      side: rand(s) < 0.5 ? 1 : -1,
-      fights: 0,
-      lock: 0,
-      arms: 2,
-      flares: 4,
-      phase: rand(s) * 6.28,
-      off,
-    });
+    spawn(s, type, { x: off, y: surface(setup.land, off, z) + level(type, n), z });
   }
   return s;
+}
+/** Puts an enemy in the air, on its way to the city. */
+export function spawn(s: State, type: BogeyType, pos: Vec): Bogey {
+  const b: Bogey = {
+    id: s.nextId++,
+    type,
+    pos,
+    dir: { x: 0, y: 0, z: -1 },
+    speed: SPECS[type].speed,
+    hp: SPECS[type].hp,
+    bank: 0,
+    mind: 'in',
+    mindLeft: 0,
+    side: rand(s) < 0.5 ? 1 : -1,
+    fights: 0,
+    lock: 0,
+    arms: 2,
+    flares: 4,
+    phase: rand(s) * 6.28,
+    off: pos.x,
+  };
+  s.bogeys.push(b);
+  return b;
 }
 const level = (type: BogeyType, n: number) =>
   type === 'jet' ? 2600 + n * 250 : type === 'drone' ? 620 + (n % 3) * 90 : 170;
@@ -327,7 +339,7 @@ function lowest(s: State): number {
   return Math.min(low, 0.9);
 }
 /** Flying help: how far it leans, climbs and dives. Never past the vertical, where up and down would change places. */
-const HELP = { lean: 1.43, climb: 1.05, dive: 1.1, roll: 2.6 };
+const HELP = { lean: 1.43, climb: 1.05, dive: 1.1, roll: 2.1 };
 /** Which way a direction goes over the ground: 0 is north, clockwise. */
 export const bearing = (v: Vec) => Math.atan2(v.x, v.z);
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -356,6 +368,10 @@ function fly(s: State, input: Input, dt: number): void {
       lean = 0;
       want = pullFor(path < Math.max(0.3, low + 0.15) ? 0.3 : 0);
       s.hold = Math.max(0, path);
+    } else if (s.dodge) {
+      lean = s.dodge.side * HELP.lean;
+      want = pullFor(0) + 1.5;
+      s.hold = path;
     } else if (input.aim) {
       const off = wrap(bearing(input.aim) - bearing(s.dir)),
         rise = Math.asin(clamp(input.aim.y, -1, 1)) - path - alpha({ g: Math.cos(path), speed: s.speed });
@@ -370,11 +386,11 @@ function fly(s: State, input: Input, dt: number): void {
       lean = roll * HELP.lean;
       slide = roll * 7 * (1 - Math.abs(roll) * 0.6);
       if (Math.abs(pitch) > 0.04) {
-        want = pullFor(0) + pitch * (pitch > 0 ? 7.5 : 3.6);
+        want = pullFor(0) + pitch * (pitch > 0 ? 5.5 : 3);
         s.hold = path;
       } else {
         // hands off: it keeps its path, and comes back to level little by little
-        s.hold *= Math.exp(-dt * 0.12);
+        s.hold *= Math.exp(-dt * 0.3);
         want = pullFor(clamp((s.hold - path) * 1.5, -0.12, 0.12));
       }
     }
@@ -567,6 +583,9 @@ export function inSight(s: State, weapon: Weapon = s.weapon): Bogey[] {
 /** Ready to launch: held on the target long enough, and something left to launch. */
 export const locked = (s: State): boolean =>
   !!s.lock && s.weapon !== 'gun' && s.arms[s.weapon] > 0 && s.lock.held >= seeker(s.setup, s.weapon).lock;
+/** The player's own missile that is after this enemy, if there is one. */
+export const chasing = (s: State, id: number): Missile | undefined =>
+  s.missiles.filter((m) => m.mine && m.target === id).sort((a, b) => b.age - a.age)[0];
 /** Where to put the nose so that shells meet the target. */
 export function leadPoint(s: State, b: Bogey): Vec {
   const own = scale(s.dir, s.speed),
@@ -574,6 +593,14 @@ export function leadPoint(s: State, b: Bogey): Vec {
   let t = 0;
   for (let i = 0; i < 4; i++) t = len(sub(add(b.pos, v, t), s.pos)) / ARMS.gun.speed;
   return add(b.pos, v, t);
+}
+
+/** Where the nose has to point for the chosen weapon to hit the chosen target; null with nothing in sight. */
+export function mark(s: State): Vec | null {
+  const b = s.lock && s.bogeys.find((x) => x.id === s.lock!.id);
+  if (!b) return null;
+  const near = s.weapon === 'gun' && len(sub(b.pos, s.pos)) < 3200;
+  return unit(sub(near ? leadPoint(s, b) : b.pos, s.pos));
 }
 
 function weapons(s: State, input: Input, dt: number, ev: GameEvent[]): void {
@@ -613,7 +640,8 @@ function weapons(s: State, input: Input, dt: number, ev: GameEvent[]): void {
   if (input.launch) {
     if (s.weapon === 'gun') {
       // the trigger, not the launch button, fires the gun
-    } else if (locked(s)) {
+    } else if (input.assist !== false && s.lock && chasing(s, s.lock.id)) ev.push({ type: 'busy' });
+    else if (locked(s)) {
       s.arms[s.weapon]--;
       s.shots++;
       shoot(s, s.pos, nose(s), s.speed, true, s.weapon, s.lock!.id);
@@ -623,12 +651,24 @@ function weapons(s: State, input: Input, dt: number, ev: GameEvent[]): void {
       if (!s.arms[s.weapon]) s.weapon = s.arms.radar ? 'radar' : s.arms.heat ? 'heat' : 'gun';
     } else ev.push({ type: 'empty' });
   }
-  if (input.flare && s.flareWait <= 0 && s.flares > 0) {
+  const danger = threat(s);
+  if (input.flare && danger && input.assist !== false)
+    // one press does what a pilot would: across the missile's path, with flares on the way
+    s.dodge = { side: s.dodge?.side ?? (danger.bearing > 0 ? 1 : -1), left: 3.2, drops: 3 };
+  if (s.dodge && ((s.dodge.left -= dt) <= 0 || !danger)) s.dodge = null;
+  const drop = s.dodge && s.dodge.drops > 0 && danger && danger.far < 2600;
+  if ((drop || (input.flare && !s.dodge)) && s.flareWait <= 0 && s.flares > 0) {
+    if (s.dodge) s.dodge.drops--;
     s.flares -= 2;
     s.flareWait = 0.45;
     ev.push({ type: 'flare', pos: s.pos, vel: scale(s.dir, s.speed * 0.6) });
-    fool(s, 0, s.pos, s.dir, 0.42);
+    fool(s, 0, s.pos, s.dir, s.setup.relaxed || s.setup.drill ? 0.6 : 0.42);
   }
+}
+
+/** A lesson's missile, fired at the player from there. */
+export function attack(s: State, from: Vec): void {
+  shoot(s, from, unit(sub(s.pos, from)), 250, false, 'heat', 0);
 }
 
 /** How near a flight path from a to b passes to p. */
@@ -693,7 +733,7 @@ function flyShells(s: State, dt: number, ev: GameEvent[]): void {
     r.pos = add(r.pos, r.vel, dt);
     for (const b of s.bogeys) {
       if (b.hp <= 0) continue;
-      if (passes(from, r.pos, b.pos) > SPECS[b.type].radius) continue;
+      if (passes(from, r.pos, b.pos) > SPECS[b.type].radius * (s.setup.relaxed || s.setup.drill ? 1.8 : 1.2)) continue;
       strike(s, b, 1, ev);
       return false;
     }
@@ -713,11 +753,16 @@ export function step(s: State, input: Input, dt: number): GameEvent[] {
   flyShells(s, dt, ev);
   s.bogeys = s.bogeys.filter((b) => {
     if (b.hp <= 0) return false;
+    if (s.setup.drill) return true;
     if (Math.hypot(b.pos.x, b.pos.z) > REACHED) return true;
     s.passed.push(b.id);
     ev.push({ type: 'passed', id: b.id, bogey: b.type });
     return false;
   });
+  if (s.setup.drill) {
+    s.hp = 100;
+    return ev;
+  }
   if (height(s) < 4) s.hp = 0;
   if (s.hp <= 0) s.over = { won: false, lost: true };
   else if (!s.bogeys.length) s.over = { won: !s.passed.length, lost: false };

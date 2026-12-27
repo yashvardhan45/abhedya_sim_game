@@ -23,13 +23,28 @@
           <button type="button" class="tb" data-act="next">NEXT</button>
           <button type="button" class="tb" data-act="arm" id="f-arm">RADAR</button>
         </div>
-        <button type="button" class="tb flare" data-act="flare">FLARE</button>
+        <button type="button" class="tb flare" data-act="flare">DODGE</button>
         <button type="button" class="tb fire" data-act="fire">FIRE</button>
+        <button type="button" class="tb" data-act="skip" id="f-skip" hidden>SKIP ▶</button>
         <div id="f-stick" hidden><i></i></div>
       </div>
       <button type="button" id="f-leave" class="tb">◀ MAP<span class="for-mouse"> (G)</span></button>
       <ol id="f-feed" aria-live="polite"></ol>
       <div id="f-banner" aria-live="assertive"></div>
+      <div id="f-score"></div>
+      <div id="f-coach" data-tone="steer" hidden>
+        <small id="f-part"></small>
+        <b id="f-say"></b>
+        <span id="f-more"></span>
+      </div>
+      <div id="f-keys" class="for-mouse" aria-hidden="true">
+        <span><kbd>MOUSE</kbd> steer</span>
+        <span><kbd>CLICK</kbd> shoot</span>
+        <span><kbd>E</kbd> dodge missile</span>
+        <span><kbd>T</kbd> next enemy</span>
+        <span><kbd>W</kbd><kbd>S</kbd> speed</span>
+        <span><kbd>P</kbd> pause</span>
+      </div>
 
       <section id="f-menu" class="panel" aria-labelledby="f-title">
         <div class="kicker" id="f-kicker">FLIGHT TRAINING</div>
@@ -67,47 +82,57 @@
         <details id="f-how" open>
           <summary>HOW TO FLY</summary>
           <ul class="for-mouse">
-            <li>
-              <b>Mouse</b> moves the white ring, and the jet flies to it. <b>Arrows</b> steer too: sideways to turn, up
-              to climb
-            </li>
-            <li>
-              <b>Left button</b> or <b>Space</b> fires. <b>1</b> radar missile, <b>2</b> heat seeker, <b>3</b> gun
-            </li>
-            <li><b>E</b> flares · <b>T</b> next target · <b>W / S</b> or the wheel: throttle</li>
-            <li><b>V</b> keep eyes on the target · <b>right button</b> look round</li>
+            <li><b>Move the mouse</b> to steer: the jet flies to the white ring</li>
+            <li><b>Click</b> to shoot. The computer picks the weapon</li>
+            <li><b>E</b> dodges a missile: it drops flares and turns hard for you</li>
           </ul>
           <ul class="for-touch">
             <li><b>Left thumb</b> steers: sideways to turn, up to climb</li>
-            <li><b>FIRE</b> shoots; the button above it changes the weapon</li>
-            <li><b>TRACK</b> keeps your eyes on the target. The bar on the right edge is the throttle</li>
+            <li><b>FIRE</b> shoots. The computer picks the weapon</li>
+            <li><b>DODGE</b> gets you away from a missile: it drops flares and turns hard for you</li>
           </ul>
-          <ul>
-            <li>
-              Point the nose near a box and wait for <b class="green">SHOOT</b>. Under 1.5 km, use the gun: cross on the
-              ring
-            </li>
-            <li><b class="pink">MISSILE:</b> turn hard across it and drop flares as it closes in</li>
-            <li>Hard turns cost speed. Dive or use the burner to win it back</li>
-          </ul>
+          <p>Lost? <b class="yellow">The yellow line</b> always says what to do next.</p>
+          <p class="for-mouse more">
+            Also: arrow keys steer · T next enemy · hold W / S: faster, slower · 1 2 3 weapon · V look at the enemy ·
+            right button look round · H hide the yellow line · P pause
+          </p>
+          <p class="for-touch more">
+            Also: the bar on the right edge is the speed · TRACK looks at the enemy · NEXT changes the enemy · the
+            button beside it changes the weapon
+          </p>
         </details>
-        <label class="opt"><input type="checkbox" id="f-assist" checked /> Flying help (keeps turns level)</label>
-        <label class="opt"><input type="checkbox" id="f-back" /> Real stick: pull back to climb</label>
-        <label class="opt"><input type="checkbox" id="f-easy" /> Gentler enemies</label>
-        <label class="opt"><input type="checkbox" id="f-mute" /> Mute sound</label>
-        <div class="picks">
-          <label for="f-sens">STICK <input type="range" id="f-sens" min="0.5" max="1.8" step="0.1" value="1" /></label>
-          <label for="f-quality"
-            >GRAPHICS
-            <select id="f-quality">
-              <option value="auto" selected>Auto</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select></label
+        <details id="f-set">
+          <summary>SETTINGS</summary>
+          <label class="opt"><input type="checkbox" id="f-tips" checked /> Say what to do next (the yellow line)</label>
+          <label class="opt"
+            ><input type="checkbox" id="f-guide" checked /> Aiming help: the nose goes on to a near target</label
           >
-        </div>
+          <label class="opt"
+            ><input type="checkbox" id="f-auto" checked /> Choose the weapon and the speed for me</label
+          >
+          <label class="opt"><input type="checkbox" id="f-easy" checked /> Gentler enemies</label>
+          <label class="opt"
+            ><input type="checkbox" id="f-assist" checked /> Flying help: keeps turns level, dodges for you</label
+          >
+          <label class="opt"><input type="checkbox" id="f-back" /> Real stick: pull back to climb</label>
+          <label class="opt"><input type="checkbox" id="f-mute" /> Mute sound</label>
+          <div class="picks">
+            <label for="f-sens"
+              >STEERING <input type="range" id="f-sens" min="0.5" max="1.8" step="0.1" value="1"
+            /></label>
+            <label for="f-quality"
+              >GRAPHICS
+              <select id="f-quality">
+                <option value="auto" selected>Auto</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select></label
+            >
+          </div>
+        </details>
         <div class="row">
+          <button type="button" id="f-learn">LEARN TO FLY · 2 MIN</button>
           <button type="button" id="f-go">▶ TAKE OFF</button>
           <button type="button" id="f-restart" hidden>↺ RESTART</button>
           <button type="button" id="f-full">⛶ FULL SCREEN</button>

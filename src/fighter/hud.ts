@@ -5,6 +5,7 @@ import {
   SPECS,
   add,
   bankOf,
+  chasing,
   cross,
   dot,
   height,
@@ -23,6 +24,7 @@ import {
   type State,
   type Vec,
 } from './sim';
+import { GOOD } from './coach';
 import { SCREEN, type View } from './scene';
 
 const FONT = '"Share Tech Mono", monospace';
@@ -36,6 +38,13 @@ export const compass = (d: Vec, course: number) => ((Math.round(deg(Math.atan2(d
 export const seenAs = (s: State, b: Bogey): BogeyType =>
   b.type === 'decoy' && len(sub(b.pos, s.pos)) > 2500 ? 'cruise' : b.type;
 
+/** Something that just happened, written where it happened. */
+export interface Note {
+  pos: Vec;
+  text: string;
+  color: string;
+  age: number;
+}
 export interface HudOpts {
   course: number;
   place: string;
@@ -43,6 +52,9 @@ export interface HudOpts {
   stick: { x: number; y: number } | null;
   /** where the mouse points the aircraft */
   aim: Vec | null;
+  notes: readonly Note[];
+  /** the line below the view says what to do, so the warnings need no words here */
+  coached: boolean;
   strain: number;
   time: number;
 }
@@ -285,7 +297,7 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
         mine = b.id === chosen;
       if (!p || p.x < -40 || p.x > w + 40 || p.y < -40 || p.y > h + 40) {
         if (mine || (chosen === null && b === s.bogeys[0]))
-          arrow(d, mine ? GREEN : COLOR[as], `${(far / 1000).toFixed(1)}`);
+          arrow(d, mine ? GREEN : COLOR[as], `${SPECS[as].name} ${(far / 1000).toFixed(1)}`);
         continue;
       }
       const r = Math.max(9, Math.min(34, (14 * f) / far)) * (mine ? 1.25 : 1);
@@ -305,6 +317,12 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
       g.textAlign = 'center';
       g.textBaseline = 'alphabetic';
       g.fillText(`${SPECS[as].name} ${(far / 1000).toFixed(1)} km`, p.x, p.y - r * 1.3 - 5);
+      if (b.hp < SPECS[b.type].hp)
+        // hits so far, and hits still needed
+        for (let i = 0; i < SPECS[b.type].hp; i++) {
+          g.fillStyle = i < b.hp ? '#ffffff' : '#ff2a4d';
+          g.fillRect(p.x - SPECS[b.type].hp * 4 + i * 8 + 1, p.y + r * 1.3 + 4, 6, 4);
+        }
       if (mine) {
         const rail = s.weapon === 'gun' || !s.arms[s.weapon] ? null : seeker(s.setup, s.weapon),
           part = rail && s.lock ? Math.min(1, s.lock.held / rail.lock) : 0;
@@ -313,7 +331,7 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
           g.beginPath();
           g.arc(p.x, p.y, r * 1.75, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * part);
           g.stroke();
-          if (part >= 1) {
+          if (part >= 1 && far < GOOD[s.weapon as 'radar' | 'heat'] && !chasing(s, b.id)) {
             font(16, true);
             g.fillStyle = Math.sin(o.time * 14) > -0.3 ? GREEN : '#ffffff';
             g.fillText('SHOOT', p.x, p.y + r * 1.75 + 17);
@@ -337,6 +355,38 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
       }
       g.globalAlpha = 1;
       g.lineWidth = 1.4;
+    }
+    // the player's own missiles, and how long they still need
+    for (const m of s.missiles) {
+      const goal = m.mine && m.target ? s.bogeys.find((b) => b.id === m.target) : null,
+        p = goal && at(unit(sub(m.pos, s.pos))),
+        q = goal && at(unit(sub(goal.pos, s.pos)));
+      if (!p || !q || !goal) continue;
+      g.strokeStyle = g.fillStyle = '#ffffff';
+      g.globalAlpha = 0.8;
+      g.setLineDash([3, 5]);
+      g.beginPath();
+      g.moveTo(p.x, p.y);
+      g.lineTo(q.x, q.y);
+      g.stroke();
+      g.setLineDash([]);
+      g.beginPath();
+      g.moveTo(p.x, p.y - 6);
+      g.lineTo(p.x + 6, p.y);
+      g.lineTo(p.x, p.y + 6);
+      g.lineTo(p.x - 6, p.y);
+      g.fill();
+      g.globalAlpha = 1;
+    }
+    for (const x of o.notes) {
+      const p = at(unit(sub(x.pos, s.pos)));
+      if (!p) continue;
+      g.globalAlpha = Math.min(1, (2.6 - x.age) * 1.5);
+      g.fillStyle = x.color;
+      g.textAlign = 'center';
+      font(18, true);
+      g.fillText(x.text, p.x, p.y - 18 - x.age * 14);
+      g.globalAlpha = 1;
     }
     // the city behind the fight
     const home = sub({ x: 0, y: s.pos.y - height(s) + 60, z: 0 }, s.pos),
@@ -380,13 +430,13 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
     g.textBaseline = 'middle';
     if (t) {
       arrow(unit(sub(t.missile.pos, s.pos)), '#ff2a4d', `${(t.far / 1000).toFixed(1)}`);
-      if (blink) {
+      if (blink && !o.coached) {
         font(20, true);
         g.fillStyle = '#ff2a4d';
         g.fillText(t.far < 2500 ? 'MISSILE — FLARES + HARD TURN' : 'MISSILE — TURN ACROSS IT', w / 2, h * 0.27);
       }
     }
-    if (s.saved && blink) {
+    if (s.saved && blink && !o.coached) {
       font(24, true);
       g.fillStyle = '#ffb03b';
       g.fillText('PULL UP', w / 2, h * 0.62);
