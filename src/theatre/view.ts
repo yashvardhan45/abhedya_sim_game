@@ -126,7 +126,7 @@ export function createView(canvas: HTMLCanvasElement) {
   const around = new Path2D(NB_LAND);
   const cam = { k: 2, x: 0, y: 0 }; // screen = world * k + (x, y)
   let baseKey = '';
-  let relief: Relief | null | undefined; // made at the first drawing
+  let hills: Relief | null | undefined; // made at the first drawing, and ready some time later
   let light: Light = 'day';
   let home: { x0: number; y0: number; x1: number; y1: number } = { x0: 0, y0: 0, x1: 600, y1: 700 };
   let marks: Mark[] = [];
@@ -237,7 +237,7 @@ export function createView(canvas: HTMLCanvasElement) {
 
   function makeRelief(): Relief | null {
     const use = (r: null | undefined) => () => {
-      relief = r;
+      hills = r;
       baseKey = ''; // paint the land again
     };
     return createRelief(
@@ -251,13 +251,14 @@ export function createView(canvas: HTMLCanvasElement) {
   }
 
   function drawBase(w: number, h: number, dpr: number, names: boolean): void {
-    const key = [light, ...[w, h, dpr, cam.k, cam.x, cam.y, +names].map((v) => v.toFixed(2))].join();
+    if (hills === undefined) hills = makeRelief();
+    const relief = hills?.ready() ? hills : null; // painted flat until then
+    const key = [light, !!relief, ...[w, h, dpr, cam.k, cam.x, cam.y, +names].map((v) => v.toFixed(2))].join();
     if (key === baseKey) return;
     baseKey = key;
     base.width = canvas.width;
     base.height = canvas.height;
     const b = base.getContext('2d')!;
-    if (relief === undefined) relief = makeRelief();
     const onMap = () => b.setTransform(dpr * cam.k, 0, 0, dpr * cam.k, dpr * cam.x, dpr * cam.y),
       onScreen = () => b.setTransform(dpr, 0, 0, dpr, 0, 0);
     b.lineCap = b.lineJoin = 'round';

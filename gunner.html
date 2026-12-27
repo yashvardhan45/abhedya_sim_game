@@ -44,35 +44,53 @@
       <div id="g-touch">
         <button type="button" class="tb pause" data-act="pause" aria-label="Pause">Ⅱ</button>
         <div class="tools">
-          <button type="button" class="tb" data-act="jammer" data-tool>JAM</button>
-          <button type="button" class="tb" data-act="net" data-tool>NET</button>
-          <button type="button" class="tb" data-act="interceptor" data-tool>INT</button>
+          <button type="button" class="tb" data-act="jammer" data-tool="jammer">JAMMER <i></i></button>
+          <button type="button" class="tb" data-act="net" data-tool="net">NET <i></i></button>
+          <button type="button" class="tb" data-act="interceptor" data-tool="interceptor">INTERCEPT <i></i></button>
         </div>
         <div class="side">
-          <button type="button" class="tb" data-act="thermal">THERM</button>
+          <button type="button" class="tb" data-act="thermal">THERMAL</button>
           <button type="button" class="tb" data-act="zoom">ZOOM</button>
-          <button type="button" class="tb" data-act="reload">LOAD</button>
+          <button type="button" class="tb" data-act="reload">RELOAD</button>
         </div>
         <button type="button" class="tb fire" data-act="fire">FIRE</button>
+        <button type="button" class="tb" data-act="skip" id="g-skip" hidden>SKIP ▶</button>
       </div>
       <button type="button" id="g-leave" class="tb">◀ MAP<span class="for-mouse"> (G)</span></button>
       <ol id="g-feed" class="hud" aria-live="polite"></ol>
       <div id="g-banner" aria-live="assertive"></div>
+      <div id="g-coach" data-tone="steer" hidden>
+        <small id="g-part"></small>
+        <b id="g-say"></b>
+        <span id="g-more"></span>
+      </div>
+      <div id="g-keys" class="for-mouse" aria-hidden="true">
+        <span class="kit" data-act="jammer" data-tool="jammer"><kbd>1</kbd> JAMMER <i></i></span>
+        <span class="kit" data-act="net" data-tool="net"><kbd>2</kbd> NET <i></i></span>
+        <span class="kit" data-act="interceptor" data-tool="interceptor"><kbd>3</kbd> INTERCEPTOR <i></i></span>
+        <span class="turn"></span>
+        <span><kbd>MOUSE</kbd> aim</span>
+        <span data-act="fire"><kbd>CLICK</kbd> hold to fire</span>
+        <span><kbd>RIGHT CLICK</kbd> zoom</span>
+        <span data-act="reload"><kbd>R</kbd> reload</span>
+        <span data-act="thermal"><kbd>T</kbd> see in the dark</span>
+        <span><kbd>P</kbd> pause</span>
+      </div>
 
       <section id="g-menu" class="panel" aria-labelledby="g-title">
         <div class="kicker" id="g-kicker">GUN RANGE</div>
         <h1 id="g-title">HOLD THE LINE</h1>
         <p id="g-text">Practise by hand. Scores and XP count for your rank.</p>
         <fieldset class="roles">
-          <legend>KIT</legend>
+          <legend>WEAPON</legend>
           <label class="role"
             ><input type="radio" name="g-role" value="aa" checked /><span
-              ><b>AA GUNNER</b>Twin autocannon on a heavy turret. Lead your targets, mind the heat.</span
+              ><b>AA GUN</b>Two fast cannons. Aim, hold, and keep the barrels cool.</span
             ></label
           >
           <label class="role"
             ><input type="radio" name="g-role" value="cuav" /><span
-              ><b>COUNTER-DRONE</b>Jammer, net gun and interceptor drones. Pick the right tool.</span
+              ><b>DRONE KIT</b>Jammer, nets and interceptor drones. The right one is picked for you.</span
             ></label
           >
         </fieldset>
@@ -94,105 +112,125 @@
               <option value="random">Surprise me</option>
             </select></label
           >
-          <label for="g-time"
-            >TIME
-            <select id="g-time">
-              <option value="day">Day</option>
-              <option value="dusk" selected>Dusk</option>
-              <option value="night">Night</option>
-              <option value="random">Surprise me</option>
-            </select></label
-          >
-          <label for="g-weather"
-            >WEATHER
-            <select id="g-weather">
-              <option value="clear" selected>Clear</option>
-              <option value="rain">Rain</option>
-              <option value="fog">Fog</option>
-              <option value="dust">Dust</option>
-              <option value="random">Surprise me</option>
-            </select></label
-          >
           <label for="g-pace"
             >PACE
             <select id="g-pace">
-              <option value="relaxed">Relaxed</option>
-              <option value="normal" selected>Normal</option>
-            </select></label
-          >
-          <label for="g-upgrade"
-            >UPGRADE
-            <select id="g-upgrade"></select
-          ></label>
-          <label for="g-tracer" class="for-aa"
-            >TRACERS
-            <select id="g-tracer"></select
-          ></label>
-          <label for="g-quality"
-            >GRAPHICS
-            <select id="g-quality">
-              <option value="auto" selected>Auto</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
+              <option value="relaxed" selected>Gentle</option>
+              <option value="normal">Normal</option>
             </select></label
           >
         </div>
         <p class="note">
-          <span id="g-mission"></span> <span id="g-bonus"></span> <span id="g-best"></span> <span id="g-gear"></span>
+          <span id="g-mission"></span> <span id="g-bonus"></span> <span id="g-best"></span>
           <small>Changes start with the next game.</small>
         </p>
-        <details>
+        <details id="g-how" open>
           <summary>HOW TO PLAY</summary>
-          <ul>
-            <li class="solo">
-              <b>Survival</b> never ends: each wave is bigger, with ammunition and small repairs in between. The
-              <b>daily challenge</b> is one fixed mission a day, the same for everyone, played without upgrades.
+          <ul class="for-mouse">
+            <li><b>Move the mouse</b> to aim, <b>hold the button</b> to fire</li>
+            <li class="for-aa">
+              Drones move: aim at <b class="yellow">the ring</b> in front of them. Green means fire
             </li>
-            <li class="solo">
-              Drones reach the <b>mountain post</b> only through three passes, marked on the radar. At the
-              <b>city rooftop</b> they appear closer and from every side.
-            </li>
-            <li class="solo">XP unlocks upgrades. You can fit one at a time.</li>
-            <li class="for-mouse">
-              <b>Mouse</b> aim · <b>left button</b> fire · <b>right button</b> zoom · <b>T</b> thermal sight ·
-              <b>R</b> reload · <b>Esc</b> pause
-            </li>
-            <li class="for-touch">
-              <b>Drag</b> anywhere to aim: slowly for small corrections, a quick swipe to turn round. The weapon fires
-              by itself when you are on target; hold <b>FIRE</b> to shoot whenever you like (you can drag from it too)
-            </li>
-            <li><b>Relaxed</b> pace: slower drones and a quicker turret, for a fifth fewer points</li>
-            <li>
-              <b>Gamepad:</b> sticks aim · RT fire · LT zoom · X reload · Y thermal · LB/RB change tool · Start pause
-            </li>
-            <li class="for-cuav for-mouse"><b>1 2 3</b>, <b>Q</b> or the <b>wheel</b> change tool</li>
-            <li class="for-cuav">
-              <b>Jammer:</b> hold the circle on drones until they drop. <b>Net gun:</b> close range, catches groups.
-              <b>Interceptors:</b> hold a target in the circle to lock, then fire. Jammer and interceptors share the
-              battery.
-            </li>
-            <li class="for-aa">Fire at the yellow ring to lead a moving drone.</li>
-            <li>
-              <b class="pink">FPV</b> and <b class="pink">loiterers</b> strike the site. <b>Scouts</b> call more drones.
-              <b>Decoys</b> only waste your effort. <b class="orange">Jam-proof</b> drones ignore the jammer. The
-              <b class="pink">carrier</b> keeps releasing drones until you stop it.
-            </li>
-            <li>
-              Night and weather hide drones; radar still shows their bearing. Thermal beats the dark, but hides
-              markings.
-            </li>
+            <li class="for-cuav">Keep the drone <b>in the circle</b>. <b>1 2 3</b> change the tool yourself</li>
           </ul>
+          <ul class="for-touch">
+            <li><b>Drag anywhere</b> to aim. The weapon fires by itself when you are on target</li>
+            <li class="for-aa">
+              Drones move: aim at <b class="yellow">the ring</b> in front of them. Green means fire
+            </li>
+            <li class="for-cuav">Keep the drone <b>in the circle</b>. The buttons on the left change the tool</li>
+          </ul>
+          <p>Lost? <b class="yellow">The yellow line</b> always says what to do next.</p>
         </details>
-        <label class="opt"><input type="checkbox" id="g-assist" checked /> Aiming help</label>
-        <label class="opt for-touch"
-          ><input type="checkbox" id="g-auto" checked /> Fire by itself when you are on target</label
-        >
-        <label class="opt"><input type="checkbox" id="g-mute" /> Mute sound</label>
-        <label class="opt" for="g-sens"
-          >Aim speed <input type="range" id="g-sens" min="0.4" max="2" step="0.1" value="1"
-        /></label>
+        <details>
+          <summary>WHAT THE DRONES DO</summary>
+          <ul>
+            <li><b class="pink">FPV</b>: small and quick, flies straight at you</li>
+            <li><b class="pink">Loiterer</b>: circles, then dives at you</li>
+            <li><b class="orange">Jam-proof</b>: like an FPV, but the jammer does not stop it</li>
+            <li><b class="blue">Scout</b>: does not attack, but calls more drones if it gets away</li>
+            <li><b class="blue">Decoy</b>: does nothing. Shooting it only costs you time</li>
+            <li><b class="pink">Carrier</b>: big and slow, keeps dropping FPVs until it is shot down</li>
+          </ul>
+          <p class="for-cuav more">
+            Jammer: ordinary drones up to 280 m, several at once, uses the battery. Interceptors: chase one drone each,
+            jam-proof ones too. Nets: the last 110 m, need no battery.
+          </p>
+        </details>
+        <details>
+          <summary><span class="solo">TIME, WEATHER, </span>UPGRADES</summary>
+          <div class="picks">
+            <label for="g-time"
+              >TIME
+              <select id="g-time">
+                <option value="day">Day</option>
+                <option value="dusk" selected>Dusk</option>
+                <option value="night">Night</option>
+                <option value="random">Surprise me</option>
+              </select></label
+            >
+            <label for="g-weather"
+              >WEATHER
+              <select id="g-weather">
+                <option value="clear" selected>Clear</option>
+                <option value="rain">Rain</option>
+                <option value="fog">Fog</option>
+                <option value="dust">Dust</option>
+                <option value="random">Surprise me</option>
+              </select></label
+            >
+            <label for="g-upgrade"
+              >UPGRADE
+              <select id="g-upgrade"></select
+            ></label>
+            <label for="g-tracer" class="for-aa"
+              >TRACERS
+              <select id="g-tracer"></select
+            ></label>
+          </div>
+          <p class="note"><span id="g-gear"></span></p>
+          <p class="more solo">
+            Harder conditions and places pay more. Survival never ends; each wave is bigger, with ammunition and small
+            repairs in between. The daily challenge is one fixed mission a day, the same for everyone, without upgrades.
+            At the mountain post drones come only through the three passes marked on the radar; at the city rooftop they
+            appear closer and from every side. Night and weather hide drones, but not from the radar: the thermal sight
+            beats the dark.
+          </p>
+        </details>
+        <details>
+          <summary>SETTINGS</summary>
+          <label class="opt"><input type="checkbox" id="g-tips" checked /> Say what to do next (the yellow line)</label>
+          <label class="opt"
+            ><input type="checkbox" id="g-assist" checked /> Aiming help: the ring, and a gentle pull towards it</label
+          >
+          <label class="opt for-cuav"
+            ><input type="checkbox" id="g-arm" checked /> Pick the tool for me (you still can, too)</label
+          >
+          <label class="opt for-touch"
+            ><input type="checkbox" id="g-auto" checked /> Fire by itself when you are on target</label
+          >
+          <label class="opt"><input type="checkbox" id="g-mute" /> Mute sound</label>
+          <div class="picks">
+            <label for="g-sens"
+              >AIM SPEED <input type="range" id="g-sens" min="0.4" max="2" step="0.1" value="1"
+            /></label>
+            <label for="g-quality"
+              >GRAPHICS
+              <select id="g-quality">
+                <option value="auto" selected>Auto</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select></label
+            >
+          </div>
+          <p class="for-mouse more">
+            Also: arrow keys aim · Space fires · Q or the wheel changes the tool · H hides the yellow line · Esc pauses.
+            Gamepad: sticks aim · RT fire · LT zoom · X reload · Y thermal · LB/RB tool · Start pause
+          </p>
+        </details>
         <div class="row">
+          <button type="button" id="g-learn">LEARN IT · 1 MIN</button>
           <button type="button" id="g-go">▶ START</button>
           <button type="button" id="g-restart" hidden>↺ RESTART</button>
           <button type="button" id="g-full">⛶ FULL SCREEN</button>

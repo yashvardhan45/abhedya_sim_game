@@ -1164,6 +1164,21 @@ function dropSeat(q: Seat): void {
   q.ready = false;
 }
 const standBy = (q: Seat) => void (q.frame ?? loadSeat(q, 'standby'));
+/** The 3D views take seconds to prepare, so it is done one after the other while the player plans the raid. */
+let planned = 0; // seconds of planning since the last one
+function prepareSeats(dt: number): void {
+  if (mode !== 'playing' || state.phase !== 'plan' || state.red) return void (planned = 0);
+  if ((planned += dt) < 2 || SEATS.some((q) => q.frame && !q.ready)) return;
+  // a phone with little memory gets them only when they are asked for
+  if (((navigator as { deviceMemory?: number }).deviceMemory ?? 4) < 4) return;
+  const next = [
+    state.capLeft > 0 && !JET_SEAT.frame && JET_SEAT,
+    state.plan.some((x) => x.type === 'drone') && !GUN_SEAT.frame && GUN_SEAT,
+  ].find((q) => !!q);
+  if (!next) return;
+  planned = 0;
+  standBy(next);
+}
 
 /** Shows a 3D view over the map, or the map again; the map dives towards the place, or comes back from it. */
 function showSeat(q: Seat | null, place?: Pt): void {
@@ -1746,7 +1761,7 @@ function panels(): void {
         : '✈ SCRAMBLE FIGHTERS';
   for (const [id, name] of [
     ['t-take', '⌖ AA GUN'],
-    ['t-kit', '⌁ C-UAS'],
+    ['t-kit', '⌁ DRONE KIT'],
   ]) {
     const b = $<HTMLButtonElement>(id);
     b.disabled = !offers.length;
@@ -1946,6 +1961,7 @@ function frame(now: number): void {
     return;
   }
   coach();
+  prepareSeats(dt);
   if (mode === 'playing' && state.phase === 'raid' && !tipNow?.hold) {
     advance(dt * speed * (think > 0 ? THINK.pace : PACE));
     if (speed) think -= dt;

@@ -33,4 +33,5 @@ FLEET.init();
 zoomInit();
 initAccount();
 initCareerPage();
+document.body.classList.remove('boot'); // the loading screen of index.html
 void initCloud(); // optional accounts: loads the sign-in library only when this build has a project

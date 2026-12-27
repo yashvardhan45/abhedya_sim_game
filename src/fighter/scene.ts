@@ -29,6 +29,7 @@ export interface Head {
 export const REST = -0.14;
 const BIG = 10; // see cockpit.ts
 const FOV = 1.1;
+export const COARSE = 1.7; // screen units per dot, at the lowest quality
 export const SCREEN = 256; // pixels of each instrument screen
 
 const v3 = (a: Vec) => new Vector3(a.x, a.y, a.z);
@@ -72,6 +73,7 @@ export function createView(canvas: HTMLCanvasElement) {
 
   // three screens on one canvas
   const glass = new DynamicTexture('screens', { width: SCREEN * 3, height: SCREEN }, scene, true);
+  glass.update(); // an empty one never counts as ready, and the cockpit would wait for it
   const lit = new StandardMaterial('screens', scene);
   lit.disableLighting = true;
   lit.emissiveTexture = glass;
@@ -306,6 +308,7 @@ export function createView(canvas: HTMLCanvasElement) {
 
   return {
     engine,
+    scene,
     screens: glass,
     /** Prepares a sortie: the land it is over, the hour and the start. May take a moment. */
     setPlace(l: Land, light: 'day' | 'dusk' | 'night', at: Vec, rain = false): void {
@@ -313,10 +316,11 @@ export function createView(canvas: HTMLCanvasElement) {
       world.setLight(light, rain ? 'rain' : 'clear', rain ? 0.12 : l === 'desert' ? 1.25 : 1);
       setPlace(l, at);
     },
-    setQuality(q: Quality): void {
+    /** `scale` is screen units per dot of the picture. */
+    setQuality(q: Quality, scale?: number): void {
       quality = q;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      engine.setHardwareScalingLevel({ low: 1.7, medium: 1.1, high: 1 / dpr }[q]);
+      engine.setHardwareScalingLevel(scale ?? { low: COARSE, medium: 1.1, high: 1 / dpr }[q]);
     },
     sync,
     render(): void {

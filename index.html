@@ -9,8 +9,69 @@
       content="Place your batteries on the map of India, take the gun or fly the fighter yourself, and strike back."
     />
     <title>Abhedya</title>
+    <!-- a loading screen until the script has filled the page, which is only half a menu before; styled here, so that it
+         is the very first thing to be seen -->
+    <style>
+      html,
+      body.boot {
+        margin: 0;
+        background: #030712;
+      }
+      /* it keeps its place, as the map measures itself before it is shown */
+      body.boot {
+        overflow: hidden;
+      }
+      body.boot > *:not(#boot) {
+        visibility: hidden !important;
+      }
+      body:not(.boot) > #boot {
+        display: none;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 18px;
+        color: #00f0ff;
+        font:
+          700 22px/1 Orbitron,
+          system-ui,
+          sans-serif;
+        letter-spacing: 0.3em;
+      }
+      #boot i {
+        width: 56px;
+        height: 56px;
+        border: 3px solid #00f0ff33;
+        border-top-color: #00f0ff;
+        border-radius: 50%;
+        animation: boot-turn 0.9s linear infinite;
+      }
+      #boot small {
+        font:
+          14px/1.4 ui-monospace,
+          monospace;
+        letter-spacing: 0;
+        color: #94a3b8;
+        opacity: 0;
+        animation: boot-late 0.3s 12s forwards;
+      }
+      @keyframes boot-turn {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @keyframes boot-late {
+        to {
+          opacity: 1;
+        }
+      }
+    </style>
   </head>
-  <body data-phase="plan" data-mode="menu">
+  <body class="boot" data-phase="plan" data-mode="menu">
+    <div id="boot" role="status"><i></i>ABHEDYA<small>Still loading. If nothing happens, reload the page.</small></div>
     <main id="t-root">
       <canvas
         id="t-map"
@@ -71,9 +132,11 @@
         <p id="t-alert-text"></p>
         <div class="row">
           <button type="button" class="b go gun-only" data-do="aa">
-            ⌖ AA GUN<small>cannon, lead the target</small>
+            ⌖ AA GUN<small>aim ahead, hold to fire</small>
           </button>
-          <button type="button" class="b go gun-only" data-do="cuav">⌁ C-UAS<small>jammer, nets, drones</small></button>
+          <button type="button" class="b go gun-only" data-do="cuav">
+            ⌁ DRONE KIT<small>jammer, nets, drones</small>
+          </button>
           <button type="button" class="b go air-only" data-do="fly">
             ✈ FLY IT YOURSELF<small>into the cockpit</small>
           </button>
@@ -107,7 +170,7 @@
           <button type="button" class="b go" id="t-go">▶ START RAID</button>
           <button type="button" class="b go" id="t-wave"></button>
           <button type="button" class="b hand" id="t-take">⌖ AA GUN</button>
-          <button type="button" class="b hand" id="t-kit">⌁ C-UAS</button>
+          <button type="button" class="b hand" id="t-kit">⌁ DRONE KIT</button>
           <button type="button" class="b" id="t-rule"></button>
           <button type="button" class="b go" id="t-cap">✈ SCRAMBLE FIGHTERS</button>
         </div>
@@ -153,14 +216,16 @@
           <button type="button" class="nav" data-go="free"><b>FREE PLAY</b><i>any front, your rules</i></button>
           <button type="button" class="nav" data-go="attack"><b>RED FORCE</b><i>plan the raids yourself</i></button>
           <button type="button" class="nav" data-go="research"><b>RESEARCH</b><i id="t-nav-points"></i></button>
-          <button type="button" class="nav" data-go="training"><b>TRAINING</b><i>gun, C-UAS, fighter</i></button>
+          <button type="button" class="nav" data-go="training"><b>TRAINING</b><i>gun, drone kit, fighter</i></button>
           <button type="button" class="nav" data-go="armory"><b>ARMORY</b><i>29 systems</i></button>
           <button type="button" class="nav" data-go="career"><b>MY RECORD</b><i id="t-nav-battles"></i></button>
         </nav>
 
         <nav id="t-train" data-on="training" aria-label="Training">
           <button type="button" class="nav" data-train="aa"><b>⌖ AA GUN</b><i>cannon against drones</i></button>
-          <button type="button" class="nav" data-train="cuav"><b>⌁ C-UAS</b><i>jammer, nets, interceptors</i></button>
+          <button type="button" class="nav" data-train="cuav">
+            <b>⌁ DRONE KIT</b><i>jammer, nets, interceptors</i>
+          </button>
           <button type="button" class="nav" data-train="fighter"><b>✈ FIGHTER</b><i>learn to fly and fight</i></button>
         </nav>
 
@@ -195,7 +260,7 @@
               them. Only the missile shield stops ballistic missiles.
             </li>
             <li>
-              <b>Fight by hand.</b> When drones near a city, take its AA gun or its C-UAS kit and shoot them down
+              <b>Fight by hand.</b> When drones near a city, take its AA gun or its drone kit and shoot them down
               yourself. The raid waits, and you can go back and forth as often as you like.
             </li>
             <li>
@@ -217,8 +282,8 @@
             <li>Tap a unit to repair or remove it. Below 50% shield the defence has failed.</li>
             <li class="for-touch">Drag a unit from its card onto the map. Pinch to zoom.</li>
             <li class="for-mouse">
-              Keys: 1–6 units, Space pause, G AA gun, C C-UAS, F scramble, V fly, B strike back, R fire rule, Esc menu.
-              As Red Force: 1–6 raiders, L launch site, T city, W wave, N send the next wave.
+              Keys: 1–6 units, Space pause, G AA gun, C drone kit, F scramble, V fly, B strike back, R fire rule, Esc
+              menu. As Red Force: 1–6 raiders, L launch site, T city, W wave, N send the next wave.
             </li>
           </ul>
         </details>

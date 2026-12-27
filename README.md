@@ -19,7 +19,7 @@ One game, on one map. You command the air defence of India's cities against the 
 
 ```
  PLAN  ──►  DEFEND  ──►  TAKE OVER  ──►  STRIKE BACK  ──►  next raid
- buy and     the raid     gun, C-UAS kit    hit a launch       harder
+ buy and     the raid     gun, drone kit    hit a launch       harder
  place       in real      or cockpit, in    site that your
  units       time         3D, and return    sensors traced
 ```
@@ -28,9 +28,10 @@ One game, on one map. You command the air defence of India's cities against the 
   Hills hide drones and cruise missiles from your radars, cruise missiles look for the gap you left, and radar
   hunters try to blind you.
 - **Defend.** The raid runs in real time, with pause and speed controls, and one fighter scramble.
-- **Take the gun or the C-UAS kit.** When a swarm nears any city, the map asks: **AA GUN** (twin autocannon) or
-  **C-UAS** (jammer, net gun and interceptor drones)? You fight it in first person while the raid waits. What you
-  stop is gone from the map, what gets past you hits the city, and you can go back and forth as often as you like.
+- **Take the gun or the drone kit.** When a swarm nears any city, the map asks: **AA GUN** (twin autocannon) or
+  **DRONE KIT** (jammer, net gun and interceptor drones)? You fight it in first person while the raid waits. What you
+  stop is gone from the map, what gets past you hits the city, and you can go back and forth as often as you like. A one-minute lesson for each weapon teaches it, and
+  one line on the screen always says what to do next.
 - **Fly the fighter.** Scramble fighters and take command of the lead jet: a cockpit with a head-up display, radar
   and stores screens, radar-guided and heat-seeking missiles, a gun with a lead ring, and flares against what is
   fired at you. Bogeys you shoot down are gone from the raid; the missiles you used are gone from the patrol. A
@@ -51,7 +52,7 @@ One game, on one map. You command the air defence of India's cities against the 
   missiles. Send the later waves when the radars are out. Break the shield within six raids; the defender strengthens
   what you hit.
 - **Research:** career XP buys steps in sensors, weapons and command.
-- **Training:** the gun or the C-UAS kit by itself, for practice and high scores: five waves, endless survival, or a
+- **Training:** the gun or the drone kit by itself, for practice and high scores: five waves, endless survival, or a
   daily challenge that is the same for everyone, in three places, day to night, with rain, fog and dust. And flight
   training over mountains, desert, farmland or coast, with nothing at stake.
 - **Armory:** 29 to-scale schematics with specifications, and the C-295 and C-390 with their role fits.
@@ -203,7 +204,7 @@ Without `.env.local`, `npm run dev` shows the sign-in screen as a greyed-out pre
 
 ```
 index.html            the game: map, main menu, armory and record
-gunner.html           the gun and the C-UAS kit, shown in a frame over the map
+gunner.html           the gun and the drone kit, shown in a frame over the map
 fighter.html          the cockpit, shown the same way
 src/main.ts           entry point: fonts, styles, boot
 src/core/             shared by the map, the gun and the cockpit
@@ -225,7 +226,8 @@ src/gunner/           the gun
   sim.ts                rules with no graphics: drones, both kits, conditions, waves, score (seeded)
   scene.ts              Babylon.js view: places, weapons, drones, light, weather, thermal sight
   controls.ts           mouse, keyboard, touch and gamepad
-  aim.ts                aiming help for touch screens
+  aim.ts                aiming help
+  coach.ts, lesson.ts   what to do next in plain words, and the lessons
   main.ts               gun range menu, game loop, HUD, handing back to the map
   gear.ts               upgrades and tracers, and the XP that unlocks them
   bot.ts                perfect-aim player for tests and dev builds
@@ -238,6 +240,8 @@ src/fighter/          the cockpit (coach.ts and lesson.ts: what to do next in pl
   main.ts               briefing, training choices, game loop, handing back to the map
   bot.ts                steady pilot for tests and dev builds
 src/world3d/          the look of both 3D pages: shaders, light and weather, terrain, city, models, smoke and fire
+  warm.ts               compiles and draws everything once before it is shown
+  detail.ts             finds how fine a picture the graphics chip can keep smooth
 src/game/             everything around the battle
   layers.ts             sheets and the browser's Back button
   career-page.ts        My Record: profile, stars and bests, grade chart, history
@@ -268,8 +272,8 @@ original/index.html   the original single-file dashboard, for reference
   on the network. Online sync is an adapter on top: it uploads in batches with ids made on the device (so a
   retry can never double a battle), retries every 30 seconds and when the connection returns, and on sign-out
   keeps only battles that have not uploaded yet.
-- **The gun and the cockpit are frames over the map.** They load in the background during a game, so switching is
-  quick. The map sends an order (how many drones or which bogeys, where, what light) and gets back what was stopped
+- **The gun and the cockpit are frames over the map.** They load in the background while a raid is planned, and
+  compile their shaders there, so switching is quick. The map sends an order (how many drones or which bogeys, where, what light) and gets back what was stopped
   and what got past; both sides check what they receive. The raid stands still meanwhile.
 - **Back is a layer at a time.** `layers.ts` keeps the browser's history in step with what is open: the gun, a raid,
   a menu page or a sheet.

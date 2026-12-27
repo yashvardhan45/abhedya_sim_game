@@ -100,7 +100,7 @@ export const MISSIONS: readonly Mission[] = [
       say(
         'gun',
         1,
-        'They are in reach. Defend Delhi yourself: take the AA GUN, or the C-UAS kit with its jammer. Or skip, and leave it to the crews.',
+        'They are in reach. Defend Delhi yourself: take the AA GUN, or the DRONE KIT with its jammer. Or skip, and leave it to the crews.',
         { phase: 'raid', hold: true, button: 'take', when: (s) => !!gunCall(s), done: (s) => s.gunDown > 0 },
       ),
       say(

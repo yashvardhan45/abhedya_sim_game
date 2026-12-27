@@ -1,6 +1,19 @@
 * {
   box-sizing: border-box;
 }
+/* over everything while the picture is being prepared */
+html.wait::after {
+  content: 'GETTING READY…';
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  display: grid;
+  place-content: center;
+  background: #030712;
+  color: #00f0ff;
+  font-size: 16px;
+  letter-spacing: 0.1em;
+}
 html,
 body {
   margin: 0;
@@ -30,6 +43,11 @@ body {
   pointer-events: none;
   text-shadow: 0 1px 3px #000;
   font-size: 13px;
+}
+:is(.hud-tl, .hud-tr, .hud-br) {
+  padding: 6px 9px;
+  background: #02061799;
+  border-radius: 6px;
 }
 .hud-tl {
   top: 14px;
@@ -141,6 +159,25 @@ body {
   margin: 4px 0 8px;
   font-family: Orbitron, sans-serif;
   font-size: 22px;
+}
+.yellow {
+  color: #fcee09;
+}
+.blue {
+  color: #94d8ff;
+}
+.panel .more {
+  color: #94a3b8;
+}
+#g-menu.mid > :is(.roles, .picks, .note),
+#g-learn[hidden],
+#g-skip[hidden] {
+  display: none;
+}
+.row #g-learn.first {
+  color: #030712;
+  background: #fcee09;
+  border-color: #fcee09;
 }
 .panel ul {
   padding-left: 18px;
@@ -280,6 +317,15 @@ body.touch:has(#g-menu:not([hidden])) #g-touch {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+.tb i {
+  display: block;
+  font:
+    12px 'Share Tech Mono',
+    monospace;
+}
+.tb i:empty {
+  display: none;
+}
 .tb[aria-pressed='true'] {
   color: #020617;
   background: #00f0ff;
@@ -316,7 +362,7 @@ body.touch:has(#g-menu:not([hidden])) #g-touch {
   left: calc(14px + env(safe-area-inset-left));
   bottom: calc(136px + env(safe-area-inset-bottom));
 }
-body[data-role='aa'] .tools {
+body[data-role='aa'] :is(.tools, .kit) {
   display: none;
 }
 body.touch #g-radar {
@@ -337,7 +383,7 @@ body.touch #g-feed {
 }
 @media (max-height: 420px) {
   body.touch #g-feed {
-    top: 66px;
+    top: 80px;
     right: auto;
     left: calc(14px + env(safe-area-inset-left));
     text-align: left;
@@ -382,4 +428,175 @@ body.duty .picks label:is([for='g-mode'], [for='g-site'], [for='g-time'], [for='
 body.duty .panel .note,
 body.duty .solo {
   display: none;
+}
+
+/* what to do now */
+#g-coach {
+  position: fixed;
+  left: 50%;
+  bottom: 21vh;
+  transform: translateX(-50%);
+  max-width: min(600px, 92vw);
+  padding: 8px 18px;
+  text-align: center;
+  pointer-events: none;
+  background: #030712d9;
+  border: 2px solid var(--tone);
+  border-radius: 8px;
+  --tone: #fcee09;
+}
+#g-coach b {
+  display: block;
+  font:
+    800 20px Orbitron,
+    sans-serif;
+  color: var(--tone);
+}
+#g-coach span {
+  display: block;
+  font-size: 14px;
+}
+#g-coach small {
+  display: block;
+  font-size: 12px;
+  color: #00f0ff;
+}
+#g-feed .pink {
+  color: #ff9db3;
+}
+#g-coach[hidden],
+#g-coach :is(span, small):empty {
+  display: none;
+}
+#g-coach[data-tone='wait'] {
+  --tone: #dbe7f3;
+}
+#g-coach[data-tone='fire'] {
+  --tone: #5dff9b;
+}
+#g-coach[data-tone='danger'],
+#g-banner.bad {
+  --tone: #ff5a72;
+  color: #ff5a72;
+}
+#g-coach[data-side='left'] b::before {
+  content: '◀ ';
+}
+#g-coach[data-side='right'] b::after {
+  content: ' ▶';
+}
+/* the buttons already say how much is left */
+body.touch[data-role='cuav'] .hud-br {
+  display: none;
+}
+#g-keys {
+  position: fixed;
+  left: 180px;
+  right: 220px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  font-size: 14px;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+#g-keys kbd {
+  padding: 2px 7px;
+  margin-right: 3px;
+  font: inherit;
+  color: #030712;
+  text-shadow: none;
+  background: #dbe7f3;
+  border-radius: 4px;
+}
+#g-keys .turn {
+  flex-basis: 100%;
+}
+#g-keys .kit {
+  padding: 6px 10px;
+  background: #020617cc;
+  border: 1px solid #64748b;
+  border-radius: 6px;
+}
+#g-keys .kit i {
+  font-style: normal;
+  color: #94a3b8;
+}
+#g-keys .kit[aria-pressed='true'] {
+  color: #020617;
+  text-shadow: none;
+  background: #00f0ff;
+}
+#g-keys .kit[aria-pressed='true'] i {
+  color: #020617;
+}
+#g-keys .now kbd {
+  background: #fcee09;
+}
+#g-touch .now {
+  outline: 4px solid #fff;
+  animation: g-now 0.5s infinite alternate;
+}
+@keyframes g-now {
+  to {
+    outline-color: #fcee09;
+  }
+}
+#g-skip {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  left: calc(50% + 34px);
+}
+body.duty #g-skip {
+  top: calc(66px + env(safe-area-inset-top));
+}
+body.touch #g-keys,
+body:has(#g-menu:not([hidden])) :is(#g-keys, #g-coach) {
+  display: none;
+}
+@media (max-height: 420px) {
+  #g-coach {
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    max-width: 40vw;
+    padding: 5px 10px;
+  }
+  /* between the radar and the ammunition */
+  body.touch #g-coach {
+    left: calc(50% - 54px);
+    width: max-content;
+    max-width: min(48vw, 100vw - 380px);
+  }
+  #g-menu .row {
+    gap: 8px;
+    padding: 8px 22px;
+  }
+  #g-menu .row button {
+    padding: 8px 11px;
+    font-size: 11px;
+  }
+  #g-coach b {
+    font-size: 15px;
+  }
+  #g-coach span {
+    font-size: 12px;
+  }
+}
+@media (max-width: 520px) {
+  /* a phone held upright: above the buttons */
+  #g-coach {
+    bottom: calc(190px + env(safe-area-inset-bottom));
+    width: 92vw;
+    padding: 6px 10px;
+  }
+  body[data-role='cuav'] #g-coach {
+    bottom: calc(246px + env(safe-area-inset-bottom));
+  }
+  .tools {
+    bottom: calc(180px + env(safe-area-inset-bottom));
+  }
+  #g-coach b {
+    font-size: 16px;
+  }
 }

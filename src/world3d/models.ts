@@ -377,24 +377,17 @@ export function cannonShapes(): { mount: Shape; barrel: Shape } {
     ])
       m.at(k * 1.42, -0.72, 1.7, () => m.ball(0.016, bx, y, -0.022, 8), 0.15, k * -0.4, 0);
   });
-  // the cradle between the guns, its elevating arc, and the open sight
+  // the cradle between the guns, its elevating arc, and the open sight: its ring stands exactly on the line of aim
   m.paint('#343a2c', olive);
   m.at(0, -0.72, 0.95, () => m.tube(0.075, 0.075, -0.62, 0.62, 16), 0, Math.PI / 2);
   m.block(0.15, 0.24, 0.24, 0, -0.62, 0.95);
   m.paint('#1d2023', steel);
-  for (const k of [-1, 1]) m.bar([k * 0.055, -0.52, 0.98], [k * 0.055, -0.27, 1.05], 0.006);
+  for (const k of [-1, 1]) m.bar([k * 0.055, -0.52, 0.98], [k * 0.055, -0.055, 1.05], 0.006);
   for (let i = 0; i < 20; i++) {
     const a = (i / 20) * Math.PI * 2,
       c = ((i + 1) / 20) * Math.PI * 2;
-    m.bar(
-      [Math.cos(a) * 0.075, -0.2 + Math.sin(a) * 0.075, 1.05],
-      [Math.cos(c) * 0.075, -0.2 + Math.sin(c) * 0.075, 1.05],
-      0.005,
-      5,
-    );
+    m.bar([Math.cos(a) * 0.075, Math.sin(a) * 0.075, 1.05], [Math.cos(c) * 0.075, Math.sin(c) * 0.075, 1.05], 0.005, 5);
   }
-  m.paint('#05d5aa', { glow: 1.2 });
-  m.ball(0.007, 0, -0.2, 1.05, 8);
   return { mount: m, barrel: b };
 }
 

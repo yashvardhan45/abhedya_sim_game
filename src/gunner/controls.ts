@@ -1,6 +1,7 @@
 // Everything the player can aim and fire with: mouse, keyboard, touch and gamepad.
 // read() turns whatever happened since the last step into the input the rules understand.
 import { fovFor, swipeGain } from './aim';
+import type { Device } from './coach';
 import { MAX_PITCH, MIN_PITCH, TOOLS, type Input, type Tool } from './sim';
 
 export interface Handlers {
@@ -11,8 +12,14 @@ export interface Handlers {
   confirm(): void;
   zoom(on: boolean): void;
   thermal(on: boolean): void;
+  /** H: the line that says what to do, on or off */
+  tips?(): void;
+  /** N: on to the next part of the lesson */
+  skip?(): void;
 }
 
+/** A tool picked by hand stays in hand this long after it was last used. */
+const HOLD = 8;
 const DEAD = 0.16;
 /** Stick position to speed: nothing in the middle, then gentle, then fast. */
 export function stick(v: number): number {
@@ -30,6 +37,9 @@ const PAD = { a: 0, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, start: 9 };
 export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Handlers) {
   const keys = new Set<string>();
   let tool: Tool = 'jammer';
+  let held = 0; // seconds for which the player's own choice of tool still stands
+  let letGo = false; // the fire button counts again once it was released
+  let gamepad = false; // the last thing used was a gamepad
   let tx = 0,
     ty = 0; // the same from a finger, already to the scale of the picture
   let dx = 0,
@@ -49,6 +59,10 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   const setThermal = (v: boolean) => {
     if (v !== thermal) on.thermal((thermal = v));
   };
+  const take = (t: Tool) => {
+    tool = t;
+    held = HOLD;
+  };
   const setTouch = (v: boolean) => {
     touch = v;
     document.body.classList.toggle('touch', v);
@@ -58,6 +72,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   // ---------- mouse ----------
   addEventListener('mousemove', (e) => {
     if (!on.playing()) return;
+    gamepad = false;
     dx += e.movementX * 0.0022;
     dy -= e.movementY * 0.0022;
   });
@@ -75,7 +90,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     'wheel',
     (e) => {
       e.preventDefault();
-      if (on.playing() && e.deltaY) tool = nextTool(tool, Math.sign(e.deltaY));
+      if (on.playing() && e.deltaY) take(nextTool(tool, Math.sign(e.deltaY)));
     },
     { passive: false },
   );
@@ -90,10 +105,13 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     keys.add(e.code);
     if (e.repeat) return;
+    if (e.code === 'KeyR') reload = true; // also when it is let go before the next step
     if (e.code === 'KeyT') setThermal(!thermal);
-    if (e.code === 'KeyQ') tool = nextTool(tool);
+    if (e.code === 'KeyQ') take(nextTool(tool));
+    if (e.code === 'KeyH') on.tips?.();
+    if (e.code === 'KeyN') on.skip?.();
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
-    if (n >= 0) tool = TOOLS[n];
+    if (n >= 0) take(TOOLS[n]);
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
 
@@ -143,7 +161,8 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     if (act === 'reload') reload = true;
     else if (act === 'zoom') setZoom(!zoomed);
     else if (act === 'thermal') setThermal(!thermal);
-    else tool = act as Tool;
+    else if (act === 'skip') on.skip?.();
+    else take(act as Tool);
   });
 
   // ---------- gamepad ----------
@@ -157,6 +176,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     const now = p ? p.buttons.map((b) => b.pressed || b.value > 0.4) : [];
     const hit = (i: number) => now[i] && !padBefore[i];
     if (p) {
+      if (now.includes(true) || p.axes.some((a) => stick(a))) gamepad = true;
       if (hit(PAD.start)) on.toggle();
       else if (!on.playing() && hit(PAD.a)) on.confirm();
       else if (on.playing()) {
@@ -167,8 +187,8 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
         if (now[PAD.lt] !== !!padBefore[PAD.lt]) setZoom(now[PAD.lt]);
         if (hit(PAD.x)) reload = true;
         if (hit(PAD.y)) setThermal(!thermal);
-        if (hit(PAD.lb)) tool = nextTool(tool, -1);
-        if (hit(PAD.rb)) tool = nextTool(tool);
+        if (hit(PAD.lb)) take(nextTool(tool, -1));
+        if (hit(PAD.rb)) take(nextTool(tool));
       }
     }
     padFire = !!now[PAD.rt] && on.playing();
@@ -180,6 +200,9 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     get touch() {
       return touch;
     },
+    get device(): Device {
+      return gamepad ? 'pad' : touch ? 'touch' : 'mouse';
+    },
     get zoomed() {
       return zoomed;
     },
@@ -190,8 +213,11 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     get thumbs() {
       return fingers.size > 0 || !!pad();
     },
-    /** `speed` is the player's setting; `slow` (0–1) eases thumbs and sticks near a target. */
-    read(input: Input, dt: number, speed: number, slow: number): void {
+    /**
+     * `speed` is the player's setting; `slow` (0–1) eases thumbs and sticks near a target; `best` is the tool the
+     * computer would take, which it does unless the player has just picked one.
+     */
+    read(input: Input, dt: number, speed: number, slow: number, best?: Tool): void {
       const k = speed * (zoomed ? 0.45 : 1);
       const thumb = fingers.size || pad() ? slow : 1;
       const key = 1.1 * dt;
@@ -204,6 +230,13 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
       dx = dy = tx = ty = 0;
       input.fire = mouseFire || touchFire || padFire || keys.has('Space');
       input.reload = reload || keys.has('KeyR');
+      held = input.fire ? Math.max(held, held > 0 ? HOLD : 0) : held - dt;
+      if (best && best !== tool && held <= 0) {
+        tool = best;
+        letGo = input.fire && best === 'net'; // a button still held for the jammer must not throw all the nets
+      }
+      letGo &&= input.fire && tool === 'net';
+      if (letGo) input.fire = false;
       input.tool = tool;
       input.thermal = thermal;
       reload = false;
@@ -218,6 +251,7 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     },
     reset(): void {
       tool = 'jammer';
+      held = 0;
       setThermal(false);
     },
   };

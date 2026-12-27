@@ -8,6 +8,8 @@ import { cockpit, isMuted, play, setCockpit, setFrame, setMuted, unlock } from '
 import { readSortie, type AirDone, type DutyNews, type Sortie } from '../core/duty';
 import { load, save } from '../core/storage';
 import type { Land } from '../world3d/terrain';
+import { createDetail, sharpest } from '../world3d/detail';
+import { rehearse, stopWaiting, whenReady } from '../world3d/warm';
 import {
   BURNER,
   JET,
@@ -34,7 +36,7 @@ import { KEYS, advise, pick, type Hint } from './coach';
 import { createControls } from './controls';
 import { compass, drawHud, drawScreens, type Note } from './hud';
 import { createLesson, type Lesson } from './lesson';
-import { REST, createView, type Quality } from './scene';
+import { COARSE, REST, createView, type Quality } from './scene';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const STEP = 1 / 60;
@@ -149,6 +151,9 @@ function showMenu(title: string, text: string, go: string, restart: boolean): vo
 }
 function resume(): void {
   unlock();
+  whenReady(view.scene, go);
+}
+function go(): void {
   menu.hidden = true;
   mode = 'playing';
   last = performance.now();
@@ -245,6 +250,7 @@ function pause(): void {
 }
 function backToMap(): void {
   if (!duty) return;
+  stopWaiting();
   if (mode === 'playing') release();
   const fought = mode !== 'ready' && !lesson,
     place = (ids: number[]) => (fought ? ids.map((id) => id - 1) : []);
@@ -388,24 +394,18 @@ document.addEventListener('visibilitychange', () => document.hidden && pause());
 addEventListener('blur', pause);
 
 // ---------- settings ----------
+const detail = createDetail('jet', COARSE, (scale) =>
+  view.setQuality(scale >= COARSE ? 'low' : controls.touch ? 'medium' : 'high', scale),
+);
 function applyQuality(): void {
   const q = pickOf('f-quality').value;
-  view.setQuality(q === 'auto' ? (controls.touch ? 'medium' : 'high') : (q as Quality));
-}
-let slowFor = 0; // -1 once it has stepped down
-function watchSpeed(dt: number): void {
-  if (pickOf('f-quality').value !== 'auto' || slowFor < 0) return;
-  slowFor = dt > 1 / 38 ? slowFor + dt : Math.max(0, slowFor - dt);
-  if (slowFor < 3) return;
-  view.setQuality('low');
-  slowFor = -1;
+  if (q === 'auto') return detail.start(controls.touch ? 1.1 : sharpest(innerWidth, innerHeight, devicePixelRatio));
+  detail.stop();
+  view.setQuality(q as Quality);
 }
 menu.addEventListener('change', (e) => {
   savePrefs();
-  if (e.target === pickOf('f-quality')) {
-    slowFor = 0;
-    applyQuality();
-  }
+  if (e.target === pickOf('f-quality')) applyQuality();
   if (mode === 'ready' && !duty && ['f-land', 'f-time', 'f-who'].includes((e.target as HTMLElement).id)) prepare();
 });
 $('f-full').hidden = !document.fullscreenEnabled;
@@ -559,7 +559,8 @@ function draw(dt: number): void {
 view.engine.runRenderLoop(() => {
   if (standby && !duty) return; // waiting behind the map: draw nothing
   const now = performance.now(),
-    real = Math.min(0.1, (now - last) / 1000 || 0);
+    took = now - last,
+    real = Math.min(0.1, took / 1000 || 0);
   last = now;
   // Every frame moves the world by its own time, evened out. Steps of a fixed length would leave some frames without
   // one and give others two, and the view would shudder.
@@ -567,7 +568,7 @@ view.engine.runRenderLoop(() => {
   const dt = pace;
   controls.pollPad(dt);
   if (mode === 'playing') {
-    watchSpeed(dt);
+    detail.frame(took);
     const n = Math.max(1, Math.round(dt / STEP));
     for (let i = 0; i < n && !state.over; i++) tick(dt / n);
     if (lesson?.over) learned();
@@ -610,7 +611,15 @@ if (standby) {
   pick('f-time', link.get('time'));
   prepare();
 }
-tellMap({ abhedya: 'gun-ready' });
+// everything is compiled and drawn once before the map may show it
+if (standby) prepare();
+whenReady(view.scene, () =>
+  rehearse(
+    view.scene,
+    () => draw(0),
+    () => tellMap({ abhedya: 'gun-ready' }),
+  ),
+);
 
 if (import.meta.env.DEV)
   Object.assign(window, {

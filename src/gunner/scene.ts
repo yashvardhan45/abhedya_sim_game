@@ -89,6 +89,8 @@ function streets(): Block[] {
   return out;
 }
 
+export const COARSE = 1.6; // screen units per dot, at the lowest quality
+
 export function createView(canvas: HTMLCanvasElement) {
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false });
   const scene = new Scene(engine);
@@ -353,6 +355,7 @@ export function createView(canvas: HTMLCanvasElement) {
 
   return {
     engine,
+    scene,
     setConditions(c: Pick<Setup, 'time' | 'weather' | 'site'>): void {
       showPlace(c.site);
       conditions = { time: c.time, weather: c.weather };
@@ -367,9 +370,10 @@ export function createView(canvas: HTMLCanvasElement) {
       light();
     },
     /** Low draws fewer pixels than the screen has; high uses every one (up to 2 per CSS pixel). */
-    setQuality(q: Quality): void {
+    /** `scale` is screen units per dot of the picture. */
+    setQuality(q: Quality, scale?: number): void {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      engine.setHardwareScalingLevel({ low: 1.6, medium: 1, high: 1 / dpr }[q]);
+      engine.setHardwareScalingLevel(scale ?? { low: COARSE, medium: 1, high: 1 / dpr }[q]);
     },
     render(): void {
       world.update(camera.position, time, sprites);

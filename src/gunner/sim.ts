@@ -45,10 +45,12 @@ export interface Setup {
   role: Role;
   time: TimeOfDay;
   weather: Weather;
-  /** slower drones and a quicker turret, for fewer points; never in the daily challenge */
+  /** slower drones that do half the damage, a quicker turret and shells that burst nearby, for fewer points; never in the daily challenge */
   relaxed?: boolean;
   /** duty: the raid is jamming GPS, so interceptor drones take longer to lock on */
   jammed?: boolean;
+  /** a lesson: no waves, no damage and no end; whoever teaches puts the drones in the sky */
+  drill?: boolean;
 }
 
 export interface Vec {
@@ -110,6 +112,8 @@ export const pace = (mode: Setup['mode'], wave: number): number =>
   mode === 'survival' ? 1 + 0.03 * Math.max(0, wave - WAVES.length) : 1;
 /** Drones at the relaxed pace fly at this share of their speed, and come that much farther apart. */
 export const RELAXED = 0.7;
+/** ... do this share of the damage, and shells burst when they pass this close (in metres). */
+const GENTLE = { damage: 0.5, burst: 1 };
 /** What arrives after each survival wave, on top of the kit's usual interceptors. */
 export const SUPPLY = { rounds: 240, nets: 10, repair: 8 };
 
@@ -275,7 +279,10 @@ export function newGame(seed: number, setup: Setup = DEFAULT_SETUP, upgrade: Upg
   const aa = setup.role === 'aa';
   const gun = structuredClone(GUN),
     kit = structuredClone(KIT);
-  if (setup.relaxed) gun.turnRate *= 1.4;
+  if (setup.relaxed) {
+    gun.turnRate *= 1.4;
+    gun.burst += GENTLE.burst;
+  }
   upgrade?.apply(gun, kit);
   if (setup.jammed) kit.interceptor.lock *= JAMMED;
   return {
@@ -374,6 +381,13 @@ function makeDrone(s: State, type: DroneType, pos: Vec, delay: number): Drone {
     released: 0,
     pace: pace(s.setup.mode, s.wave) * slow,
   };
+}
+
+/** Puts one more drone in the sky (a lesson). */
+export function spawn(s: State, type: DroneType, pos: Vec): Drone {
+  const d = makeDrone(s, type, pos, 0);
+  s.drones.push(d);
+  return d;
 }
 
 const HEIGHT: Record<DroneType, [number, number]> = {
@@ -767,8 +781,8 @@ export function step(s: State, input: Input, dt: number): GameEvent[] {
       s.passed++;
       // on duty every drone counts the same, as it does on the map: the site is lost only if all get through
       const n = s.setup.duty?.drones,
-        damage = n ? Math.round(100 / n) : SPECS[d.type].damage;
-      s.hp = n ? Math.round(100 * (1 - s.passed / n)) : Math.max(0, s.hp - damage);
+        damage = n ? Math.round(100 / n) : Math.round(SPECS[d.type].damage * (s.setup.relaxed ? GENTLE.damage : 1));
+      if (!s.setup.drill) s.hp = n ? Math.round(100 * (1 - s.passed / n)) : Math.max(0, s.hp - damage);
       s.combo = 0;
       ev.push({ type: 'leak', drone: d.type, damage, pos: { ...d.pos } });
     }
@@ -791,6 +805,7 @@ export function step(s: State, input: Input, dt: number): GameEvent[] {
     return !(d.type === 'decoy' && far);
   });
 
+  if (s.setup.drill) return ev;
   if (s.hp <= 0) return finish(s, false, ev);
   if (!s.drones.length) {
     if (s.setup.mode !== 'survival' && s.wave >= (s.setup.duty ? 1 : WAVES.length)) return finish(s, true, ev);

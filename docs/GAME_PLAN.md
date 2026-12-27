@@ -16,7 +16,7 @@ separate pages. They are now one game. The map of India is the main menu and the
 |---|---|---|
 | Plan | Buys and places units against what intel shows | Map Defence |
 | Defend | Runs the raid in real time, scrambles fighters | Map Defence |
-| Take the gun or the C-UAS kit | Switches to first person when a swarm nears any city, any number of times a raid | Gunner mode |
+| Take the gun or the drone kit | Switches to first person when a swarm nears any city, any number of times a raid | Gunner mode |
 | Fly the fighter | Takes the lead jet of a scramble and fights the bogeys from the cockpit | New, section 2.4 |
 | Strike back | Hits a launch site that the sensors traced, for credits | Salvo Sim |
 
@@ -179,7 +179,7 @@ optional tilt-to-aim.
 
 **(proposed)** Stylised low-poly cyberpunk art: it matches the HUD, runs on phones, and free assets exist.
 
-**In the game:** when a swarm closes in on a city, a card on the map offers **AA GUN** or **C-UAS**;
+**In the game:** when a swarm closes in on a city, a card on the map offers **AA GUN** or **DRONE KIT**;
 how many drones you stop decides how many leak through.
 
 **Engineering:** **(proposed)** Babylon.js, a 3D engine written in TypeScript with particles, on-screen UI,
@@ -294,7 +294,20 @@ Each phase ends with a playable build, pushed and hosted.
 - [x] After the second playtest ("no idea what control does what, or what I hit"): the lesson, the line, aiming help, hits
       and misses said out loud. The patrol stays up after a won fight, and the map moves to the fight and marks each kill:
       it used to happen off the screen, so that nothing seemed to have changed
+- [x] Slow starts fixed. The page froze for 4 s, half built, while the map's shader compiled: it now compiles in the
+      background, four times as fast, behind a loading screen and then a plain map. The cockpit and the gun are compiled
+      and drawn once, unseen, while the raid is planned, and a fight waits until its picture is there
+  - The picture's detail settles within about a second and is remembered (`src/world3d/detail.ts`). Before, a frame
+    counted as 0.1 s at most, so a computer that needed a second for each had to suffer for 30 s
+  - On an Intel UHD chip the cockpit went from 22 frames a second for the first 5 s to 60 after the first second
 - [ ] Playtest the cockpit with people, on phones too: mouse feel, difficulty, frame rate on older phones
+- [x] The gun and the drone kit explained the same way (`src/gunner/coach.ts`, `lesson.ts`): a one-minute lesson each,
+      the line, an arrow to drones outside the picture, hits and blows shown where they happen, the tool picked for the
+      player, one sight instead of two
+  - Shells mostly miss what is far away: with perfect aim 1% hit an FPV at 400 m, 44% at 200 m. The line says when to
+    wait, and the gun that fires by itself on a phone waits too
+  - The gentle pace (now the default everywhere) also halves the damage and lets shells burst nearby. A simulated
+    beginner who only does what the line says usually sees the last wave at that pace; at the normal pace, wave 3 or 4
 - [ ] Playtest the gun with people: is it better than the battery for an average player, and is it offered too often?
 - [ ] Playtest strike back: is it worth its price next to another battery?
 
