@@ -149,6 +149,8 @@ export interface Input {
   weapon?: Weapon;
   /** the computer keeps the turn level and the wings level; off, the stick rolls and pulls like the real thing */
   assist?: boolean;
+  /** with flying help, instead of the stick: the direction to fly in */
+  aim?: Vec;
 }
 export const BURNER = 0.92;
 
@@ -165,6 +167,9 @@ export interface State {
   g: number;
   throttle: number;
   hp: number;
+  /** how fast it rolls, in radians a second, and the climb that flying help keeps when nobody pulls */
+  rolling: number;
+  hold: number;
   /** the ground-collision system has the stick */
   saved: boolean;
   weapon: Weapon;
@@ -243,6 +248,8 @@ export function newSortie(seed: number, setup: Setup): State {
       g: 1,
       throttle: 0.8,
       hp: 100,
+      rolling: 0,
+      hold: 0,
       saved: false,
       weapon: setup.missiles > heat ? 'radar' : heat ? 'heat' : 'gun',
       arms: { radar: setup.missiles - heat, heat },
@@ -294,46 +301,98 @@ const level = (type: BogeyType, n: number) =>
   type === 'jet' ? 2600 + n * 250 : type === 'drone' ? 620 + (n % 3) * 90 : 170;
 
 // ---------- flying ----------
-/** Whether the ground comes too near on this course, unless the pilot pulls up now. */
-export function danger(s: State): boolean {
+/** Whether the ground comes too near on this course, unless the pilot pulls up now. `ease` asks for more room than that. */
+export function danger(s: State, ease = 1): boolean {
   const h = height(s),
     sink = -s.dir.y * s.speed;
   // height lost while rolling upright and pulling out at 6 g
   const lost = sink > 0 ? sink * 0.75 + (s.speed ** 2 / (6 * G)) * (1 - Math.sqrt(Math.max(0, 1 - s.dir.y ** 2))) : 0;
-  if (h < lost + JET.floor) return true;
+  if (h < (lost + JET.floor) * ease) return true;
   for (const t of [1.5, 3, 4.5]) {
     const p = add(s.pos, s.dir, s.speed * t);
-    if (p.y < surface(s.setup.land, p.x, p.z) + JET.floor * 0.6) return true;
+    if (p.y < surface(s.setup.land, p.x, p.z) + JET.floor * 0.6 * ease) return true;
   }
   return false;
 }
+/** The lowest path, as an angle, that still clears the ground ahead: flying help levels out above it all by itself. */
+function lowest(s: State): number {
+  const flat = Math.hypot(s.dir.x, s.dir.z) || 1;
+  let low = -HELP.dive;
+  for (const t of [1, 2, 4, 6, 9]) {
+    const d = s.speed * t,
+      ground = surface(s.setup.land, s.pos.x + (s.dir.x / flat) * d, s.pos.z + (s.dir.z / flat) * d),
+      a = Math.atan2(ground + JET.floor * 1.6 - s.pos.y, d);
+    if (t <= 4 || a > 0) low = Math.max(low, a); // hills far ahead matter only when they have to be climbed
+  }
+  return Math.min(low, 0.9);
+}
+/** Flying help: how far it leans, climbs and dives. Never past the vertical, where up and down would change places. */
+const HELP = { lean: 1.43, climb: 1.05, dive: 1.1, roll: 2.6 };
+/** Which way a direction goes over the ground: 0 is north, clockwise. */
+export const bearing = (v: Vec) => Math.atan2(v.x, v.z);
+export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function fly(s: State, input: Input, dt: number): void {
   s.throttle += clamp(clamp(input.throttle, 0, 1) - s.throttle, -0.9 * dt, 0.9 * dt);
-  let roll = clamp(input.roll, -1, 1),
-    pitch = clamp(input.pitch, -1, 1),
-    assist = input.assist !== false;
-  // the ground-collision system takes over at the last moment and gives the stick back once clear
-  s.saved = danger(s);
-  if (s.saved) {
-    roll = 0;
-    pitch = 1;
-    assist = true;
-  }
-  const bank = bankOf(s),
-    climb = Math.sqrt(Math.max(0, 1 - s.dir.y ** 2));
-  let rate: number, want: number;
+  const roll = clamp(input.roll, -1, 1),
+    pitch = clamp(input.pitch, -1, 1);
+  // the ground-collision system takes over at the last moment, and keeps the stick until there is room to spare
+  s.saved = danger(s, s.saved ? 1.7 : 1);
+  const assist = s.saved || input.assist !== false,
+    bank = bankOf(s),
+    path = Math.asin(clamp(s.dir.y, -1, 1));
+  let rate: number,
+    want: number,
+    slide = 0;
   if (assist) {
-    // the stick asks for a turn, up to 7.5 g; the lean that needs, and the pull that keeps it level, come by themselves
-    const lean = Math.atan(7.4 * roll * (0.65 + 0.35 * Math.abs(roll)));
-    rate = clamp((Math.atan2(Math.sin(lean - bank), Math.cos(lean - bank)) * 3.4) / JET.roll, -1, 1) * JET.roll;
-    const hold = climb / Math.max(0.13, Math.cos(bank));
-    want = (Math.abs(bank) < 1.45 ? hold : 1) + (pitch > 0 ? pitch * 7.5 : pitch * 3.6);
-    if (s.saved && Math.abs(bank) > 1.2) want = 1; // upright first, or the pull goes the wrong way
+    // the stick, or the place to fly to, asks for a turn; the lean that needs, and the pull that keeps it level, come
+    // by themselves. `pullFor` is the load that bends the path up by so many radians a second at this lean.
+    const cosBank = Math.max(0.13, Math.cos(bank)),
+      pullFor = (w: number) => (Math.cos(path) + (s.speed * w) / G) / cosBank,
+      low = lowest(s),
+      top = Math.max(low, HELP.climb * clamp((s.speed - 95) / 90, 0.1, 1));
+    let lean: number;
+    if (s.saved) {
+      lean = 0;
+      want = pullFor(path < Math.max(0.3, low + 0.15) ? 0.3 : 0);
+      s.hold = Math.max(0, path);
+    } else if (input.aim) {
+      const off = wrap(bearing(input.aim) - bearing(s.dir)),
+        rise = Math.asin(clamp(input.aim.y, -1, 1)) - path - alpha({ g: Math.cos(path), speed: s.speed });
+      // it rolls out before it gets there, because the turn goes on for a moment
+      const turning = (s.g * Math.sin(bank) * G) / s.speed / Math.max(0.4, Math.cos(path)),
+        turn = (off - turning * 0.4) * 1.5;
+      lean = clamp(Math.atan((s.speed * turn) / G), -HELP.lean, HELP.lean);
+      want = pullFor(clamp(rise * 2.4, -0.13, 0.3));
+      slide = clamp(off * s.speed * 1.2, -12, 12);
+      s.hold = path;
+    } else {
+      lean = roll * HELP.lean;
+      slide = roll * 7 * (1 - Math.abs(roll) * 0.6);
+      if (Math.abs(pitch) > 0.04) {
+        want = pullFor(0) + pitch * (pitch > 0 ? 7.5 : 3.6);
+        s.hold = path;
+      } else {
+        // hands off: it keeps its path, and comes back to level little by little
+        s.hold *= Math.exp(-dt * 0.12);
+        want = pullFor(clamp((s.hold - path) * 1.5, -0.12, 0.12));
+      }
+    }
+    if (!s.saved) {
+      want = Math.min(want, pullFor((top - path) * 2.5));
+      want = Math.max(want, pullFor(clamp((low - path) * 2.5, -9, 0.3)));
+      lean *= 1 - clamp((low - path - 0.03) * 6, 0, 0.8); // less lean where the lift is needed to climb
+    }
+    // to go down in a steep turn it lets the nose fall; pushing would turn it the other way
+    want = Math.max(want, Math.min(pullFor(0), 5.5 * Math.sin(bank) ** 2 + JET.minG * Math.cos(bank) ** 2));
+    if (Math.abs(bank) > 1.6) want = 1; // upright first, or the pull goes the wrong way
+    rate = clamp(wrap(lean - bank) * 3.6, -HELP.roll, HELP.roll);
   } else {
     rate = roll * JET.roll;
     want = 1 + (pitch > 0 ? pitch * 8 : pitch * 4);
+    s.hold = path;
   }
+  s.rolling += (rate - s.rolling) * Math.min(1, dt * 9); // an aircraft has weight: it does not start or stop at once
   // thin air and low speed leave less lift
   const lift = 3.4 * (s.speed / 153) ** 2 * clamp(1.15 - s.pos.y / 22000, 0.3, 1.1);
   want = clamp(want, Math.max(JET.minG, -lift), Math.min(JET.maxG, lift));
@@ -345,12 +404,12 @@ function fly(s: State, input: Input, dt: number): void {
   v = add(v, s.up, s.g * G * dt);
   v.y -= G * dt;
   // small sideways corrections, so that a gun sight can be laid without rolling the whole aircraft
-  if (assist && !s.saved) v = add(v, right(s), roll * 7 * (1 - Math.abs(roll) * 0.6) * dt);
+  v = add(v, unit({ x: s.dir.z, y: 0, z: -s.dir.x }), slide * dt);
   s.speed = len(v);
   s.dir = unit(v);
   let up = unit(add(s.up, s.dir, -dot(s.up, s.dir)));
   const r = cross(up, s.dir),
-    a = rate * dt;
+    a = s.rolling * dt;
   up = unit(add(scale(up, Math.cos(a)), r, Math.sin(a)));
   s.up = up;
   s.pos = add(s.pos, s.dir, s.speed * dt);

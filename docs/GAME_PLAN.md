@@ -196,7 +196,8 @@ generated scenes with our own shaders (`src/world3d/`); still nothing downloaded
 - **On the map:** scramble, and the map offers the lead jet while bogeys are within reach. The raid waits. Up to six
   bogeys, three of them jets, become the sortie; the patrol's missiles are the ones you carry.
 - **Flying:** turns cost speed, G builds up and darkens the view, slow flight leaves no lift. Flying help keeps turns
-  level and is on by default; a system pulls the aircraft up before it hits the ground.
+  level, stops a climb or a dive at about 60 degrees so that the jet never tips over, levels out above the ground, and
+  is on by default. With it on, the mouse moves a ring and the jet flies to it; a thumb, keys or a gamepad steer.
 - **Weapons:** radar-guided missiles (far, needs the target ahead), heat seekers (close), a gun with a lead ring.
   Flares and a hard turn across it beat a missile fired at you.
 - **Enemies:** jets break, drop flares and shoot back; cruise missiles run low; drones are slow; decoys waste time.
@@ -285,6 +286,8 @@ Each phase ends with a playable build, pushed and hosted.
       steady pilot wins small fights (a jet and a cruise missile) and about half of those against six bogeys
 - [x] Real-world look: satellite-style relief map with day, dusk and city lights at night, aircraft outlines, trails
       and explosions; lit terrain, clouds, haze, cities and detailed weapons in the 3D scenes
+- [x] Flying fixed after the first playtest: the jet flipped over in a long climb, the ground system fought the pilot,
+      turns lost height, and the picture shuddered
 - [ ] Playtest the cockpit with people, on phones too: mouse feel, difficulty, frame rate on older phones
 - [ ] Playtest the gun with people: is it better than the battery for an average player, and is it offered too often?
 - [ ] Playtest strike back: is it worth its price next to another battery?

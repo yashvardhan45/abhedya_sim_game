@@ -7,6 +7,7 @@ import {
   height,
   len,
   locked,
+  nose,
   newSortie,
   seeker,
   step,
@@ -64,6 +65,70 @@ describe('flying', () => {
       expect(low, land).toBeGreaterThan(0);
       expect(s.hp, land).toBeGreaterThan(0);
     }
+  });
+  it('never flips over with flying help, however long the stick is held back', () => {
+    for (const pitch of [0.5, 1])
+      for (const roll of [0, 0.3]) {
+        const s = sortie(['drone']);
+        let last = 0;
+        for (let i = 0; i < 60 * 40; i++) {
+          step(s, { ...idle, pitch, roll }, DT);
+          expect(Math.asin(s.dir.y)).toBeLessThan(1.1);
+          expect(Math.abs(bankOf(s) - last)).toBeLessThan(0.06); // a flip is a jump in the lean
+          last = bankOf(s);
+        }
+        expect(Math.abs(last)).toBeLessThan(0.6);
+        expect(s.speed).toBeGreaterThan(130);
+      }
+  });
+  it('holds its height in a turn', () => {
+    for (const roll of [0.3, 0.7, 1]) {
+      const s = sortie(['drone']),
+        { y } = s.pos;
+      for (let i = 0; i < 60 * 20; i++) step(s, { ...idle, roll }, DT);
+      expect(Math.abs(s.pos.y - y), String(roll)).toBeLessThan(120);
+    }
+  });
+  it('levels out over the ground without a tug-of-war for the stick', () => {
+    for (const land of LANDS) {
+      const s = sortie(['drone'], 3, land);
+      let grabs = 0,
+        before = false;
+      for (let i = 0; i < 60 * 40 && !s.over; i++) {
+        step(s, { ...idle, pitch: -1 }, DT);
+        if (s.saved && !before) grabs++;
+        before = s.saved;
+      }
+      expect(s.over, land).toBeNull();
+      expect(grabs, land).toBeLessThanOrEqual(4);
+    }
+  });
+  it('flies to where the mouse points, and stays there', () => {
+    for (const [yaw, rise] of [
+      [0.03, 0],
+      [0.4, 0.2],
+      [0.7, -0.2],
+      [-0.6, 0.4],
+      [0, -0.3],
+    ]) {
+      const s = sortie(['drone']),
+        aim = { x: Math.sin(yaw) * Math.cos(rise), y: Math.sin(rise), z: Math.cos(yaw) * Math.cos(rise) };
+      s.bogeys[0].pos.z = 1e6;
+      let worst = 0;
+      for (let i = 0; i < 60 * 12; i++) {
+        step(s, { ...idle, aim }, DT);
+        if (i > 60 * 9) worst = Math.max(worst, len(sub(nose(s), aim)));
+      }
+      expect(worst, `${yaw} ${rise}`).toBeLessThan(0.02);
+    }
+  });
+  it('flies the same on a slow phone and a fast screen', () => {
+    const end = [30, 60, 144].map((fps) => {
+      const s = sortie(['drone']);
+      for (let i = 0; i < fps * 10; i++) step(s, { ...idle, roll: 0.6, pitch: 0.1 }, 1 / fps);
+      return s.pos;
+    });
+    for (const p of end) expect(len(sub(p, end[1]))).toBeLessThan(60); // of 2.6 km flown
   });
   it('gives the same fight for the same seed and the same hands', () => {
     const a = fly(sortie(['jet', 'cruise'], 9), bot, 40),
@@ -326,6 +391,7 @@ describe('the controls', () => {
     playing: () => true,
     toggle: () => {},
     confirm: () => {},
+    grab: () => {},
     leave: () => {},
   });
   const roll = () => {
@@ -349,6 +415,26 @@ describe('the controls', () => {
     dispatchEvent(Object.assign(new MouseEvent('mousemove'), { movementX: 90, movementY: 0 }));
     expect(controls.touch).toBe(false);
     expect(roll()).toBeGreaterThan(0.2);
+  });
+  it('point the jet with the mouse while flying help is on, until a key steers', () => {
+    controls.reset();
+    const s = sortie(['drone']),
+      input = { ...idle },
+      read = () => controls.read(input, DT, false, 1, s);
+    read();
+    expect(input.aim).toBeUndefined();
+    dispatchEvent(
+      Object.assign(new MouseEvent('mousemove', { clientX: 500, clientY: 300 }), { movementX: 90, movementY: -40 }),
+    );
+    read();
+    expect(input.aim!.x).toBeGreaterThan(0.1);
+    expect(input.aim!.y).toBeGreaterThan(0.05);
+    expect(input.roll).toBe(0);
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }));
+    read();
+    expect(input.aim).toBeUndefined();
+    expect(input.roll).toBeLessThan(0);
+    dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' }));
   });
 });
 

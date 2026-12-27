@@ -80,7 +80,7 @@ let mode: 'ready' | 'playing' | 'paused' | 'over' = 'ready';
 let state: State = newSortie(1, { bogeys: ['jet'], land: 'mountain', raid: 1, missiles: 8 });
 const input: Input = { pitch: 0, roll: 0, throttle: 0.8, assist: true };
 let auto = false;
-let acc = 0,
+let pace = STEP, // the time a frame takes, evened out
   last = 0,
   clock = 0,
   bannerLeft = 0,
@@ -93,6 +93,7 @@ const controls = createControls(canvas, $('f-touch'), {
   playing: () => mode === 'playing',
   toggle: () => (mode === 'playing' ? pause() : mode === 'paused' && resume()),
   confirm: () => $('f-go').click(),
+  grab,
   leave: () => duty && backToMap(),
 });
 
@@ -125,8 +126,11 @@ function resume(): void {
   menu.hidden = true;
   mode = 'playing';
   last = performance.now();
+  pace = STEP;
   cockpit(true);
-  if (controls.touch) return;
+  if (!controls.touch) grab();
+}
+function grab(): void {
   try {
     void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
   } catch {
@@ -346,7 +350,10 @@ setFrame(0, 1000, 500);
 function tick(dt: number): void {
   if (auto)
     Object.assign(input, { gun: false, launch: false, flare: false, next: false, weapon: undefined }, bot(state));
-  else controls.read(input, dt, box('f-back').checked, Number(box('f-sens').value));
+  else {
+    const help = box('f-assist').checked;
+    controls.read(input, dt, box('f-back').checked, Number(box('f-sens').value), help ? state : null);
+  }
   input.assist = auto || box('f-assist').checked;
   for (const e of step(state, input, dt)) react(e);
   controls.setWeapon(state.weapon);
@@ -390,7 +397,8 @@ function draw(dt: number): void {
   drawHud(hud, view, state, {
     course: duty?.course ?? 0,
     place: duty?.place ?? 'base',
-    stick: controls.touch ? null : { x: input.roll, y: input.pitch },
+    stick: controls.touch || input.assist ? null : { x: input.roll, y: input.pitch },
+    aim: controls.aim,
     strain,
     time: clock,
   });
@@ -411,16 +419,17 @@ function draw(dt: number): void {
 view.engine.runRenderLoop(() => {
   if (standby && !duty) return; // waiting behind the map: draw nothing
   const now = performance.now(),
-    dt = Math.min(0.1, (now - last) / 1000 || 0);
+    real = Math.min(0.1, (now - last) / 1000 || 0);
   last = now;
+  // Every frame moves the world by its own time, evened out. Steps of a fixed length would leave some frames without
+  // one and give others two, and the view would shudder.
+  pace += (real - pace) * 0.2;
+  const dt = pace;
   controls.pollPad(dt);
   if (mode === 'playing') {
     watchSpeed(dt);
-    acc += dt;
-    while (acc >= STEP && mode === 'playing') {
-      acc -= STEP;
-      if (!state.over) tick(STEP);
-    }
+    const n = Math.max(1, Math.round(dt / STEP));
+    for (let i = 0; i < n && !state.over; i++) tick(dt / n);
     if (state.over && (leaving -= dt) <= 0) finish();
     if ((bannerLeft -= dt) <= 0) $('f-banner').textContent = '';
     const m = threat(state);

@@ -18,7 +18,7 @@ interface Tile {
 export function createGround(scene: Scene, material: Material, land: Land, finest = 1000) {
   const tiles = new Map<string, Tile>();
   let frame = 0;
-  let budget = 0;
+  let budget = 0; // milliseconds left for new tiles in this frame
   // every tile has the same corners in the same order, plus a skirt that hides the seams between sizes
   const n = CELLS + 3,
     index: number[] = [];
@@ -74,8 +74,9 @@ export function createGround(scene: Scene, material: Material, land: Land, fines
     let t = tiles.get(key);
     if (!t) {
       if (budget <= 0) return null;
-      budget--;
+      const start = performance.now();
       tiles.set(key, (t = build(size, ix, iz)));
+      budget -= performance.now() - start;
     }
     t.used = frame;
     return t;
@@ -109,7 +110,7 @@ export function createGround(scene: Scene, material: Material, land: Land, fines
     /** Shows the right tiles round a place. `all` builds everything at once, for the start. */
     update(at: Vec, origin: Vec, all = false): void {
       frame++;
-      budget = all ? 1e6 : 3;
+      budget = all ? Infinity : 2; // a slow phone makes one a frame, a fast computer several
       const ix = Math.floor(at.x / ROOT),
         iz = Math.floor(at.z / ROOT);
       const show = new Set<Tile>();

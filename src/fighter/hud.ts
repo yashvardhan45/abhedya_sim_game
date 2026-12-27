@@ -39,8 +39,10 @@ export const seenAs = (s: State, b: Bogey): BogeyType =>
 export interface HudOpts {
   course: number;
   place: string;
-  /** where the stick is held, for mouse and touch */
+  /** where the mouse holds the stick, when flying help is off */
   stick: { x: number; y: number } | null;
+  /** where the mouse points the aircraft */
+  aim: Vec | null;
   strain: number;
   time: number;
 }
@@ -57,7 +59,7 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
   const f = h / 2 / Math.tan(view.fov() / 2),
-    small = Math.min(1, Math.max(0.72, f / 620));
+    small = Math.min(1, Math.max(0.95, f / 620)); // smaller than this cannot be read on a phone
   const at = (d: Vec) => {
     const p = view.local(d);
     return p.z < 0.05 ? null : { x: w / 2 + (p.x / p.z) * f, y: h / 2 - (p.y / p.z) * f };
@@ -89,6 +91,14 @@ export function drawHud(canvas: HTMLCanvasElement, view: View, s: State, o: HudO
   g.shadowBlur = 3;
   if (c) headUp(c);
   marks();
+  const goal = o.aim && at(o.aim);
+  if (goal) {
+    // the aircraft follows this ring
+    g.strokeStyle = '#ffffff';
+    g.beginPath();
+    g.arc(goal.x, goal.y, 15 * small, 0, Math.PI * 2);
+    g.stroke();
+  }
   warnings();
   if (o.stick) {
     // a small cross in a ring: how far the stick is over

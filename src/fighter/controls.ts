@@ -1,11 +1,13 @@
 // Flying with a mouse, a keyboard, a thumb or a gamepad. read() turns it all into the input the rules understand.
 import { stick as curve } from '../gunner/controls';
-import { WEAPONS, type Input, type Weapon } from './sim';
+import { WEAPONS, bearing, wrap, type Input, type State, type Vec, type Weapon } from './sim';
 
 export interface Handlers {
   playing(): boolean;
   toggle(): void;
   confirm(): void;
+  /** takes hold of the mouse */
+  grab(): void;
   /** back to the map */
   leave(): void;
 }
@@ -14,6 +16,9 @@ const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start
 export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Handlers) {
   const keys = new Set<string>();
   const stick = { x: 0, y: 0 }; // where the mouse or the thumb holds it
+  const mouse = { x: 0, y: 0 }; // moved since the last step
+  const edge = { x: 0, y: 0 }; // where a mouse that could not be caught pushes against the side of the window
+  let aim: { yaw: number; pitch: number } | null = null; // with flying help, the mouse points where to fly
   const arrows = { x: 0, y: 0 }; // keys move the stick smoothly rather than at once
   const head = { yaw: 0, pitch: 0 };
   let throttle = 0.8;
@@ -52,13 +57,18 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   // ---------- mouse ----------
   addEventListener('mousemove', (e) => {
     if (!on.playing() || touch) return;
+    if (Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return; // some browsers report wild jumps
     if (looking) return turnHead(e.movementX * 0.0032, -e.movementY * 0.0032);
-    stick.x += e.movementX * 0.0052;
-    stick.y -= e.movementY * 0.0052;
-    clampStick();
+    const push = (at: number, size: number) => (at < size * 0.04 ? -1 : at > size * 0.96 ? 1 : 0),
+      free = !document.pointerLockElement;
+    edge.x = free ? push(e.clientX, innerWidth) : 0;
+    edge.y = free ? push(e.clientY, innerHeight) : 0;
+    mouse.x += e.movementX;
+    mouse.y += e.movementY;
   });
   canvas.addEventListener('mousedown', (e) => {
     if (!on.playing() || touch) return;
+    if (!document.pointerLockElement) on.grab(); // refused right after Escape: a click tries again
     if (e.button === 0) pull();
     if (e.button === 2) looking = true;
   });
@@ -219,11 +229,18 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
       return base && { base, x: stick.x, y: stick.y, reach: REACH() };
     },
     stick,
+    /** where the mouse points the aircraft, while it does */
+    get aim(): Vec | null {
+      if (!aim) return null;
+      const c = Math.cos(aim.pitch);
+      return { x: Math.sin(aim.yaw) * c, y: Math.sin(aim.pitch), z: Math.cos(aim.yaw) * c };
+    },
     get throttle() {
       return throttle;
     },
-    /** `back`: pulling back climbs, as on a real stick. `fresh` counts presses once per frame, not per step. */
-    read(input: Input, dt: number, back: boolean, sens: number): void {
+    /** `back`: pulling back climbs, as on a real stick. With `helped`, the aircraft whose flying help is on, the mouse
+     *  points where to fly; without it, the mouse holds the stick. */
+    read(input: Input, dt: number, back: boolean, sens: number, helped: State | null = null): void {
       if (keys.has('KeyW')) throttle = Math.min(1, throttle + 0.6 * dt);
       if (keys.has('KeyS')) throttle = Math.max(0, throttle - 0.6 * dt);
       const want = {
@@ -231,17 +248,46 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
         y: (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0),
       };
       for (const k of ['x', 'y'] as const) arrows[k] += (want[k] - arrows[k]) * Math.min(1, dt * 5);
+      if (!document.pointerLockElement && !touch) {
+        mouse.x += edge.x * 500 * dt;
+        mouse.y += edge.y * 500 * dt;
+      }
+      if (helped && !touch && !padOn) {
+        const { dir } = helped,
+          path = Math.asin(Math.max(-1, Math.min(1, dir.y)));
+        if (want.x || want.y) aim = null;
+        else if (mouse.x || mouse.y) {
+          aim ??= { yaw: bearing(dir), pitch: path };
+          aim.yaw += mouse.x * 0.0019 * sens;
+          aim.pitch += mouse.y * 0.0019 * sens * (back ? 1 : -1);
+        }
+        if (aim) {
+          // never so far off that it leaves the view
+          aim.yaw = bearing(dir) + Math.max(-0.7, Math.min(0.7, wrap(aim.yaw - bearing(dir))));
+          aim.pitch = Math.max(-1, path - 0.45, Math.min(1, path + 0.45, aim.pitch));
+        }
+      } else {
+        aim = null;
+        if (!touch && (mouse.x || mouse.y)) {
+          stick.x += mouse.x * 0.0052;
+          stick.y -= mouse.y * 0.0052;
+          clampStick();
+        }
+      }
+      mouse.x = mouse.y = 0;
       // a mouse has no spring, so the stick drifts back to the middle by itself
       if (!base && !padOn && !touch) {
         const d = Math.exp(-dt * 0.18);
         stick.x *= d;
         stick.y *= d;
       }
-      const soft = (v: number) => Math.sign(v) * Math.min(1, Math.abs(v) * sens) ** 1.15;
+      // a thumb is coarse: the middle of its circle is gentler than the edge
+      const soft = (v: number) => Math.sign(v) * Math.min(1, Math.abs(v) * sens) ** (touch ? 1.4 : 1.15);
       const y = soft(stick.y) + arrows.y;
       input.roll = Math.max(-1, Math.min(1, soft(stick.x) + arrows.x));
       input.pitch = Math.max(-1, Math.min(1, back ? -y : y));
       input.throttle = throttle;
+      input.aim = this.aim ?? undefined;
       input.gun = fire || padFire || keys.has('Space');
       input.launch = once.launch;
       input.flare = once.flare;
@@ -259,12 +305,14 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
       if (base) stick.x = stick.y = 0; // the thumb may lift unseen
       base = null;
       fire = padFire = looking = false;
+      mouse.x = mouse.y = edge.x = edge.y = 0;
       once = {};
     },
     reset(): void {
       this.release();
       stick.x = stick.y = arrows.x = arrows.y = 0;
       head.yaw = head.pitch = 0;
+      aim = null;
       throttle = 0.8;
       follow = false;
     },
