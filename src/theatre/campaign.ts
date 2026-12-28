@@ -59,8 +59,8 @@ export const MISSIONS: readonly Mission[] = [
   {
     id: 'm1',
     briefing:
-      'Before dawn, listening posts in the desert pick up engines where there should be none. A nameless enemy, ' +
-      'Red Force, is testing the border with cheap drones. You have a handful of units and an hour to place them. ' +
+      'Before dawn, listening posts in the desert pick up engines where there should be none. A nameless enemy ' +
+      'is testing the border with cheap drones. You have a handful of units and an hour to place them. ' +
       'Your controller, call sign Lotus, will talk you through it.',
     won:
       'The last drone falls in the scrub west of Delhi. Lotus: “They were not trying to win, Commander. They were ' +
@@ -226,7 +226,7 @@ export const MISSIONS: readonly Mission[] = [
   {
     id: 'm3',
     briefing:
-      'The launchers are in place. Red Force has stopped hiding: ballistic missiles for the cities, hunters for your ' +
+      'The launchers are in place. The enemy has stopped hiding: ballistic missiles for the cities, hunters for your ' +
       'radars, and everything else behind them. The whole country is yours to defend, and you cannot be strong ' +
       'everywhere. The missile shield has been released to you.',
     won:
@@ -300,21 +300,21 @@ export const FOG_STEPS: readonly TutorialStep[] = [
   ),
 ];
 
-/** The launch site a game as Red Force starts with: the nearest one to the biggest city. */
+/** The launch site a game in attack mode starts with: the nearest one to the biggest city. */
 const siteFor = (s: State): Pt => {
   const { cities, axes } = SCENARIOS[s.scenario],
     { pos } = [...cities].sort((a, b) => b.value - a.value)[0];
   return [...axes].sort((a, b) => dist(a.from, pos) - dist(b.from, pos))[0].from;
 };
-/** Tips for the first game as Red Force. */
+/** Tips for the first game in attack mode. */
 export const RED_STEPS: readonly TutorialStep[] = [
   say(
     'red-route',
     1,
-    'You are Red Force now: find the hole in the shield. Tap a launch site and a city on the map, or pick them in the lit box. The dashed line is the way your cruise missiles will take, yellow where a radar sees them.',
+    'You are the enemy now: find the hole in the shield. Tap a launch site and a city on the map, or pick them in the lit box. The dashed line is the way your cruise missiles will take, yellow where a radar sees them.',
     { button: 'route', spot: (s) => siteFor(s) },
   ),
-  say('red-force', 1, 'Add raiders. One city hit hard is worth more than three that are scratched.', {
+  say('red-raiders', 1, 'Add raiders. One city hit hard is worth more than three that are scratched.', {
     button: 'force',
     done: (s) => s.plan.length > 0,
   }),
@@ -342,7 +342,7 @@ export const SCOUT_STEPS: readonly TutorialStep[] = [
   say(
     'scout-first',
     1,
-    'You are Red Force, and the batteries are hidden. Tap a launch site and a city, then SCOUT. The drone shows what it passes and what shoots at it.',
+    'You are the enemy now, and the batteries are hidden. Tap a launch site and a city, then SCOUT. The drone shows what it passes and what shoots at it.',
     { button: 'scout', spot: (s) => siteFor(s), done: (s) => !!s.red?.hidden?.flown.length },
   ),
   say(

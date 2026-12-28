@@ -1,4 +1,4 @@
-// Red Force: every front is about as hard to break as the others. Two plain plans are played on each of them.
+// Attack mode: every front is about as hard to break as the others. Two plain plans are played on each of them.
 import { describe, expect, it } from 'vitest';
 import {
   BUDGETS,
@@ -36,7 +36,7 @@ function wins(front: FrontId, seed: number, ahead: boolean): number {
   return Number(s.won);
 }
 
-describe('the fronts of Red Force', () => {
+describe('the fronts in attack mode', () => {
   it('can all be broken by a plain plan, and none falls to it every time', () => {
     const won = FRONT_IDS.map((front) => {
       let n = 0;

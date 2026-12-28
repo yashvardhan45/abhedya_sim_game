@@ -30,7 +30,7 @@ const CHART_RUNS = 40;
 const PART: Record<Part, string> = {
   campaign: 'CAMPAIGN',
   free: 'FREE PLAY',
-  attack: 'RED FORCE',
+  attack: 'ATTACK MODE',
   range: 'GUN RANGE',
   old: 'OLD SALVO',
 };
@@ -180,7 +180,7 @@ function profileHtml(): string {
       <div><dt>BATTLES</dt><dd>${fmt(s.battles)}</dd></div>
       <div><dt>CAMPAIGN</dt><dd>${fmt(s.missions)}</dd></div>
       <div><dt>FREE PLAY</dt><dd>${fmt(s.free)}</dd></div>
-      <div><dt>RED FORCE</dt><dd>${fmt(s.attack)}</dd></div>
+      <div><dt>ATTACK MODE</dt><dd>${fmt(s.attack)}</dd></div>
       <div><dt>GUN RANGE</dt><dd>${fmt(s.range)}</dd></div>
     </dl>
     <div class="car-acct">${acct}</div>
@@ -225,7 +225,7 @@ function bestsHtml(): string {
     <ul class="car-stars">${missions}</ul>
     <h3 class="car-h">FREE PLAY · best shield</h3>
     <div class="car-grid-wrap"><table class="car-grid"><thead><tr><td></td>${budgets.map((b) => `<th scope="col">${esc(BUDGETS[b].name.toUpperCase())}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
-    ${broken.length ? `<p class="car-note">Shields broken as Red Force: ${esc(broken.join(' · '))}</p>` : ''}
+    ${broken.length ? `<p class="car-note">Shields broken in attack mode: ${esc(broken.join(' · '))}</p>` : ''}
     ${gun.length ? `<p class="car-note">Gun range best: ${gun.join(' · ')}</p>` : ''}`;
 }
 

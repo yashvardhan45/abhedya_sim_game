@@ -339,7 +339,7 @@ Each phase ends with a playable build, pushed and hosted.
   - In tests a simple planner keeps 80% shield instead of 87% on a standard budget, and wins 23 of 24 games. All
     India on a lean budget in fog is very hard: 2 wins of 8, against 6 of 8 with steady raids
 - [ ] Playtest changing raids with people: do they move their batteries, or ignore the warning?
-- [x] Attacker mode, "Red Force" in the menu (`src/theatre/attack.ts`): a war game on all seven fronts against a
+- [x] Attack mode (`src/theatre/attack.ts`): a war game on all seven fronts against a
       computer that places its batteries first
   - The player sees the batteries, picks a launch site, a city and one of three waves, and adds raiders from a limited
     stock. Later waves wait for the order, and cruise missiles then look for the gaps there are
@@ -372,8 +372,8 @@ Each phase ends with a playable build, pushed and hosted.
     good planning pays off more at the edge of space and in the desert than on the peninsula. Over All India a strong
     shield is easier to break than elsewhere
 - [ ] Playtest attacking: do people use the waves, and find the gaps the dashed line shows?
-- [x] Attacking with the defence hidden until a scout finds it (`scout` and `sighted` in `src/theatre/sim.ts`): how Red
-      Force starts now, XP ×1.25; "In the open" shows every battery as before
+- [x] Attacking with the defence hidden until a scout finds it (`scout` and `sighted` in `src/theatre/sim.ts`): how attack mode
+      starts now, XP ×1.25; "In the open" shows every battery as before
   - Up to three scouts before each raid, 12 credits each, along the chosen way. A scout shows what it passes and what
     shoots at it, and flies until it is shot down: about half of what guards a city. Another launch site shows more
   - Batteries that shoot show themselves. Radars stay dark until a scout or a radar hunter finds them

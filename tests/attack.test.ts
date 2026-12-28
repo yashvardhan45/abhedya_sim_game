@@ -1,4 +1,4 @@
-// Red Force: the player plans the raids, the computer defends.
+// Attack mode: the player plans the raids, the computer defends.
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   FRONT_IDS,
@@ -432,7 +432,7 @@ describe('tips and record', () => {
     expect(FRONT_IDS.filter((f) => comesIn(f, 'hunter') === 1)).toEqual(['desert']);
     expect(RED_STEPS.find((x) => x.id === 'red-waves')!.text).toContain('Send decoys as wave 1');
     read.add('red-route');
-    expect(currentStep(s, read)?.id).toBe('red-force');
+    expect(currentStep(s, read)?.id).toBe('red-raiders');
     book(s, 'drone', 'desert', 'delhi');
     expect(currentStep(s, read)?.id).toBe('red-waves');
   });

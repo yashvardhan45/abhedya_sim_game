@@ -595,7 +595,7 @@ export function dishShape(): Shape {
   return s;
 }
 
-/** A strike jet of the made-up Red Force, or the player's own from outside. */
+/** A strike jet of the made-up enemy, or the player's own from outside. */
 export function jetShape(red: boolean, body = true): Shape {
   const s = new Shape(),
     skin = red ? '#566068' : '#8f9aa3',

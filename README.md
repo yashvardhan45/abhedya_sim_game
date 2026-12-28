@@ -15,7 +15,7 @@ scramble, and strike back.
 
 ## The game
 
-One game, on one map. You command the air defence of India's cities against the fictional Red Force:
+One game, on one map. You command the air defence of India's cities against a fictional enemy:
 
 ```
  PLAN  ──►  DEFEND  ──►  TAKE OVER  ──►  STRIKE BACK  ──►  next raid
@@ -47,7 +47,7 @@ One game, on one map. You command the air defence of India's cities against the 
   drone swarms, Himalayan valleys and crests, ships off the western seaboard, and falling debris at the edge of space. With **fog of war** you see only what your sensors see, and
   choose between firing on sight and waiting to be sure. With **changing raids** intel also warns of a monsoon, GPS
   jamming or a second front, and the last raid brings two of them at once.
-- **Red Force:** a war game against your own shield. The computer places its batteries and hides them. Scout drones find
+- **Attack mode:** you play as the enemy, and the computer defends. It places its batteries and hides them. Scout drones find
   them before a raid, and batteries that shoot give themselves away. Then plan the raid: a launch site, a city, and up to
   three waves of drones, decoys, cruise missiles, jets, radar hunters and ballistic missiles. Send the later waves when
   the radars are out. The batteries can also stand in the open, to learn with. Break the shield within six raids; the defender strengthens
@@ -83,7 +83,7 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 | 3 (built, playtesting) | Gun prototype | First-person AA gunner, four drone types, five waves, score saved to history |
 | 4 (built, playtesting) | The gun, full | Counter-drone role, three places, night and weather, survival, daily challenge, unlocks, phone and gamepad controls |
 | 5 (built, playtesting) | One game on the map | Place batteries within a budget, three-mission campaign, fog of war, research, switching to the gun or the cockpit inside a raid, striking back, relief map and realistic 3D scenes |
-| 6 (started) | Variety and community | Raid modifiers, four new theatres and attacker mode (built, playtesting), scenario editor, leaderboards, installable app |
+| 6 (started) | Variety and community | Raid modifiers, four new theatres and attack mode (built, playtesting), scenario editor, leaderboards, installable app |
 
 ---
 

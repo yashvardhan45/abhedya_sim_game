@@ -1110,7 +1110,7 @@ body:not([data-phase='raid'][data-fog='on']) #t-rule {
   display: none;
 }
 
-/* Red Force: the player plans the raid */
+/* attack mode: the player plans the raid */
 body:not([data-side='red']) :is(#t-route, #t-force),
 body[data-side='red'] :is(#t-shop, .hand, #t-cap, #t-key),
 body[data-phase='raid'] :is(#t-route, #t-force) {

@@ -1,4 +1,4 @@
-// Attacking: a war game in which the player is Red Force and looks for the holes in the shield. The computer places
+// Attack mode: a war game in which the player is the enemy and looks for the holes in the shield. The computer places
 // the batteries first; the player sees them, then plans the raid. The battle itself is the same as ever (sim.ts).
 import { near, plan } from './bot';
 import {

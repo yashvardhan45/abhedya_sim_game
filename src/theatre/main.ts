@@ -491,7 +491,7 @@ function menuNote(): void {
   fitMenu();
 }
 const where = (s: State) =>
-  `${s.red ? 'Red Force, ' : ''}${SCENARIOS[s.scenario].name}, raid ${s.raid} of ${raidsIn(s.scenario)}`;
+  `${s.red ? 'Attack mode, ' : ''}${SCENARIOS[s.scenario].name}, raid ${s.raid} of ${raidsIn(s.scenario)}`;
 choices(
   $('t-missions'),
   'mission',
@@ -529,7 +529,7 @@ const TITLES = {
   home: 'ABHEDYA',
   campaign: 'CAMPAIGN',
   free: 'FREE PLAY',
-  attack: 'RED FORCE',
+  attack: 'ATTACK MODE',
   research: 'RESEARCH',
   training: 'TRAINING',
   paused: 'PAUSED',
@@ -545,7 +545,7 @@ function fitMenu(): void {
   );
 }
 const RED_BRIEF =
-  'A war game against your own shield. Find the batteries, then the hole between them, and plan the raid.';
+  'You play as the enemy; the computer defends the cities. Find its batteries, then the hole between them, and plan the raid.';
 function openPage(p: Page, title = p === 'over' ? '' : TITLES[p], body = p === 'attack' ? RED_BRIEF : ''): void {
   page = p;
   $('t-title').textContent = title;
@@ -645,7 +645,7 @@ function begin(s: State): void {
   canvas.focus({ preventScroll: true });
 }
 $('t-start').addEventListener('click', () => {
-  // as Red Force, the defence that the map beside the menu shows is the one to beat
+  // in attack mode, the defence that the map beside the menu shows is the one to beat
   const seed = linkSeed ?? (page === 'attack' ? state.seed : newSeed());
   linkSeed = null;
   begin(fresh(seed));
