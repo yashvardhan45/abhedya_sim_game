@@ -8,13 +8,14 @@ import { cockpit, isMuted, play, setCockpit, setFrame, setMuted, unlock } from '
 import { readSortie, type AirDone, type DutyNews, type Sortie } from '../core/duty';
 import { load, save } from '../core/storage';
 import type { Land } from '../world3d/terrain';
-import { createDetail, sharpest } from '../world3d/detail';
+import { LITE, createDetail, sharpest } from '../world3d/detail';
 import { rehearse, stopWaiting, whenReady } from '../world3d/warm';
 import {
   BURNER,
   JET,
   SPECS,
   dot,
+  inSight,
   len,
   locked,
   newSortie,
@@ -32,7 +33,8 @@ import {
   type Vec,
 } from './sim';
 import { bot } from './bot';
-import { KEYS, advise, pick, type Hint } from './coach';
+import { KEYS, advise, pick, trigger, type Hint } from './coach';
+import { press } from '../gunner/controls';
 import { createControls } from './controls';
 import { compass, drawHud, drawScreens, type Note } from './hud';
 import { createLesson, type Lesson } from './lesson';
@@ -107,7 +109,9 @@ let pace = STEP, // the time a frame takes, evened out
 let leaving = 0;
 let lesson: Lesson | null = null;
 let notes: Note[] = []; // what just happened, written where it happened
-let ownPick: number | null = null; // the target the player has chosen a weapon for: the computer leaves that choice alone
+/** The player has chosen a weapon: the computer leaves it alone for this target, and in any case for a while. */
+let ownPick: { target: number; left: number } | null = null;
+const KEEP = 10; // seconds
 
 const controls = createControls(canvas, $('f-touch'), {
   playing: () => mode === 'playing',
@@ -185,6 +189,7 @@ function prepare(learn = false): void {
   view.reset();
   view.setPlace(landPick(), timePick(), state.pos, duty?.rain);
   controls.reset();
+  early = 0;
   strain = 0;
   leaving = 0;
   notes = [];
@@ -394,12 +399,10 @@ document.addEventListener('visibilitychange', () => document.hidden && pause());
 addEventListener('blur', pause);
 
 // ---------- settings ----------
-const detail = createDetail('jet', COARSE, (scale) =>
-  view.setQuality(scale >= COARSE ? 'low' : controls.touch ? 'medium' : 'high', scale),
-);
+const detail = createDetail('jet', COARSE, (scale) => view.setQuality(LITE || scale >= COARSE ? 'low' : 'high', scale));
 function applyQuality(): void {
   const q = pickOf('f-quality').value;
-  if (q === 'auto') return detail.start(controls.touch ? 1.1 : sharpest(innerWidth, innerHeight, devicePixelRatio));
+  if (q === 'auto') return detail.start(LITE ? 1.4 : sharpest(innerWidth, innerHeight, devicePixelRatio));
   detail.stop();
   view.setQuality(q as Quality);
 }
@@ -418,11 +421,48 @@ $('f-learn').addEventListener('click', learn);
 $('f-restart').addEventListener('click', () => (duty ? backToMap() : lesson ? learn() : start()));
 $('f-exit').addEventListener('click', () => tellMap({ abhedya: 'gun-exit', muted: isMuted() }));
 $('f-leave').addEventListener('click', backToMap);
+// while the other thumb steers, a browser makes no click of a tap
+$('f-leave').addEventListener('touchend', (e) => {
+  e.preventDefault();
+  press($('f-leave'));
+  backToMap();
+});
 box('f-mute').checked = isMuted();
 box('f-mute').addEventListener('change', () => setMuted(box('f-mute').checked));
 setFrame(0, 1000, 500);
 
 // ---------- loop ----------
+let early = 0; // seconds for which a press of FIRE still counts
+/** On a phone FIRE is often tapped a moment too soon: the missile then goes as soon as it can. */
+function keepTrigger(dt: number): void {
+  early = input.launch && state.weapon !== 'gun' ? 4 : Math.max(0, early - dt);
+  if (!early) return;
+  const { ready, why } = trigger(state);
+  input.launch = ready;
+  if (ready || why === 'ON ITS WAY') early = 0;
+  if (!ready && early === 4)
+    banner(why === 'ON ITS WAY' ? 'YOUR MISSILE IS STILL ON ITS WAY' : `NOT YET · ${WHY[why] ?? 'WAIT FOR IT'}`, 2);
+}
+/** Every button says what it did, or why it could do nothing. */
+function answer(): void {
+  if (input.next) {
+    const seen = inSight(state);
+    if (seen.length < 2) feed(seen.length ? 'No other enemy in sight' : 'No enemy in reach yet');
+    else feed('Next enemy');
+  }
+  if (input.flare && !threat(state)) feed('Flares dropped. No missile is after you');
+  if (input.weapon) {
+    const n = input.weapon === 'gun' ? state.rounds : state.arms[input.weapon];
+    feed(`${{ radar: 'Radar missiles', heat: 'Heat seekers', gun: 'Gun' }[input.weapon]}: ${n} left`);
+  }
+}
+const WHY: Record<string, string> = {
+  'TOO FAR': 'THE ENEMY IS TOO FAR AWAY',
+  AIMING: 'IT FIRES WHEN IT HAS LOCKED ON',
+  TURN: 'TURN TOWARDS THE ENEMY',
+  'NO ENEMY': 'NOBODY TO SHOOT AT',
+  EMPTY: 'NO MISSILES LEFT',
+};
 function tick(dt: number): void {
   if (auto)
     Object.assign(input, { gun: false, launch: false, flare: false, next: false, weapon: undefined }, bot(state));
@@ -437,10 +477,12 @@ function tick(dt: number): void {
       box('f-guide').checked,
       box('f-auto').checked ? state : null,
     );
-    if (input.weapon) ownPick = state.lock?.id ?? 0;
-    if (ownPick !== null && ownPick !== (state.lock?.id ?? 0)) ownPick = null;
+    if (controls.touch) keepTrigger(dt);
+    if (input.weapon) ownPick = { target: state.lock?.id ?? 0, left: KEEP };
+    if (ownPick && (ownPick.left -= dt) <= 0 && ownPick.target !== (state.lock?.id ?? 0)) ownPick = null;
+    answer();
     if (lesson?.weapon) input.weapon = lesson.weapon;
-    else if (box('f-auto').checked && ownPick === null) input.weapon = pick(state);
+    else if (box('f-auto').checked && !ownPick) input.weapon = pick(state);
   }
   input.assist = auto || box('f-assist').checked;
   const events = step(state, input, dt);
@@ -518,8 +560,11 @@ function coach(dt: number): void {
 }
 
 function draw(dt: number): void {
-  clock += dt;
-  coach(dt);
+  panel(dt);
+  picture(dt);
+}
+/** The 3D view and what is drawn over it. */
+function picture(dt: number): void {
   notes = notes.filter((x) => (x.age += dt) < 2.6);
   turnHead(dt);
   view.sync(state, input, controls.head, dt);
@@ -531,7 +576,6 @@ function draw(dt: number): void {
     view.screens.update();
   }
   view.render();
-  const t = controls.thumb;
   drawHud(hud, view, state, {
     course: duty?.course ?? 0,
     place: duty?.place ?? 'base',
@@ -542,20 +586,29 @@ function draw(dt: number): void {
     strain,
     time: clock,
   });
-  // the buttons that change
+}
+/** The words and the buttons: they keep up even where the picture cannot. */
+function panel(dt: number): void {
+  clock += dt;
+  coach(dt);
   const text = { radar: 'RADAR', heat: 'HEAT', gun: 'GUN' }[state.weapon];
   if ($('f-arm').textContent !== text) $('f-arm').textContent = text;
   document.querySelector<HTMLElement>('[data-act="look"]')!.setAttribute('aria-pressed', String(controls.follow));
   $('f-gas').querySelector('i')!.style.height = `${controls.throttle * 100}%`;
-  const s = $('f-stick');
-  s.hidden = !t;
-  if (t) {
-    s.style.left = `${t.base.x}px`;
-    s.style.top = `${t.base.y}px`;
-    (s.firstElementChild as HTMLElement).style.transform = `translate(${t.x * 46}px, ${-t.y * 46}px)`;
-  }
+  const t = controls.thumb,
+    s = $('f-stick');
+  // it rests where the thumb should go, and moves under it
+  s.classList.toggle('held', !!t);
+  s.style.left = t ? `${t.base.x}px` : '';
+  s.style.top = t ? `${t.base.y}px` : '';
+  (s.lastElementChild as HTMLElement).style.transform = t ? `translate(${t.x * 46}px, ${-t.y * 46}px)` : '';
+  const { ready, why } = trigger(state);
+  put('f-why', why);
+  document.querySelector('[data-act="fire"]')!.classList.toggle('off', !ready);
 }
 
+let drawn = 0, // when the last picture was ordered
+  waited = 0; // game time since then
 view.engine.runRenderLoop(() => {
   if (standby && !duty) return; // waiting behind the map: draw nothing
   const now = performance.now(),
@@ -568,7 +621,6 @@ view.engine.runRenderLoop(() => {
   const dt = pace;
   controls.pollPad(dt);
   if (mode === 'playing') {
-    detail.frame(took);
     const n = Math.max(1, Math.round(dt / STEP));
     for (let i = 0; i < n && !state.over; i++) tick(dt / n);
     if (lesson?.over) learned();
@@ -583,7 +635,15 @@ view.engine.runRenderLoop(() => {
       warn: m ? Math.max(0.1, 1 - m.far / 7000) : 0,
     });
   }
-  draw(mode === 'playing' ? dt : 0);
+  const playing = mode === 'playing';
+  panel(playing ? dt : 0);
+  if (playing) waited += dt;
+  // a slow chip gets a new picture when it is through with the last; behind a menu a few a second are plenty
+  if (!view.ready() || (!playing && now - drawn < 150)) return;
+  if (playing) detail.frame(now - drawn);
+  drawn = now;
+  picture(waited);
+  waited = 0;
 });
 addEventListener('resize', () => view.resize());
 

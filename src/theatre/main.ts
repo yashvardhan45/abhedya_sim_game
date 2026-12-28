@@ -802,7 +802,13 @@ for (const [i, t] of UNIT_TYPES.entries()) {
   b.title = `${u.name} (${i + 1}): ${u.about}`;
   b.innerHTML = `<b>${u.short}<i>${u.cost}</i></b><span>${u.about}</span>`;
   b.addEventListener('click', () => {
-    if (performance.now() - dropped > 400) choose(buying === t ? null : t); // not the click that ends a drag
+    if (performance.now() - dropped < 400) return; // the click that ends a drag
+    const cost = costOf(state, t);
+    if (state.phase === 'plan' && state.credits < cost) {
+      play('empty');
+      return feed(`${u.name}: costs ${cost}, you have ${fmt(state.credits)}`, 'warn');
+    }
+    choose(buying === t ? null : t);
   });
   dragCard(b, t);
   $('t-shop').append(b);
@@ -868,7 +874,14 @@ $('t-cancel').addEventListener('click', () => {
   aiming = false;
 });
 function aimCap(byKey = false): void {
-  if (mode !== 'playing' || !canScramble(state)) return;
+  if (mode !== 'playing') return;
+  if (!canScramble(state)) {
+    play('empty');
+    return feed(
+      state.phase === 'plan' ? 'Fighters can take off once the raid has started' : 'Your fighters have flown this raid',
+      'warn',
+    );
+  }
   aiming = !aiming;
   ghost = aiming && byKey ? view.middle() : null; // the mouse and a finger bring their own place
   if (aiming) standBy(JET_SEAT); // it has time to load while the player picks the place
@@ -1172,6 +1185,9 @@ function alertCard(): void {
   box.hidden = !alert || mode !== 'playing' || held();
   if (!alert) return;
   box.dataset.kind = alert.kind;
+  // above the bar, whatever its height: one over the other, a finger would press the wrong button
+  if (small()) box.style.bottom = `${innerHeight - $('t-bottom').getBoundingClientRect().top + 8}px`;
+  else box.style.bottom = '';
   const leave = box.querySelector('[data-do=leave]')!;
   if (alert.kind === 'gun') {
     const { city } = alert,
@@ -1316,7 +1332,15 @@ function takeOver(as: Hand): void {
   if (mode !== 'playing') return;
   const city = alert?.kind === 'gun' ? alert.city : null,
     drones = offers.find((o) => o.city === city) ?? offers[0];
-  if (as === 'fly' ? !sortie : !drones) return play('empty');
+  if (as === 'fly' ? !sortie : !drones) {
+    play('empty');
+    return feed(
+      as === 'fly'
+        ? 'Your fighters see no enemy yet. You can fly as soon as one is in reach'
+        : 'No drones near a city yet. You can take over when they come close',
+      'warn',
+    );
+  }
   if (tipNow?.button === 'take' && as !== 'fly') read.add(tipNow.id);
   fight = as === 'fly' ? { air: sortie! } : { drones, role: as };
   fingers.clear(); // the frame takes over, so a finger still down would never be seen lifting
@@ -1486,6 +1510,8 @@ canvas.addEventListener('pointerdown', (e) => {
   } catch {
     /* a made-up pointer in tests */
   }
+  // the first finger on an empty screen: any other in the list has lifted unseen, and would make this a pinch
+  if (e.isPrimary && e.pointerType !== 'mouse') fingers.clear();
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (fingers.size === 1) {
     moved = 0;
@@ -1817,7 +1843,8 @@ function panels(): void {
   text('t-credits', fmt(state.red?.credits ?? state.credits));
   for (const b of document.querySelectorAll<HTMLButtonElement>('#t-shop .card')) {
     const t = b.dataset.unit as UnitType;
-    b.disabled = !planning || state.credits < costOf(state, t);
+    b.disabled = !planning;
+    b.setAttribute('aria-disabled', String(state.credits < costOf(state, t))); // still answers a tap, with the reason
     b.querySelector('i')!.textContent = String(costOf(state, t));
     b.setAttribute('aria-pressed', String(buying === t));
   }
@@ -1825,8 +1852,9 @@ function panels(): void {
     b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === speed));
   $('t-place').hidden = !buying;
   $('t-cancel').hidden = !buying && !aiming;
-  const cap = $<HTMLButtonElement>('t-cap');
-  cap.disabled = state.cap ? !sortie : !canScramble(state);
+  // these stay awake too: a button that does nothing at all looks broken
+  const cap = $('t-cap');
+  cap.setAttribute('aria-disabled', String(state.cap ? !sortie : !canScramble(state)));
   cap.classList.toggle('call', !!sortie);
   cap.textContent = state.cap
     ? sortie
@@ -1841,8 +1869,8 @@ function panels(): void {
     ['t-take', '⌖ AA GUN'],
     ['t-kit', '⌁ DRONE KIT'],
   ]) {
-    const b = $<HTMLButtonElement>(id);
-    b.disabled = !offers.length;
+    const b = $(id);
+    b.setAttribute('aria-disabled', String(!offers.length));
     b.classList.toggle('call', !!offers.length);
     const where = document.createElement('small');
     where.textContent = offers.length ? `defend ${cityName(offers[0].city)}` : 'no drones in reach yet';

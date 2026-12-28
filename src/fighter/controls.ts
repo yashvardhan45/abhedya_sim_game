@@ -1,5 +1,5 @@
 // Flying with a mouse, a keyboard, a thumb or a gamepad. read() turns it all into the input the rules understand.
-import { stick as curve } from '../gunner/controls';
+import { press, stick as curve } from '../gunner/controls';
 import { pace, target } from './coach';
 import { WEAPONS, bearing, mark, nose, sub, unit, wrap, type Input, type State, type Vec, type Weapon } from './sim';
 
@@ -133,11 +133,24 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   }
   const fingers = new Map<number, Finger>();
   let base: { x: number; y: number } | null = null;
-  const REACH = () => Math.min(96, innerHeight * 0.24);
+  const REACH = () => Math.min(80, innerHeight * 0.2);
+  /** Close to the edge of the screen there is less room for the thumb, so less of it is enough for full stick. */
+  const room = (space: number) => Math.max(28, Math.min(REACH(), space - 10));
+  const dropFingers = () => {
+    if (base) stick.x = stick.y = 0; // the thumb may have lifted unseen
+    fingers.clear();
+    base = null;
+    fire = false;
+  };
+  /** The first finger on an empty screen: whatever is still held according to the list was let go unseen. */
+  const first = (e: PointerEvent) => {
+    if (e.isPrimary && e.pointerType !== 'mouse') dropFingers();
+  };
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') return setTouch(false); // a laptop with a touch screen has both
     e.preventDefault();
     setTouch(true);
+    first(e);
     if (!on.playing()) return;
     const left = e.clientX < innerWidth * 0.5;
     if (left && !base) {
@@ -153,8 +166,15 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     const f = fingers.get(e.pointerId);
     if (!f) return;
     if (f.use === 'stick' && base) {
-      stick.x = (e.clientX - base.x) / REACH();
-      stick.y = -(e.clientY - base.y) / REACH();
+      // the ring comes along when the thumb slides past its edge, so that turning back answers at once
+      const far = Math.hypot(e.clientX - base.x, e.clientY - base.y),
+        over = Math.max(0, 1 - REACH() / Math.max(1, far));
+      base.x += (e.clientX - base.x) * over;
+      base.y += (e.clientY - base.y) * over;
+      const x = e.clientX - base.x,
+        y = e.clientY - base.y;
+      stick.x = x / room(x < 0 ? base.x : Infinity);
+      stick.y = -y / room(y > 0 ? innerHeight - base.y : base.y);
       clampStick();
     } else if (f.use === 'look') turnHead((e.clientX - f.x) * 0.006, -(e.clientY - f.y) * 0.006);
     else if (f.use === 'gas') gasTo(document.getElementById('f-gas')!, e.clientY);
@@ -177,6 +197,8 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     const b = (e.target as Element).closest<HTMLElement>('[data-act]');
     if (!b) return;
     e.preventDefault();
+    first(e);
+    press(b);
     const act = b.dataset.act!;
     if (act === 'pause') return on.toggle();
     if (!on.playing()) return;
@@ -369,10 +391,8 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
     },
     release(): void {
       keys.clear();
-      fingers.clear();
-      if (base) stick.x = stick.y = 0; // the thumb may lift unseen
-      base = null;
-      fire = padFire = looking = false;
+      dropFingers();
+      padFire = looking = false;
       mouse.x = mouse.y = edge.x = edge.y = 0;
       once = {};
     },

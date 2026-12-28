@@ -3,10 +3,11 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Material } from '@babylonjs/core/Materials/material';
 import type { Scene } from '@babylonjs/core/scene';
+import { LITE } from '../world3d/detail';
 import { landHeight, type Land } from '../world3d/terrain';
 import type { Vec } from './sim';
 
-const CELLS = 32;
+const CELLS = LITE ? 20 : 32; // steps along the side of a tile; a phone draws far fewer triangles this way
 const ROOT = 32000;
 interface Tile {
   mesh: Mesh;

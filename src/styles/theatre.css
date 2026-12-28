@@ -45,14 +45,17 @@ body {
   justify-content: center;
   white-space: nowrap;
 }
-.b:hover:not(:disabled) {
+.b:hover:not(:disabled, [aria-disabled='true']) {
   background: #00f0ff22;
 }
 .b[aria-pressed='true'] {
   color: #020617;
   background: #00f0ff;
 }
-.b:disabled {
+.b:active {
+  box-shadow: 0 0 0 3px #ffffffaa; /* seen at once, however busy the phone is */
+}
+.b:is(:disabled, [aria-disabled='true']) {
   opacity: 0.45;
   cursor: default;
 }
@@ -61,7 +64,7 @@ body {
   background: #ff2a6dcc;
   border-color: #ff2a6d;
 }
-.b.go:hover:not(:disabled) {
+.b.go:hover:not(:disabled, [aria-disabled='true']) {
   background: #ff2a6d;
 }
 :focus-visible {
@@ -313,7 +316,7 @@ summary {
   background: #00f0ff22;
   border-color: #00f0ff;
 }
-.card:disabled {
+.card:is(:disabled, [aria-disabled='true']) {
   opacity: 0.45;
   cursor: default;
 }
@@ -550,7 +553,7 @@ body:not([data-phase='raid']) .hand {
     box-shadow: 0 0 22px #fcee09;
   }
 }
-.hand:disabled {
+.hand[aria-disabled='true'] {
   opacity: 0.75;
   color: #94a3b8;
   border-color: #334155;
@@ -1029,8 +1032,20 @@ body:not([data-phase='raid'][data-fog='on']) #t-rule {
 }
 @media (max-height: 460px) {
   #t-alert {
-    bottom: 6px;
     padding: 8px 12px;
+  }
+  /* the card has these buttons itself */
+  body:has(#t-alert[data-kind='gun']:not([hidden])) .hand,
+  body:has(#t-alert[data-kind='air']:not([hidden])) #t-cap {
+    display: none;
+  }
+  body[data-phase='raid'] #t-do {
+    flex: 1;
+    flex-wrap: nowrap;
+  }
+  body[data-phase='raid'] #t-do .b {
+    flex: 1 1 0;
+    min-height: 48px;
   }
   #t-alert p {
     margin: 0 0 6px;

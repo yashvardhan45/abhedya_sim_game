@@ -13,6 +13,8 @@ import { createFx } from '../world3d/fx';
 import { cannonShapes, chaserShape, dishShape, droneShape, postShape, toolShape } from '../world3d/models';
 import { Shape, linear } from '../world3d/shape';
 import { postHeight } from '../world3d/terrain';
+import { LITE } from '../world3d/detail';
+import { gateFor } from '../world3d/gate';
 import { createWorld } from '../world3d/world';
 import {
   GUN,
@@ -89,11 +91,12 @@ function streets(): Block[] {
   return out;
 }
 
-export const COARSE = 1.6; // screen units per dot, at the lowest quality
+export const COARSE = LITE ? 2.4 : 1.6; // screen units per dot, at the lowest quality
 
 export function createView(canvas: HTMLCanvasElement) {
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false });
   const scene = new Scene(engine);
+  const gate = gateFor(engine);
   const world = createWorld(scene, 620);
   const fx = createFx();
 
@@ -375,9 +378,12 @@ export function createView(canvas: HTMLCanvasElement) {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       engine.setHardwareScalingLevel(scale ?? { low: COARSE, medium: 1, high: 1 / dpr }[q]);
     },
+    /** False while the chip still works on the pictures before: drawing more would only make everything late. */
+    ready: () => gate.open(),
     render(): void {
       world.update(camera.position, time, sprites);
       scene.render();
+      gate.sent();
     },
     sync,
     /** Something was hit (small) or blew up. */

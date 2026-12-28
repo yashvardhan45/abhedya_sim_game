@@ -40,7 +40,7 @@ import { goodRange, markOf, shotSpeed, steady, worthFiring } from './aim';
 import { KEYS, advise, focus, markFor, pickTool, type Hint } from './coach';
 import { createLesson, type Lesson } from './lesson';
 import { COARSE, createView, type Quality } from './scene';
-import { createDetail, sharpest } from '../world3d/detail';
+import { LITE, createDetail, sharpest } from '../world3d/detail';
 import { rehearse, stopWaiting, whenReady } from '../world3d/warm';
 import { TRACERS, UPGRADES, newlyUnlocked, tracerFor, upgradeFor } from './gear';
 import { createControls } from './controls';
@@ -575,7 +575,7 @@ addEventListener('blur', pause);
 const detail = createDetail('gun', COARSE, (scale) => view.setQuality('high', scale));
 function applyQuality(): void {
   const q = qualitySel.value;
-  if (q === 'auto') return detail.start(controls.touch ? 1 : sharpest(innerWidth, innerHeight, devicePixelRatio));
+  if (q === 'auto') return detail.start(LITE ? 1.3 : sharpest(innerWidth, innerHeight, devicePixelRatio));
   detail.stop();
   view.setQuality(q as Quality);
 }
@@ -661,6 +661,11 @@ $('g-go').addEventListener('click', () => {
 });
 $('g-exit').addEventListener('click', () => tellMap({ abhedya: 'gun-exit', muted: isMuted() }));
 $('g-leave').addEventListener('click', backToMap);
+// while the other thumb aims, a browser makes no click of a tap
+$('g-leave').addEventListener('touchend', (e) => {
+  e.preventDefault();
+  backToMap();
+});
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyG' && !e.repeat && duty && mode === 'playing') backToMap();
 });
@@ -1035,6 +1040,11 @@ function status(cuav: boolean, t: Tool): string {
 
 function draw(dt: number): void {
   coach(dt);
+  drawText();
+  picture(dt);
+}
+/** The 3D view and what is drawn over it. */
+function picture(dt: number): void {
   for (const n of notes) n.left -= dt;
   notes = notes.filter((n) => n.left > 0);
   if (hurt && (hurt.left -= dt) <= 0) hurt = null;
@@ -1042,18 +1052,17 @@ function draw(dt: number): void {
   view.render();
   drawHud();
   drawRadar();
-  drawText();
 }
 
+let drawn = 0, // when the last picture was ordered
+  waited = 0; // game time since then
 view.engine.runRenderLoop(() => {
   if (standby && !duty) return; // waiting behind the map: draw nothing
   const now = performance.now(),
-    took = now - last;
-  const dt = Math.min(0.1, took / 1000 || 0);
+    dt = Math.min(0.1, (now - last) / 1000 || 0);
   last = now;
   controls.pollPad(dt);
   if (mode === 'playing') {
-    detail.frame(took);
     const slow = friction();
     acc += dt;
     while (acc >= STEP && mode === 'playing') {
@@ -1063,7 +1072,16 @@ view.engine.runRenderLoop(() => {
     setIntensity(state.drones.filter((d) => d.delay <= 0).length / 14);
     if ((bannerLeft -= dt) <= 0) text('g-banner', '');
   }
-  draw(mode === 'playing' ? dt : 0);
+  const playing = mode === 'playing';
+  coach(playing ? dt : 0);
+  drawText();
+  if (playing) waited += dt;
+  // a slow chip gets a new picture when it is through with the last; behind a menu a few a second are plenty
+  if (!view.ready() || (!playing && now - drawn < 150)) return;
+  if (playing) detail.frame(now - drawn);
+  drawn = now;
+  picture(waited);
+  waited = 0;
 });
 addEventListener('resize', () => view.resize());
 

@@ -105,6 +105,9 @@ body.touch:not(:has(#f-menu:not([hidden]))) #f-touch {
 }
 #f-stick {
   position: fixed;
+  left: calc(112px + env(safe-area-inset-left));
+  top: calc(100% - 104px - env(safe-area-inset-bottom));
+  opacity: 0.75;
   width: 120px;
   height: 120px;
   margin: -60px 0 0 -60px;
@@ -122,6 +125,25 @@ body.touch:not(:has(#f-menu:not([hidden]))) #f-touch {
   border-radius: 50%;
   background: #5dff9b55;
   border: 1px solid #5dff9b;
+}
+#f-stick.held {
+  opacity: 1;
+}
+#f-stick b {
+  position: absolute;
+  top: 8px;
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+  color: #5dff9b;
+}
+#f-stick.held b {
+  display: none;
+}
+#f-touch .tb.fire.off {
+  color: #ffd3e0;
+  background: #1b0a14cc;
+  border-style: dashed;
 }
 #f-leave {
   position: fixed;
@@ -262,6 +284,10 @@ body:has(#f-menu:not([hidden])) :is(#f-keys, #f-coach, #f-score) {
 #f-how .more {
   color: #94a3b8;
 }
+body.touch #f-feed {
+  padding: 2px 6px;
+  font-size: 14px;
+}
 @media (max-height: 420px) {
   .panel h1 {
     margin: 0 0 4px;
@@ -297,6 +323,15 @@ body:has(#f-menu:not([hidden])) :is(#f-keys, #f-coach, #f-score) {
   }
 }
 @media (max-width: 520px) {
+  #f-stick {
+    left: calc(80px + env(safe-area-inset-left));
+  }
+  #f-gas {
+    height: 176px;
+  }
+  #f-feed {
+    top: calc(116px + env(safe-area-inset-top));
+  }
   /* a phone held upright: above the buttons */
   #f-coach {
     bottom: calc(200px + env(safe-area-inset-bottom));
@@ -312,5 +347,24 @@ body:has(#f-menu:not([hidden])) :is(#f-keys, #f-coach, #f-score) {
   #f-score {
     top: calc(92px + env(safe-area-inset-top));
     font-size: 13px;
+  }
+}
+@media (max-width: 385px) {
+  #f-stick {
+    left: calc(56px + env(safe-area-inset-left));
+    width: 100px;
+    height: 100px;
+    margin: -50px 0 0 -50px;
+  }
+}
+@media (max-width: 345px) {
+  #f-stick {
+    left: calc(36px + env(safe-area-inset-left));
+    width: 64px;
+    height: 64px;
+    margin: -32px 0 0 -32px;
+  }
+  #f-stick b {
+    top: -18px;
   }
 }

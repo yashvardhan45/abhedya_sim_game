@@ -34,6 +34,13 @@ export const nextTool = (t: Tool, by = 1): Tool => TOOLS[(TOOLS.indexOf(t) + by 
 // standard gamepad layout
 const PAD = { a: 0, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, start: 9 };
 
+/** Shows that a button felt the finger, whatever it goes on to do. */
+export function press(b: HTMLElement): void {
+  b.classList.remove('felt');
+  void b.offsetWidth; // starts the flash anew
+  b.classList.add('felt');
+}
+
 export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Handlers) {
   const keys = new Set<string>();
   let tool: Tool = 'jammer';
@@ -117,8 +124,15 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
 
   // ---------- touch: drag anywhere to aim, including from the fire button ----------
   const fingers = new Map<number, { x: number; y: number; t: number; speed: number; fire: boolean }>();
+  /** The first finger on an empty screen: whatever is still held according to the list was let go unseen. */
+  const first = (e: PointerEvent) => {
+    if (!e.isPrimary || e.pointerType === 'mouse') return;
+    fingers.clear();
+    touchFire = false;
+  };
   const down = (e: PointerEvent, fire: boolean) => {
     if (e.pointerType === 'mouse') return;
+    first(e);
     e.preventDefault(); // no imitation mouse events afterwards
     setTouch(true);
     if (!on.playing()) return;
@@ -150,6 +164,8 @@ export function createControls(canvas: HTMLElement, buttons: HTMLElement, on: Ha
   buttons.addEventListener('pointerdown', (e) => {
     const b = (e.target as Element).closest<HTMLElement>('[data-act]');
     if (!b) return;
+    press(b);
+    first(e);
     const act = b.dataset.act!;
     if (act === 'fire') {
       if (e.pointerType === 'mouse') mouseFire = on.playing();

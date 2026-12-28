@@ -14,6 +14,8 @@ import { cityMesh, type Block } from '../world3d/city';
 import { createFx } from '../world3d/fx';
 import { cruiseShape, droneShape, jetShape, missileShape } from '../world3d/models';
 import { noise, surface, type Land } from '../world3d/terrain';
+import { LITE } from '../world3d/detail';
+import { gateFor } from '../world3d/gate';
 import { createWorld, type Sprite } from '../world3d/world';
 import { cockpitShape, stickShape } from './cockpit';
 import { createGround, type Ground } from './ground';
@@ -29,7 +31,7 @@ export interface Head {
 export const REST = -0.14;
 const BIG = 10; // see cockpit.ts
 const FOV = 1.1;
-export const COARSE = 1.7; // screen units per dot, at the lowest quality
+export const COARSE = LITE ? 2.4 : 1.7; // screen units per dot, at the lowest quality
 export const SCREEN = 256; // pixels of each instrument screen
 
 const v3 = (a: Vec) => new Vector3(a.x, a.y, a.z);
@@ -37,6 +39,7 @@ const v3 = (a: Vec) => new Vector3(a.x, a.y, a.z);
 export function createView(canvas: HTMLCanvasElement) {
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false });
   const scene = new Scene(engine);
+  const gate = gateFor(engine);
   const world = createWorld(scene, 900);
   const fx = createFx(600);
   world.cloud.set(6500, 1 / 9000, 0.002, 0.001); // thin high cloud; the cumulus below is made of puffs
@@ -141,7 +144,7 @@ export function createView(canvas: HTMLCanvasElement) {
       land = l;
       let m = grounds.get(l);
       if (!m) grounds.set(l, (m = world.ground(l, l === 'coast' ? 0 : -1e6)));
-      ground = createGround(scene, m, l, quality === 'low' ? 2000 : 1000);
+      ground = createGround(scene, m, l, quality === 'low' && !LITE ? 2000 : 1000);
       world.setBounce(l);
       // the city being defended: streets of blocks round the zero point, tallest in the middle
       const blocks: Block[] = [];
@@ -323,9 +326,12 @@ export function createView(canvas: HTMLCanvasElement) {
       engine.setHardwareScalingLevel(scale ?? { low: COARSE, medium: 1.1, high: 1 / dpr }[q]);
     },
     sync,
+    /** False while the chip still works on the pictures before: drawing more would only make everything late. */
+    ready: () => gate.open(),
     render(): void {
       world.update(camera.position, time, sprites);
       scene.render();
+      gate.sent();
     },
     /** Something blew up. */
     burst(p: Vec, type: BogeyType | 'missile', vel: Vec = { x: 0, y: 0, z: 0 }): void {

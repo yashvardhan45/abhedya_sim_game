@@ -162,6 +162,18 @@ export function advise(s: State, keys: Keys): Hint | null {
   return { text: `AIMING AT THE ${name} · HOLD IT AHEAD`, more, tone: 'wait' };
 }
 
+/** What FIRE would do now, for the button itself: a missile that cannot go yet should not look as if it could. */
+export function trigger(s: State): { ready: boolean; why: string } {
+  if (s.weapon === 'gun') return s.rounds > 0 ? { ready: true, why: 'GUN' } : { ready: false, why: 'EMPTY' };
+  if (!s.arms[s.weapon]) return { ready: false, why: 'EMPTY' };
+  const b = target(s);
+  if (!b) return { ready: false, why: 'NO ENEMY' };
+  if (chasing(s, b.id)) return { ready: false, why: 'ON ITS WAY' };
+  if (locked(s)) return { ready: true, why: 'READY' };
+  if (s.lock) return { ready: false, why: 'AIMING' };
+  return { ready: false, why: len(sub(b.pos, s.pos)) > seeker(s.setup, s.weapon).range ? 'TOO FAR' : 'TURN' };
+}
+
 /** How well the nose is on the target, for whoever steers by the picture: to the right and up, in radians. */
 export function offset(s: State): { x: number; y: number } | null {
   const b = target(s),

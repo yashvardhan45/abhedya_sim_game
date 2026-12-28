@@ -9,6 +9,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { Scene } from '@babylonjs/core/scene';
 import { CITY, GROUND, HULL, SKY, SPRITE } from './shaders';
+import { LITE } from './detail';
 import { linear } from './shape';
 import type { Land } from './terrain';
 
@@ -148,6 +149,8 @@ export function createWorld(scene: Scene, room = 700) {
       attributes,
       uniforms: ['world', 'view', 'viewProjection', ...ENV, ...uniforms],
       samplers: ['noiseTex'],
+      // the full shaders ask up to sixty noise values for each dot of the ground
+      defines: LITE ? ['#define LITE'] : [],
       needAlphaBlending: blend,
     });
     m.backFaceCulling = false;

@@ -1,8 +1,11 @@
 // How fine the 3D picture is drawn when quality is on AUTO: as sharp as the graphics chip can keep smooth.
 import { load, save } from '../core/storage';
 
-const SMOOTH = 14, // milliseconds a frame should take
-  SLOW = 21; // and what is too slow
+/** Phones and tablets: simpler shaders, and a coarser picture to start from. */
+export const LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+/** Milliseconds a picture should take, and what is too slow. Thirty steady ones a second are good for a phone; asking
+ *  it for more would only make them blurred. */
+const PACE = LITE ? { smooth: 27, slow: 38 } : { smooth: 14, slow: 21 };
 /** More dots than this cost much and show little. */
 const DOTS = 2.6e6;
 
@@ -43,7 +46,7 @@ export function createDetail(name: string, coarsest: number, set: (scale: number
     stop(): void {
       on = false;
     },
-    /** `ms` is the real time since the last frame. Shortened to 0.1 s, as the game does, slowness could never be told. */
+    /** `ms` is the real time since the last picture. Shortened to 0.1 s, as the game does, slowness could never be told. */
     frame(ms: number): void {
       if (!on || ms > 3000) return; // the page was away
       if (skip > 0) return void skip--;
@@ -61,9 +64,9 @@ export function createDetail(name: string, coarsest: number, set: (scale: number
         return;
       }
       before = null;
-      if (mid <= SLOW || scale >= coarsest) return;
+      if (mid <= PACE.slow || scale >= coarsest) return;
       before = { ms: mid, scale };
-      change(Math.min(coarsest, scale * Math.min(2, Math.max(1.15, Math.sqrt(mid / SMOOTH)))));
+      change(Math.min(coarsest, scale * Math.min(2, Math.max(1.15, Math.sqrt(mid / PACE.smooth)))));
     },
   };
 }

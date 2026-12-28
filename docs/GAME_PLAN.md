@@ -300,6 +300,10 @@ Each phase ends with a playable build, pushed and hosted.
   - The picture's detail settles within about a second and is remembered (`src/world3d/detail.ts`). Before, a frame
     counted as 0.1 s at most, so a computer that needed a second for each had to suffer for 30 s
   - On an Intel UHD chip the cockpit went from 22 frames a second for the first 5 s to 60 after the first second
+- [x] After the second phone playtest (late steering, dead buttons, also back on the map): pictures no longer pile up in
+      front of a slow graphics chip, phones get simpler shaders and fewer triangles, a steering ring that is always
+      seen, FIRE says why it cannot shoot yet and fires once it can, and the take-over card no longer lies under the
+      buttons on a phone held sideways
 - [ ] Playtest the cockpit with people, on phones too: mouse feel, difficulty, frame rate on older phones
 - [x] The gun and the drone kit explained the same way (`src/gunner/coach.ts`, `lesson.ts`): a one-minute lesson each,
       the line, an arrow to drones outside the picture, hits and blows shown where they happen, the tool picked for the

@@ -317,6 +317,15 @@ body.touch:has(#g-menu:not([hidden])) #g-touch {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+/* a finger hides the button it presses, so the answer is seen around it */
+.tb.felt {
+  animation: felt 0.35s;
+}
+@keyframes felt {
+  from {
+    box-shadow: 0 0 0 9px #ffffffcc;
+  }
+}
 .tb i {
   display: block;
   font:

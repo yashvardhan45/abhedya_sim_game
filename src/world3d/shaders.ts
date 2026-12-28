@@ -18,8 +18,12 @@ float noise(vec2 p) {
   return texture2D(noiseTex, (i + f + 0.5) / 256.0).r;
 }
 const mat2 TURN = mat2(1.6, 1.2, -1.2, 1.6);
+// LITE is for phones: each look at the noise costs them time, and on a small screen the finest of it is not seen
 float fbm4(vec2 p) {
   float s = 0.5 * noise(p); p = TURN * p + 7.3;
+#ifdef LITE
+  return 0.5 + (s + 0.25 * noise(p) - 0.375) * 1.2;
+#endif
   s += 0.25 * noise(p); p = TURN * p + 3.1;
   s += 0.125 * noise(p); p = TURN * p + 5.7;
   s += 0.0625 * noise(p);
@@ -92,7 +96,11 @@ void main() {
     float a = smoothstep(cover, cover + 0.28, n);
     if (a > 0.0) {
       // thicker towards the sun means shaded on this side
+#ifdef LITE
+      float n2 = n * 0.8;
+#else
       float n2 = fbm4(p + normalize(sunDir.xz + 1e-4) * 0.22);
+#endif
       float lit = clamp(0.62 + (n - n2) * 2.6, 0.12, 1.0) * mix(1.0, 0.55, air.z);
       vec3 amb = mix(zenith, horizon, 0.55) * 0.9;
       vec3 cc = amb + sunCol * lit * (0.23 + 0.5 * pow(mu, 12.0) * (1.0 - a * 0.7));
@@ -149,16 +157,24 @@ void main() {
   vec2 q = at.xz;
   float big = fbm4(q / 1700.0), mid = fbm4(q / 210.0 + 11.0);
   float fine = dist < 900.0 ? fbm4(q / 7.0) : 0.5;
+#ifdef LITE
+  float grit = 0.5;
+#else
   float grit = dist < 90.0 ? noise(q * 7.0) : 0.5;
+#endif
   vec3 c;
   float wet = 0.0;
   if (vRaw < seaLevel) {
     // water: small waves that tilt the mirror, more of them near by
     vec2 w = q / 38.0 + mood.z * vec2(0.22, 0.13);
     float e = 0.6;
+#ifdef LITE
+    float a = noise(w), bx = noise(w + vec2(e, 0.0)), bz = noise(w + vec2(0.0, e));
+#else
     float a = fbm4(w) + 0.5 * noise(q / 9.0 - mood.z * 0.6);
     float bx = fbm4(w + vec2(e, 0.0)) + 0.5 * noise((q + vec2(e * 9.0, 0.0)) / 9.0 - mood.z * 0.6);
     float bz = fbm4(w + vec2(0.0, e)) + 0.5 * noise((q + vec2(0.0, e * 9.0)) / 9.0 - mood.z * 0.6);
+#endif
     float calm = 0.55 / (1.0 + dist / 5000.0);
     vec3 wn = normalize(vec3((a - bx) * calm, 1.0, (a - bz) * calm));
     vec3 r = reflect(-toEye, wn);
@@ -209,11 +225,13 @@ void main() {
     // roughness close by, and roughness seen as light and shade
     c *= 0.72 + 0.56 * fine * mix(1.0, 0.7 + 0.6 * grit, shade.y);
     c = mix(c, vec3(0.55, 0.47, 0.32), smoothstep(5.0, 0.0, vRaw - seaLevel) * step(-1.0, seaLevel)); // beach
+#ifndef LITE
     if (dist < 2400.0) {
       float bump = 0.9 * (1.0 - dist / 2400.0);
       float hx = fbm4((q + vec2(1.5, 0.0)) / 7.0) - fine, hz = fbm4((q + vec2(0.0, 1.5)) / 7.0) - fine;
       n = normalize(n - vec3(hx, 0.0, hz) * bump * step(dist, 900.0) * 1.6);
     }
+#endif
     float ndl = max(dot(n, sunDir), 0.0);
     float cs = 1.0 - shade.x * smoothstep(0.5, 0.7, fbm4(q / 2600.0 + mood.z * 0.004)) * 0.62;
     vec3 sky = mix(horizon, zenith, 0.5) * (0.65 + 0.35 * n.y);
