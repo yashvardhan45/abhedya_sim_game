@@ -40,11 +40,11 @@ export const PACKS: Partial<Record<ThreatType, { name: string; short: string; co
 };
 export const RAIDERS = Object.keys(PACKS) as ThreatType[];
 
-/** How well the computer is paid to defend. */
+/** How well the computer is paid to defend (FOE_MONEY in sim.ts). */
 export const FOES: Record<BudgetId, { name: string; about: string; bonus: number }> = {
-  lean: { name: 'Thin shield', about: 'A fifth less money for the defender.', bonus: 0.8 },
+  lean: { name: 'Thin shield', about: 'An eighth less money for the defender.', bonus: 0.8 },
   standard: { name: 'Standard shield', about: 'What each front was planned for.', bonus: 1 },
-  generous: { name: 'Strong shield', about: 'A quarter more money for the defender.', bonus: 1.3 },
+  generous: { name: 'Strong shield', about: 'A sixth more money for the defender.', bonus: 1.3 },
 };
 
 /** XP for attacking a shield that has to be found first. */
@@ -63,11 +63,12 @@ const SPARE = 1.5,
 /** How many of a kind there are for one raid. */
 export function stock(s: State, type: ThreatType): number {
   const pack = PACKS[type]!.count,
+    more = SCENARIOS[s.scenario].war?.stock ?? 1,
     has = arsenal(s.scenario, s.raid)[type];
   if (type === 'decoy') return 4 + 2 * s.raid;
   // few at first, or one salvo would finish a city before the defender can answer
   if (type === 'ballistic') return Math.min(2 * has, 1 + s.raid);
-  return Math.ceil((has * (type === 'hunter' ? SPARE_HUNTERS : SPARE)) / pack) * pack;
+  return Math.ceil((has * more * (type === 'hunter' ? SPARE_HUNTERS : SPARE)) / pack) * pack;
 }
 export const booked = (s: State, type: ThreatType): number =>
   s.plan.reduce((n, g) => n + (g.type === type ? g.count : 0), 0);

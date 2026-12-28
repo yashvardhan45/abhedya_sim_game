@@ -134,8 +134,8 @@ export interface Scenario {
   force: number;
   /** XP multiplier */
   bonus: number;
-  /** attacking: credits for each credit's worth of raiders the theatre usually sends */
-  red?: number;
+  /** attacking: what makes this theatre about as hard to break as the others */
+  war?: War;
   /** what is different here, in the player's words */
   rule?: { name: string; about: string; red?: string };
   /** how many raiders of each kind come in a raid, in place of the usual mix */
@@ -149,6 +149,13 @@ export interface Scenario {
   /** campaign missions: fixed raids in place of drawn ones, and which units can be bought */
   script?: readonly (readonly Group[])[];
   units?: readonly UnitType[];
+}
+/** `pay`: the attacker's credits for each credit's worth of raiders the theatre usually sends. `stock`: how many more
+ *  raiders are for sale than elsewhere. `foe`: the defender's money, against what a player would have. */
+export interface War {
+  pay: number;
+  stock?: number;
+  foe?: number;
 }
 /** What the ground does to a radar's view of low flyers: on a hilltop, and anywhere else. */
 export interface Ground {
@@ -198,7 +205,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     income: 330,
     force: 1,
     bonus: 1,
-    red: 1,
+    war: { pay: 0.9 },
   },
   south: {
     name: 'Peninsula',
@@ -209,7 +216,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     income: 330,
     force: 1.1,
     bonus: 1.15,
-    red: 1,
+    war: { pay: 0.82, foe: 1.05 },
   },
   nation: {
     name: 'All India',
@@ -220,7 +227,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     income: 560,
     force: 1.7,
     bonus: 1.4,
-    red: 0.7,
+    war: { pay: 0.73 },
   },
   desert: {
     name: 'Desert line',
@@ -237,7 +244,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     income: 300,
     force: 1.5,
     bonus: 1.1,
-    red: 0.9,
+    war: { pay: 1.4, stock: 0.75, foe: 0.82 },
     ground: { hill: 1.5, flat: 1.3 },
     mix: (r) => ({
       drone: 10 + 6.5 * r,
@@ -262,7 +269,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     income: 290,
     force: 1.7,
     bonus: 1.2,
-    red: 0.88,
+    war: { pay: 0.9 },
     ground: { hill: 2, flat: 0.5 },
     mix: (r) => ({
       drone: 6 + 3 * r,
@@ -285,7 +292,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     income: 400,
     force: 1,
     bonus: 1.2,
-    red: 0.9,
+    war: { pay: 0.87, foe: 1.03 },
     ships: true,
     mix: (r) => ({
       drone: 4 + 2 * r,
@@ -309,7 +316,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     income: 480,
     force: 1,
     bonus: 1.3,
-    red: 1.4,
+    war: { pay: 1.4, stock: 1.3, foe: 0.78 },
     debris: true,
     mix: (r) => ({
       drone: 4 + 2 * r,
@@ -982,6 +989,13 @@ export const roundsOf = (s: Pick<State, 'tech'>, type: UnitType): number =>
 const maxAew = (s: State) => MAX_AEW + (s.tech.includes('wing') ? 1 : 0);
 const patrols = (s: Pick<State, 'tech'>) => (s.tech.includes('patrol') ? 2 : 1);
 
+/** How far a thin or a strong shield is from the usual one, when the player attacks: less than the budgets of a player
+ *  who defends, as each front has its own correction on top (War.foe). */
+export const FOE_MONEY: Record<BudgetId, number> = { lean: 0.88, standard: 1, generous: 1.16 };
+/** How much of a theatre's money the defender gets, whoever that is. */
+const purse = ({ scenario, budget, red }: { scenario: ScenarioId; budget: BudgetId; red: unknown }): number =>
+  red ? FOE_MONEY[budget] * (SCENARIOS[scenario].war?.foe ?? 1) : BUDGETS[budget].factor;
+
 export function newGame(
   seed: number,
   scenario: ScenarioId,
@@ -1000,7 +1014,7 @@ export function newGame(
     rng: stream(seed, 999).rng,
     phase: 'plan',
     raid: 1,
-    credits: Math.round((sc.credits * BUDGETS[budget].factor) / 10) * 10 + extra,
+    credits: Math.round((sc.credits * purse({ scenario, budget, red: !!opts.red })) / 10) * 10 + extra,
     cities: sc.cities.map((c) => ({ id: c.id, hp: 100 })),
     units: [],
     threats: [],
@@ -1172,7 +1186,7 @@ export const arsenal = (scenario: ScenarioId, raid: number): Record<ThreatType, 
 export function redIncome(scenario: ScenarioId, raid: number): number {
   const has = arsenal(scenario, raid),
     worth = THREAT_TYPES.reduce((n, t) => n + has[t] * PRICE[t], 0);
-  return Math.round((worth * (SCENARIOS[scenario].red ?? 1.1)) / 10) * 10;
+  return Math.round((worth * (SCENARIOS[scenario].war?.pay ?? 1.1)) / 10) * 10;
 }
 /** The next wave that is ready and waits for the order, or null. */
 export const nextWave = (s: State): number | null => {
@@ -1562,7 +1576,7 @@ function endRaid(s: State, ev: GameEvent[]): void {
     return;
   }
   const clean = s.leaksThisRaid === 0;
-  const income = Math.round((SCENARIOS[s.scenario].income * BUDGETS[s.budget].factor * (clean ? 1.15 : 1)) / 10) * 10;
+  const income = Math.round((SCENARIOS[s.scenario].income * purse(s) * (clean ? 1.15 : 1)) / 10) * 10;
   s.credits += income;
   for (const c of s.cities) if (c.hp > 0) c.hp = Math.min(100, c.hp + (s.tech.includes('shelters') ? 12 : 8));
   s.raid++;

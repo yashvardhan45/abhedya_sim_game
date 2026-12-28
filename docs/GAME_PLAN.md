@@ -345,23 +345,32 @@ Each phase ends with a playable build, pushed and hosted.
     stock. Later waves wait for the order, and cruise missiles then look for the gaps there are
   - Breaking the shield below 50% within six raids wins; the sooner, the better the grade. Saved, recorded and graded
     apart from the defences. Research does not count: it belongs to the player's own shield
-  - The defender has the money a player would have, and prepares for everything, but first of all for what was hit last
+  - The defender has about the money a player would have, corrected front by front (below), and prepares for everything, but first of all for what was hit last
   - Its opening differs from game to game: which city it cares for most, and which side of each city the batteries stand
     on. The map beside the menu shows the defence that START plays
-  - Drones, jets and cruise missiles are kept short (1.5 times what the front usually sends), so that no one kind is the
+  - Drones, jets and cruise missiles are kept short (1.5 times what the front usually sends, less in the desert, more
+    at the edge of space), so that no one kind is the
     answer to everything
   - Games won in tests, 24 a front for each line, 8 a front for the planner:
 
     | Way of attacking | Thin shield | Standard shield | Strong shield |
     | --- | --- | --- | --- |
-    | Raiders spread at random | 27 of 168 | 0 of 168 | 0 of 168 |
-    | One kind only, at one city (four kinds) | 80 of 672 | 19 of 672 | 3 of 672 |
-    | A mix at one city, hunters and decoys as wave 1 | 140 of 168 | 88 of 168 | 37 of 168 |
-    | A planner that tries 14 plans before each raid | not run | 54 of 56 | 44 of 56 |
+    | Raiders spread at random | 23 of 168 | 5 of 168 | 0 of 168 |
+    | One kind only, at one city (four kinds) | 39 of 672 | 10 of 672 | 4 of 672 |
+    | A mix at one city, hunters and decoys as wave 1 | 130 of 168 | 121 of 168 | 30 of 168 |
+    | A planner that tries 14 plans before each raid | 56 of 56 | 56 of 56 | 54 of 56 |
 
-  - Weak spots: the fronts are not equally hard. On a standard shield that mix wins 22 and 23 of 24 on the western front
-    and the peninsula, 5 in the desert and none at the edge of space. On a thin shield drones alone win 16 of 24 in the
-    desert and 22 over All India
+  - The fronts are now about equally hard (`war` in `SCENARIOS`, guarded by `tests/red-balance.test.ts`). Four plain
+    mixed plans together win 39 to 55% of their games on every front with a standard shield; before, it was 4% in the
+    desert, 6% at the edge of space and up to 69% in the west and on the seaboard. With the batteries hidden: 36 to 63%
+  - The reasons were money and stock. At the edge of space the defender was paid 40% more than in the west, and the
+    attacker had credits left that no raider was for sale for. In the desert the cities are so close together that one
+    long-range battery covers two
+  - Thin and strong shields now have an eighth less and a sixth more money. A fifth less and a quarter more was too much
+    on top of the correction for each front
+  - Weak spots: in the desert a thin shield still falls to raiders spread at random (19 of 24). With hidden batteries,
+    good planning pays off more at the edge of space and in the desert than on the peninsula. Over All India a strong
+    shield is easier to break than elsewhere
 - [ ] Playtest attacking: do people use the waves, and find the gaps the dashed line shows?
 - [x] Attacking with the defence hidden until a scout finds it (`scout` and `sighted` in `src/theatre/sim.ts`): how Red
       Force starts now, XP ×1.25; "In the open" shows every battery as before
@@ -370,8 +379,8 @@ Each phase ends with a playable build, pushed and hosted.
   - Batteries that shoot show themselves. Radars stay dark until a scout or a radar hunter finds them
   - Cruise missiles, and the dashed line, steer clear only of the radars that have been found
   - What the defender adds stays hidden, and everything is shown when the game is over
-  - In tests a planner that tries many plans before each raid, on a standard shield: it wins 42 of 42 games when it sees
-    everything, 35 of 84 when it never scouts, and 60 of 84 when it sends three scouts from two sides before each raid
+  - In tests a planner that tries many plans before each raid, on a standard shield: it wins 56 of 56 games when it sees
+    everything, 41 of 84 when it never scouts, and 56 of 84 when it sends three scouts from two sides before each raid
 - [ ] Playtest hidden batteries: do people scout, and do they use what they find?
 - [ ] Scenario editor, leaderboards, replays
 - [ ] Installable app (PWA); later desktop and phone store builds
