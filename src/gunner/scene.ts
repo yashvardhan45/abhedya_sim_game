@@ -11,6 +11,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { cityMesh, type Block } from '../world3d/city';
 import { createFx } from '../world3d/fx';
 import { cannonShapes, chaserShape, dishShape, droneShape, postShape, toolShape } from '../world3d/models';
+import { meshOf } from '../world3d/mesh';
 import { Shape, linear } from '../world3d/shape';
 import { postHeight } from '../world3d/terrain';
 import { LITE } from '../world3d/detail';
@@ -117,7 +118,7 @@ export function createView(canvas: HTMLCanvasElement) {
   function buildPlace(site: Site): Mesh[] {
     const floor = groundMesh(site, scene);
     floor.material = world.ground(lands[site]);
-    const list = [floor, postShape(site).mesh('post', scene, world.hull)];
+    const list = [floor, meshOf(postShape(site), 'post', scene, world.hull)];
     if (site === 'rooftop') list.push(cityMesh(streets(), scene, world.city));
     else {
       // boulders and dry bushes, thrown the same way every time
@@ -154,7 +155,7 @@ export function createView(canvas: HTMLCanvasElement) {
           a * 3,
         );
       }
-      list.push(s.mesh('rocks', scene, world.hull));
+      list.push(meshOf(s, 'rocks', scene, world.hull));
     }
     for (const m of list) m.freezeWorldMatrix();
     return list;
@@ -164,7 +165,7 @@ export function createView(canvas: HTMLCanvasElement) {
     for (const m of (places[site] ??= buildPlace(site))) m.setEnabled(true);
     world.setBounce(lands[site]);
   }
-  const dish = dishShape().mesh('dish', scene, world.hull);
+  const dish = meshOf(dishShape(), 'dish', scene, world.hull);
   dish.position.set(12, 9.3, -10);
 
   // ---------- the weapons in hand ----------
@@ -175,8 +176,8 @@ export function createView(canvas: HTMLCanvasElement) {
   const cannon = new TransformNode('cannon', scene);
   cannon.parent = pitchNode;
   const { mount, barrel } = cannonShapes();
-  mount.mesh('mount', scene, world.hull).parent = cannon;
-  const left = barrel.mesh('barrel', scene, world.hull);
+  meshOf(mount, 'mount', scene, world.hull).parent = cannon;
+  const left = meshOf(barrel, 'barrel', scene, world.hull);
   const barrels = [left, left.clone('barrel2')];
   barrels.forEach((b, i) => {
     b.position.set(i ? 0.55 : -0.55, -0.45, 0);
@@ -188,7 +189,7 @@ export function createView(canvas: HTMLCanvasElement) {
 
   const kit = Object.fromEntries(
     TOOLS.map((t) => {
-      const m = toolShape(t).mesh(t, scene, world.hull);
+      const m = meshOf(toolShape(t), t, scene, world.hull);
       m.parent = pitchNode;
       m.position.set(0.3, -0.3, 0.72);
       return [t, m];
@@ -198,7 +199,7 @@ export function createView(canvas: HTMLCanvasElement) {
   // ---------- drones: one model of each kind, and copies of it ----------
   const models: Partial<Record<DroneType, Mesh>> = {};
   function buildDrone(type: DroneType): Mesh {
-    const master = (models[type] ??= droneShape(type).mesh(type, scene, world.hull));
+    const master = (models[type] ??= meshOf(droneShape(type), type, scene, world.hull));
     master.setEnabled(false);
     const m = master.clone(type);
     m.setEnabled(true);
@@ -206,7 +207,7 @@ export function createView(canvas: HTMLCanvasElement) {
     return m;
   }
   const drones = new Map<number, { mesh: Mesh; yaw: number }>();
-  const chaser = chaserShape().mesh('chaser', scene, world.hull);
+  const chaser = meshOf(chaserShape(), 'chaser', scene, world.hull);
   chaser.setEnabled(false);
   const chasers: Mesh[] = [];
   const nets: Mesh[] = [];
@@ -288,7 +289,7 @@ export function createView(canvas: HTMLCanvasElement) {
     }
 
     while (nets.length < s.nets.length) {
-      netMaster ??= netShape().mesh('net', scene, world.hull);
+      netMaster ??= meshOf(netShape(), 'net', scene, world.hull);
       netMaster.setEnabled(false);
       nets.push(netMaster.clone('net'));
     }

@@ -2068,7 +2068,7 @@ function frame(now: number): void {
   // a frame's time can lie just before the moment the game was resumed
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000 || 0));
   last = now;
-  if (mode === 'gun' || mode === 'range') return;
+  if (mode === 'gun' || mode === 'range' || document.body.classList.contains('boot')) return; // or the trailer
   if (mode === 'menu' && (page === 'home' || page === 'research' || page === 'training')) {
     if (!sheetOpen()) view.drawHome(now / 1000, page === 'home' ? pins() : []);
     return;
@@ -2138,6 +2138,23 @@ function openLink(q: URLSearchParams): void {
   } else return;
   linkSeed = readSeed(q.get('seed'));
 }
+/** The trailer once more (see boot.ts). Back leaves it. */
+$('t-trailer').addEventListener('click', () => {
+  let open = true;
+  openLayer(() => {
+    open = false;
+    dispatchEvent(new Event('trailer:skip'));
+  });
+  addEventListener(
+    'trailer:over',
+    () => {
+      if (open) closeLayer();
+      $('t-trailer').focus({ preventScroll: true });
+    },
+    { once: true },
+  );
+  dispatchEvent(new Event('trailer:play'));
+});
 addEventListener('game:open', (e) => openLink((e as CustomEvent<URLSearchParams>).detail));
 openPage('home');
 if (location.search) {

@@ -13,6 +13,7 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { cityMesh, type Block } from '../world3d/city';
 import { createFx } from '../world3d/fx';
 import { cruiseShape, droneShape, jetShape, missileShape } from '../world3d/models';
+import { meshOf } from '../world3d/mesh';
 import { noise, surface, type Land } from '../world3d/terrain';
 import { LITE } from '../world3d/detail';
 import { gateFor } from '../world3d/gate';
@@ -65,14 +66,14 @@ export function createView(canvas: HTMLCanvasElement) {
     m.alwaysSelectAsActiveMesh = true;
     return m;
   };
-  inside(cockpitShape().mesh('cockpit', scene, world.cabin)).scaling.setAll(BIG);
-  const wings = inside(jetShape(false, false).mesh('wings', scene, world.hull));
+  inside(meshOf(cockpitShape(), 'cockpit', scene, world.cabin)).scaling.setAll(BIG);
+  const wings = inside(meshOf(jetShape(false, false), 'wings', scene, world.hull));
   wings.scaling.setAll(BIG);
   wings.position.set(0, -1.25 * BIG, -5.2 * BIG);
   const stick = new TransformNode('stick', scene);
   stick.parent = frame;
   stick.position.set(0.37 * BIG, -0.6 * BIG, 0.5 * BIG);
-  inside(stickShape().mesh('stick', scene, world.cabin), stick).scaling.setAll(BIG);
+  inside(meshOf(stickShape(), 'stick', scene, world.cabin), stick).scaling.setAll(BIG);
 
   // three screens on one canvas
   const glass = new DynamicTexture('screens', { width: SCREEN * 3, height: SCREEN }, scene, true);
@@ -108,11 +109,11 @@ export function createView(canvas: HTMLCanvasElement) {
 
   // ---------- models ----------
   const masters = {
-    jet: jetShape(true).mesh('jet', scene, world.hull),
-    cruise: cruiseShape().mesh('cruise', scene, world.hull),
-    decoy: cruiseShape(true).mesh('decoy', scene, world.hull),
-    drone: droneShape('loiterer').mesh('drone', scene, world.hull),
-    missile: missileShape().mesh('missile', scene, world.hull),
+    jet: meshOf(jetShape(true), 'jet', scene, world.hull),
+    cruise: meshOf(cruiseShape(), 'cruise', scene, world.hull),
+    decoy: meshOf(cruiseShape(true), 'decoy', scene, world.hull),
+    drone: meshOf(droneShape('loiterer'), 'drone', scene, world.hull),
+    missile: meshOf(missileShape(), 'missile', scene, world.hull),
   };
   for (const m of Object.values(masters)) m.setEnabled(false);
   const copy = (kind: keyof typeof masters) => {

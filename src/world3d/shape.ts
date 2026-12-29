@@ -1,10 +1,7 @@
 // Builds models from simple solids into one mesh: every corner carries its own paint and surface (see HULL).
-// z points forward, y up, x to the right; sizes are in metres.
-import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
-import type { Material } from '@babylonjs/core/Materials/material';
-import type { Scene } from '@babylonjs/core/scene';
+// z points forward, y up, x to the right; sizes are in metres. It knows nothing of the 3D engine (see mesh.ts), so that
+// the trailer can show the same models without loading it.
+import { IDENTITY, direction, placed, point, chain, type M4, type V3 } from './matrix';
 
 export interface Paint {
   /** 0 is a mirror, 1 is chalk */
@@ -26,7 +23,6 @@ export interface Section {
   /** 2 is an ellipse, more is boxier */
   pow?: number;
 }
-type V3 = readonly [number, number, number];
 
 /** #rrggbb to linear light, which is what the shaders reckon in. */
 export function linear(hex: string): [number, number, number] {
@@ -36,15 +32,16 @@ export function linear(hex: string): [number, number, number] {
 }
 
 export class Shape {
-  private p: number[] = [];
-  private n: number[] = [];
-  private c: number[] = [];
-  private s: number[] = [];
-  private r: number[] = [];
-  private idx: number[] = [];
+  /** corners, normals, paint and glow, surface, hub and speed, and the triangles between them */
+  readonly p: number[] = [];
+  readonly n: number[] = [];
+  readonly c: number[] = [];
+  readonly s: number[] = [];
+  readonly r: number[] = [];
+  readonly idx: number[] = [];
   private now = { c: [0.2, 0.2, 0.2, 0], s: [0.6, 0, 0, 2] };
   private hub = [0, 0, 0, 0];
-  private m: Matrix = Matrix.Identity();
+  private m: M4 = IDENTITY;
 
   paint(hex: string, { rough = 0.6, metal = 0, glow = 0, heat = 0, grime = 2 }: Paint = {}): this {
     this.now = { c: [...linear(hex), glow], s: [rough, metal, heat, grime] };
@@ -53,17 +50,14 @@ export class Shape {
   /** Everything built in `fn` is turned and moved together. */
   at(x: number, y: number, z: number, fn: () => void, rx = 0, ry = 0, rz = 0): this {
     const was = this.m;
-    this.m = Matrix.RotationYawPitchRoll(ry, rx, rz)
-      .multiply(Matrix.Translation(x, y, z))
-      .multiply(was);
+    this.m = chain(placed(x, y, z, rx, ry, rz), was);
     fn();
     this.m = was;
     return this;
   }
   /** Everything built in `fn` turns round a hub: about y with a positive speed, about z with a negative one. */
   turning(hub: V3, speed: number, fn: () => void): this {
-    const h = Vector3.TransformCoordinates(new Vector3(...hub), this.m);
-    this.hub = [h.x, h.y, h.z, speed];
+    this.hub = [...point(this.m, hub), speed];
     fn();
     this.hub = [0, 0, 0, 0];
     return this;
@@ -76,10 +70,8 @@ export class Shape {
   }
 
   private corner(p: V3, n: V3): number {
-    const a = Vector3.TransformCoordinates(new Vector3(...p), this.m),
-      b = Vector3.TransformNormal(new Vector3(...n), this.m).normalize();
-    this.p.push(a.x, a.y, a.z);
-    this.n.push(b.x, b.y, b.z);
+    this.p.push(...point(this.m, p));
+    this.n.push(...direction(this.m, n));
     this.c.push(...this.now.c);
     this.s.push(...this.now.s);
     this.r.push(...this.hub);
@@ -240,20 +232,5 @@ export class Shape {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
       l = Math.hypot(...d);
     return this.at(...a, () => this.tube(r, r, 0, l, segs), -Math.asin(d[1] / l), Math.atan2(d[0], d[2]));
-  }
-
-  mesh(name: string, scene: Scene, material: Material): Mesh {
-    const m = new Mesh(name, scene),
-      e = scene.getEngine();
-    m.setVerticesData(VertexBuffer.PositionKind, this.p);
-    m.setVerticesData(VertexBuffer.NormalKind, this.n);
-    m.setVerticesData(VertexBuffer.ColorKind, this.c, false, 4);
-    m.setVerticesBuffer(new VertexBuffer(e, this.s, 'surf', false, false, 4));
-    m.setVerticesBuffer(new VertexBuffer(e, this.r, 'spin', false, false, 4));
-    m.setIndices(this.idx);
-    m.material = material;
-    m.isPickable = false;
-    m.useVertexColors = false;
-    return m;
   }
 }

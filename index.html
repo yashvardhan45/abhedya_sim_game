@@ -21,7 +21,7 @@
       body.boot {
         overflow: hidden;
       }
-      body.boot > *:not(#boot) {
+      body.boot > *:not(#boot, #trailer) {
         visibility: hidden !important;
       }
       body:not(.boot) > #boot {
@@ -292,6 +292,7 @@
             </li>
           </ul>
         </details>
+        <button type="button" class="b" id="t-trailer" data-on="home">▶ WATCH THE TRAILER</button>
         <label class="opt" id="t-tips-opt"><input type="checkbox" id="t-tips" /> Tutorial tips</label>
         <label class="opt" data-on="home paused"><input type="checkbox" id="t-mute" /> Mute sound</label>
         <div class="row" data-on="campaign free attack paused over">
@@ -357,6 +358,6 @@
         <div id="car-history" class="cyber-panel p-3 sm:p-4"></div>
       </div>
     </section>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

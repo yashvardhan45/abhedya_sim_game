@@ -60,6 +60,11 @@ One game, on one map. You command the air defence of India's cities against a fi
 - **My record:** rank and XP across eight ranks, campaign stars, best shields, grades over time, and every battle
   with **Play again**.
 
+The game opens with a **ten-second trailer**, drawn live in 3D while the game loads behind it. SKIP, Esc, Enter or the
+space bar leaves it, a tap turns its sound on (browsers allow none before that), and the main menu can play it again.
+It stays away on links that lead into a game, on the way back from signing in, for visitors whose system asks for
+reduced motion, and with `?menu` in the address.
+
 Works with mouse, touch or keyboard, and a gamepad on the gun and in the cockpit. Games are saved between raids. Sound is synthesised in
 the browser. **Sign-in is optional**: guests keep their record on the device; with an account (Google or an emailed
 link, no passwords) it follows them. That needs a Supabase project: see
@@ -207,7 +212,9 @@ Without `.env.local`, `npm run dev` shows the sign-in screen as a greyed-out pre
 index.html            the game: map, main menu, armory and record
 gunner.html           the gun and the drone kit, shown in a frame over the map
 fighter.html          the cockpit, shown the same way
-src/main.ts           entry point: fonts, styles, boot
+src/boot.ts           the page's first script, and a small one: the trailer, then the game
+src/main.ts           the game's entry point: fonts, styles, menu
+src/trailer/          the ten seconds: running order (cues.ts), scenes, shaders, sound, and when it plays
 src/core/             shared by the map, the gun and the cockpit
   storage.ts            versioned localStorage saves
   records.ts            grades
@@ -243,6 +250,7 @@ src/fighter/          the cockpit (coach.ts and lesson.ts: what to do next in pl
 src/world3d/          the look of both 3D pages: shaders, light and weather, terrain, city, models, smoke and fire
   warm.ts               compiles and draws everything once before it is shown
   detail.ts             finds how fine a picture the graphics chip can keep smooth
+  shape.ts, matrix.ts   the models as plain numbers, so the trailer can draw them without the 3D engine
 src/game/             everything around the battle
   layers.ts             sheets and the browser's Back button
   career-page.ts        My Record: profile, stars and bests, grade chart, history
@@ -256,7 +264,7 @@ src/legacy/           modules ported from the original dashboard
   fleet.ts              C-295 and C-390 role fits
   geo.ts                boundary data for the map
   zoom.ts               enlarge overlay for diagrams
-src/styles/           the game (theatre.css), armory and dialogs (main.css), record and sign-in (career.css), the gun (gunner.css), the cockpit (fighter.css)
+src/styles/           the game (theatre.css), armory and dialogs (main.css), record and sign-in (career.css), the gun (gunner.css), the cockpit (fighter.css), the trailer (trailer.css)
 supabase/schema.sql   tables, row-level security and functions for online accounts
 .github/workflows/    CI: lint, format check, tests and build on every push, deploy to GitHub Pages
 eslint.config.js      lint rules; .prettierrc.json and .prettierignore: formatting

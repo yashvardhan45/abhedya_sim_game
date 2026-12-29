@@ -304,6 +304,14 @@ Each phase ends with a playable build, pushed and hosted.
       front of a slow graphics chip, phones get simpler shaders and fewer triangles, a steering ring that is always
       seen, FIRE says why it cannot shoot yet and fires once it can, and the take-over card no longer lies under the
       buttons on a phone held sideways
+- [x] A ten-second trailer opens the page (`src/trailer/`): the map lights up, a drone swarm, the gun, a missile salvo, the
+      jet, a kill, an interception above the air, and the title under a shield. It is drawn live from the game's own
+      models, in WebGL 2 and without the 3D engine, so the first script is about 70 kB; the game is fetched meanwhile and
+      starts up under the title
+  - Every cut, line and sound goes by one list (`cues.ts`), 120 beats a minute. The sound is synthesised like the rest
+  - No light may blink more than three times a second over more than 2.8% of the screen (WCAG 2.3.1), as it plays
+    unasked. The first version broke that at the gun, with 8.8%; now the worst moment has 1.8%. Measure again after
+    changing a scene
 - [ ] Playtest the cockpit with people, on phones too: mouse feel, difficulty, frame rate on older phones
 - [x] The gun and the drone kit explained the same way (`src/gunner/coach.ts`, `lesson.ts`): a one-minute lesson each,
       the line, an arrow to drones outside the picture, hits and blows shown where they happen, the tool picked for the
