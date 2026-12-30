@@ -595,8 +595,13 @@ export interface AttackResult {
   /** what the defender fired */
   shots: number;
   bonus: number;
+  /** the campaign's attack mission only: stars earned, 0–3 */
+  stars?: number;
 }
 export const isAttack = (r: Pick<Run, 'kind' | 'asset'>): boolean => r.kind === 'theatre' && r.asset === 'red';
+/** Did the player attack, in free play or in the campaign? The shield that is left is then the enemy's. */
+export const attacked = (r: Pick<Run, 'kind' | 'posture'>): boolean =>
+  r.kind === 'theatre' && r.posture.endsWith('-red');
 /** The sooner the shield breaks, the better; a shield that held is always F. */
 /** A for breaking the shield before the last raid; after that it counts how much of it is left. */
 export const attackGrade = (won: boolean, raid: number, shield: number): Grade =>
@@ -604,7 +609,7 @@ export const attackGrade = (won: boolean, raid: number, shield: number): Grade =
 /** Fewest raids needed to break a shield; 0 if it never broke. */
 export const bestAttack = (front: string, budget: string, list: readonly Run[] = runs()): number =>
   list
-    .filter((r) => isAttack(r) && r.scenario === front && r.posture === budget && r.defence !== 'F')
+    .filter((r) => attacked(r) && r.scenario === front && r.posture === budget && r.defence !== 'F')
     .reduce((m, r) => (m ? Math.min(m, r.stats.wave ?? m) : (r.stats.wave ?? 0)), 0);
 /** 10 for playing, up to 48 for the damage done, up to 60 for the grade, all times the bonus; 15 more for a new best. */
 export const attackXp = (r: Pick<AttackResult, 'won' | 'raid' | 'shield' | 'bonus'>, newBest = false): number =>
@@ -626,9 +631,9 @@ export function addAttackRun(t: AttackResult, now = new Date(), id = uuid()) {
     kind: 'theatre',
     tier: null,
     scenario: t.front,
-    asset: 'red',
+    asset: t.stars === undefined ? 'red' : 'campaign',
     posture: t.budget,
-    labels: { scenario: t.frontName, asset: 'Attack', posture: t.budgetName },
+    labels: { scenario: t.frontName, asset: t.stars === undefined ? 'Attack' : 'Campaign', posture: t.budgetName },
     settings: {},
     seed: t.seed,
     defence: attackGrade(t.won, t.raid, t.shield),
@@ -636,7 +641,14 @@ export function addAttackRun(t: AttackResult, now = new Date(), id = uuid()) {
     score: t.shield,
     xp: attackXp(t, newBest),
     pb: { defence: newBest, strike: false },
-    stats: { ...emptyStats(), down: t.down, passed: t.passed, shots: t.shots, wave: t.raid },
+    stats: {
+      ...emptyStats(),
+      down: t.down,
+      passed: t.passed,
+      shots: t.shots,
+      wave: t.raid,
+      ...(t.stars !== undefined && { points: t.stars }),
+    },
     synced: false,
   };
   return { ...saveRun(run), newBest };

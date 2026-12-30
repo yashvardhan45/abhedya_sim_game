@@ -9,7 +9,7 @@ scramble, and strike back.
 
 **Play in your browser: [yashvardhan45.github.io/abhedya_sim_game](https://yashvardhan45.github.io/abhedya_sim_game/)**
 
-> Status: **pre-alpha**. A playable build with a three-mission campaign, free play, ranks and a battle history.
+> Status: **pre-alpha**. A playable build with a four-mission campaign, free play, ranks and a battle history.
 
 ---
 
@@ -45,8 +45,9 @@ One game, on one map. You command the air defence of India's cities against a fi
 
 ### Ways in, all from the main menu
 
-- **Campaign:** three story missions. Your controller, Lotus, teaches the game as you play. Stars open the next
-  mission and bring extra money. Missions can be picked straight from the map.
+- **Campaign:** four story missions. In three of them you defend, and your controller, Lotus, teaches the game as you
+  play. In the last one, a war game, Lotus defends and you attack: scout the hidden shield, find the gap, and break it.
+  A win opens the next mission, and stars bring extra money. Missions can be picked straight from the map.
 - **Free play, as the defence:** seven fronts, three budgets, three raids. Four fronts have a rule of their own: open desert with great
   drone swarms, Himalayan valleys and crests, ships off the western seaboard, and falling debris at the edge of space. With **fog of war** you see only what your sensors see, and
   choose between firing on sight and waiting to be sure. With **changing raids** intel also warns of a monsoon, GPS
@@ -92,7 +93,7 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 | 2 | Sign-in and history **(built)** | Google or email-link sign-in, guest mode, battle history, personal bests, grade chart, XP and ranks |
 | 3 (built, playtesting) | Gun prototype | First-person AA gunner, four drone types, five waves, score saved to history |
 | 4 (built, playtesting) | The gun, full | Counter-drone role, three places, night and weather, survival, daily challenge, unlocks, phone and gamepad controls |
-| 5 (built, playtesting) | One game on the map | Place batteries within a budget, three-mission campaign, fog of war, research, switching to the gun or the cockpit inside a raid, striking back, relief map and realistic 3D scenes |
+| 5 (built, playtesting) | One game on the map | Place batteries within a budget, four-mission campaign, fog of war, research, switching to the gun or the cockpit inside a raid, striking back, relief map and realistic 3D scenes |
 | 6 (started) | Variety and community | Raid modifiers, four new theatres and attack mode (built, playtesting), scenario editor, leaderboards, installable app |
 
 ---

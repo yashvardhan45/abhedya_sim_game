@@ -1,21 +1,54 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { UNIT_TYPES, cantPlace, canBuy, newGame, place, raidsIn, scramble, startRaid, step } from '../src/theatre/sim';
-import type { State } from '../src/theatre/sim';
+import {
+  SCENARIOS,
+  UNITS,
+  UNIT_TYPES,
+  cantPlace,
+  canBuy,
+  newGame,
+  nextWave,
+  place,
+  raidsIn,
+  redIncome,
+  scout,
+  scramble,
+  sendWave,
+  sighted,
+  startRaid,
+  step,
+} from '../src/theatre/sim';
+import type { State, ThreatType } from '../src/theatre/sim';
+import { book, cantBook, defend, nearestAxis } from '../src/theatre/attack';
 import {
   MISSIONS,
   STAR_FUNDS,
+  STAR_RAIDERS,
+  TOLL,
   badSpots,
   currentStep,
   missionOf,
   spotOf,
   starBonus,
+  starLine,
   starList,
   starsFor,
   unlocked,
 } from '../src/theatre/campaign';
 import { plan, react } from '../src/theatre/bot';
-import { CITIES, dist } from '../src/theatre/world';
-import { MAX_RUNS, _resetCareer, addTheatreRun, missionStars, runs, type TheatreResult } from '../src/core/career';
+import { CITIES, dist, placeOf } from '../src/theatre/world';
+import {
+  MAX_RUNS,
+  _resetCareer,
+  addAttackRun,
+  addTheatreRun,
+  attacked,
+  bestAttack,
+  missionStars,
+  partOf,
+  runs,
+  type TheatreResult,
+} from '../src/core/career';
+import { linkFor, numbers } from '../src/game/career-page';
 import { fromRow, toRow } from '../src/core/cloud';
 
 const fight = (s: State, during: () => void) => {
@@ -90,7 +123,7 @@ describe('missions', () => {
     expect(UNIT_TYPES.every((t) => canBuy('m3', t))).toBe(true);
   });
   it('are won by a sensible player and lost by an idle one', () => {
-    for (const m of MISSIONS) {
+    for (const m of MISSIONS.filter((x) => !SCENARIOS[x.id].posts)) {
       const idle = newGame(1, m.id);
       while (idle.phase !== 'over') fight(idle, () => {});
       expect(idle.won, m.id).toBe(false);
@@ -128,6 +161,152 @@ describe('missions', () => {
   });
 });
 
+describe('the war game', () => {
+  const war = (seed = 1, extra = 0): State => {
+    const s = newGame(seed, 'm4', 'standard', extra);
+    defend(s);
+    return s;
+  };
+  const fill = (s: State, types: ThreatType[], city: string, wave = 1, most = 99): void => {
+    for (let n = 0, i = 0; i < 40; i++)
+      for (const t of types) if (n < most && book(s, t, nearestAxis(s, city), city, wave)) n++;
+  };
+  /** Fights a raid; each waiting wave is sent `wait` seconds after the last one. */
+  const raid = (s: State, wait = 14): void => {
+    startRaid(s);
+    for (let t = 0; s.phase === 'raid'; t += 1 / 12) {
+      react(s);
+      step(s, 1 / 12);
+      if (t > wait && sendWave(s)) t = 0;
+    }
+  };
+  /** The tips in the first raid; then scouts over the cities that are left, and off to where fewer batteries were seen. */
+  function newcomer(seed: number): State {
+    const s = war(seed);
+    while (s.phase !== 'over') {
+      defend(s);
+      const left = s.cities.filter((c) => c.hp > 25).map((c) => c.id);
+      let city = 'hyderabad';
+      if (s.raid > 1) {
+        for (const c of left) scout(s, nearestAxis(s, c), c);
+        const seen = (c: string) =>
+          sighted(s).filter((u) => UNITS[u.type].range && dist(u.pos, placeOf(c).pos) < 36).length;
+        [city] = left.sort((a, b) => seen(a) - seen(b) || placeOf(b).value - placeOf(a).value);
+        fill(s, ['hunter'], city, 1, 4);
+        fill(s, ['decoy'], city, 1, 2);
+      }
+      fill(s, ['ballistic', 'cruise', 'drone', 'jet'], city, s.raid > 1 ? 2 : 1);
+      raid(s);
+    }
+    return s;
+  }
+
+  it('starts with the same hidden shield every time, and money left for later', () => {
+    const posts = SCENARIOS.m4.posts!;
+    for (const seed of [1, 2, 3]) {
+      const s = war(seed);
+      expect(s.units.map((u) => u.type)).toEqual(posts.map(([type]) => type)); // every one of them has a place to stand
+      expect(sighted(s)).toEqual([]);
+      expect([s.funds, s.book.granted - s.book.units]).toEqual([0, 0]);
+      defend(s);
+      expect(s.units.length).toBe(posts.length);
+    }
+  });
+  it('gives the money of the stars to the attacker, and research to nobody', () => {
+    expect(starBonus({ m1: 3, m2: 3, m3: 3 }, 'm4')).toBe(9 * STAR_RAIDERS);
+    const s = newGame(1, 'm4', 'standard', 45, { tech: ['chest', 'magazines'] });
+    expect([s.funds, s.red!.funds, s.tech]).toEqual([0, redIncome('m4', 1) + 45, []]);
+  });
+  it('has tips that tell the truth about the first shield', () => {
+    const s = war(),
+      read = new Set<string>(['chair']),
+      now = () => currentStep(s, read)?.id;
+    expect(now()).toBe('scout');
+    const sea = scout(s, nearestAxis(s, 'mumbai'), 'mumbai')!; // the way that is picked at the start
+    const found = (f: typeof sea) => f.finds.map((x) => s.units.find((u) => u.id === x.id)!.type);
+    expect([sea.lost, found(sea)]).toEqual([true, ['medium', 'medium']]);
+    expect(now()).toBe('wall');
+    expect(spotOf(currentStep(s, read)!, s)).toEqual(SCENARIOS.m4.axes.find((a) => a.id === 'bay')!.from);
+    const bay = scout(s, 'bay', 'hyderabad')!;
+    expect([bay.lost, found(bay)]).toEqual([false, ['short']]);
+    expect(s.units.some((u) => u.type === 'radar' && dist(u.pos, placeOf('hyderabad').pos) < 60)).toBe(false);
+    expect(now()).toBe('gap');
+    read.add('gap');
+    expect(now()).toBe('fill');
+    fill(s, ['cruise', 'drone', 'jet'], 'hyderabad');
+    expect(now()).toBe('launch');
+    raid(s);
+    expect(s.cities.find((c) => c.id === 'hyderabad')!.hp).toBeLessThan(40);
+    defend(s);
+    expect(now()).toBe('answer');
+  });
+  it('explains hunters and waves in the second raid, and says when to send the next wave', () => {
+    const s = war(2),
+      read = new Set<string>(['answer']),
+      now = () => currentStep(s, read)?.id;
+    expect(cantBook(s, 'hunter')).toBe('Ready from raid 2');
+    fill(s, ['drone'], 'hyderabad', 1, 1);
+    raid(s);
+    defend(s);
+    expect(now()).toBe('hunt');
+    fill(s, ['hunter'], 'nagpur', 1, 1);
+    expect(now()).toBe('second');
+    fill(s, ['cruise'], 'nagpur', 2, 1);
+    expect(now()).toBeUndefined();
+    startRaid(s);
+    expect(now()).toBeUndefined();
+    while (s.time < 6.5) step(s, 1 / 12);
+    expect([nextWave(s), now()]).toEqual([2, 'order']);
+    sendWave(s);
+    expect(now()).toBeUndefined();
+  });
+  it('is won by a newcomer who scouts, and not by raids at random or with nothing in them', () => {
+    const seeds = Array.from({ length: 24 }, (_, i) => i + 1); // over 400 games it is 83%, and 11% at random
+    const won = seeds.map(newcomer).filter((s) => s.won);
+    expect(won.length).toBeGreaterThanOrEqual(15);
+    const list = won.map((s) => starList(missionOf('m4')!, s).map((x) => x.got));
+    expect(list.every(([win]) => win)).toBe(true);
+    for (const i of [1, 2]) {
+      const n = list.filter((x) => x[i]).length; // each of the other two stars is there to be had, but not every time
+      expect(n, `star ${i + 1}`).toBeGreaterThan(0);
+      expect(n, `star ${i + 1}`).toBeLessThan(won.length);
+    }
+    let blind = 0;
+    for (const seed of seeds) {
+      const s = war(seed);
+      let k = seed * 7919;
+      const any = <T>(l: readonly T[]) => l[(k = (k * 48271) % 2147483647) % l.length];
+      while (s.phase !== 'over') {
+        defend(s);
+        for (let i = 0; i < 200; i++)
+          book(
+            s,
+            any(['drone', 'decoy', 'cruise', 'jet', 'hunter', 'ballistic'] as const),
+            any(SCENARIOS.m4.axes).id,
+            any(s.cities).id,
+          );
+        raid(s);
+      }
+      blind += Number(s.won);
+    }
+    expect(blind).toBeLessThanOrEqual(8);
+    const idle = war();
+    while (idle.phase !== 'over') raid(idle);
+    expect([idle.won, starsFor(missionOf('m4')!, idle)]).toEqual([false, 0]);
+  }, 60000);
+  it('has stars of its own', () => {
+    const m = missionOf('m4')!,
+      s = war();
+    Object.assign(s, { won: true, raid: 3 });
+    expect(starList(m, s).map((x) => x.got)).toEqual([true, false, false]);
+    s.raid = 2;
+    s.book.losses = TOLL;
+    expect(starsFor(m, s)).toBe(3);
+    expect(starLine(m)).toBe('Stars: win · broken by raid 2 · cost the defender ₹1,000 cr in batteries and fighters.');
+    expect(starLine(missionOf('m1')!)).toBe('Stars: win · 85% shield · let nothing through in the last raid.');
+  });
+});
+
 describe('progress', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -154,6 +333,36 @@ describe('progress', () => {
     addTheatreRun({ ...result, front: 'm2', won: false, stars: 0 });
     addTheatreRun({ ...result, front: 'west', stars: undefined });
     expect(missionStars()).toEqual({ m1: 2 });
+  });
+  it('counts the attack mission as campaign, but grades it as an attack', () => {
+    const t = {
+      seed: 7,
+      front: 'm4',
+      frontName: 'War game',
+      budget: 'standard-hidden-red',
+      budgetName: '2 of 3 stars',
+      won: true,
+      raid: 2,
+      shield: 46,
+      down: 60,
+      passed: 20,
+      shots: 90,
+      bonus: 1.2,
+      stars: 2,
+    };
+    const { run } = addAttackRun(t);
+    expect([partOf(run), attacked(run), run.defence, run.labels.asset]).toEqual(['campaign', true, 'A', 'Campaign']);
+    expect(numbers(run).join(' ')).not.toMatch(/undefined|NaN/);
+    expect(linkFor(run)!.front).toBe('m4');
+    expect(missionStars()).toEqual({ m4: 2 });
+    expect(missionStars([fromRow(toRow(run))!])).toEqual({ m4: 2 });
+    expect(bestAttack('m4', t.budget)).toBe(2);
+    addAttackRun({ ...t, won: false, raid: 3, stars: 0 });
+    expect(missionStars()).toEqual({ m4: 2 });
+    expect([attacked(addTheatreRun(result).run), partOf(addAttackRun({ ...t, stars: undefined }).run)]).toEqual([
+      false,
+      'attack',
+    ]);
   });
   it('survives the online account', () => {
     const back = fromRow(toRow(addTheatreRun(result).run))!;

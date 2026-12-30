@@ -128,7 +128,7 @@ export const THREATS: Record<ThreatType, ThreatSpec> = {
 export const THREAT_TYPES = Object.keys(THREATS) as ThreatType[];
 
 export type FrontId = 'west' | 'south' | 'nation' | 'desert' | 'himalaya' | 'sea' | 'space';
-export type MissionId = 'm1' | 'm2' | 'm3';
+export type MissionId = 'm1' | 'm2' | 'm3' | 'm4';
 export type ScenarioId = FrontId | MissionId;
 export interface Axis {
   id: string;
@@ -162,6 +162,9 @@ export interface Scenario {
   /** campaign missions: fixed raids in place of drawn ones, and which units can be bought */
   script?: readonly (readonly Group[])[];
   units?: readonly UnitType[];
+  /** a mission in which the player attacks: the hidden batteries that stand there at first, always the same ones, by
+   *  longitude and latitude. They are free; `funds` is what the defender still has to spend after the first raid */
+  posts?: readonly (readonly [UnitType, number, number])[];
 }
 /** `pay`: the attacker's money for each rupee's worth of raiders the theatre usually sends. `stock`: how many more
  *  raiders are for sale than elsewhere. `foe`: the defender's money, against what a player would have. */
@@ -411,6 +414,40 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
         group('jet', 9, 'northwest', 'delhi'),
         group('hunter', 5, 'desert', 'delhi'),
       ],
+    ],
+  },
+  m4: {
+    name: 'War game',
+    about: 'Change sides: three raids of your own on Mumbai, Nagpur and Hyderabad. Learn to scout, and to send waves.',
+    cities: cities('mumbai', 'nagpur', 'hyderabad'),
+    axes: [AXES.arabian, AXES.desert, AXES.bay],
+    funds: 0,
+    grant: 5500,
+    force: 1,
+    bonus: 1.2,
+    war: { pay: 1.3 },
+    // hunters come in the second raid, ballistic missiles in the last
+    mix: (r) => ({
+      drone: 8 + 3 * r,
+      jet: 0.7 * r,
+      cruise: 1.5 * r,
+      hunter: r < 6 ? 0 : 0.8 * (r - 2),
+      ballistic: r < 9 ? 0 : 6,
+    }),
+    posts: [
+      // a wall on the coast
+      ['radar', 72.9, 19.65],
+      ['medium', 73.35, 18.5],
+      ['medium', 73.5, 19.5],
+      ['long', 73.9, 19],
+      ['short', 73, 18.55],
+      ['short', 73, 20.1],
+      // enough for Nagpur
+      ['radar', 78.6, 21.3],
+      ['medium', 78.7, 20.8],
+      ['short', 79.4, 20.75],
+      // and no radar at Hyderabad
+      ['short', 78.4, 17.85],
     ],
   },
 };
@@ -1024,10 +1061,11 @@ export function newGame(
   opts: { fog?: boolean; wild?: boolean; tech?: readonly TechId[]; red?: boolean; hidden?: boolean } = {},
 ): State {
   const sc = SCENARIOS[scenario],
-    tech = [...(opts.tech ?? [])],
+    red = !!opts.red || !!sc.posts,
+    tech = red ? [] : [...(opts.tech ?? [])], // it is for the player's own shield, not for the computer's
     fog = !!opts.fog && !sc.script; // the missions teach on a clear picture
   if (tech.includes('chest')) extra += 600;
-  const funds = Math.round((sc.funds * purse({ scenario, budget, red: !!opts.red })) / 100) * 100 + extra;
+  const funds = Math.round((sc.funds * purse({ scenario, budget, red })) / 100) * 100 + (red ? 0 : extra);
   return {
     scenario,
     budget,
@@ -1047,7 +1085,7 @@ export function newGame(
     time: 0,
     nextId: 1,
     look: 0,
-    plan: opts.red ? [] : raidPlan(scenario, seed, 1, fog),
+    plan: red ? [] : raidPlan(scenario, seed, 1, fog),
     leaksThisRaid: 0,
     lostThisRaid: 0,
     down: 0,
@@ -1064,12 +1102,12 @@ export function newGame(
     mods: [], // the first raid is a plain one
     jam: null,
     tech,
-    red: opts.red
+    red: red
       ? {
-          funds: redIncome(scenario, 1),
+          funds: redIncome(scenario, 1) + extra,
           wave: 0,
           last: [],
-          ...(opts.hidden && { hidden: { found: [], flown: [] } }),
+          ...((opts.hidden || sc.posts) && { hidden: { found: [], flown: [] } }),
         }
       : null,
   };

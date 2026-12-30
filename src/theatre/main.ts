@@ -101,17 +101,19 @@ import {
   FOG_STEPS,
   RED_STEPS,
   SCOUT_STEPS,
-  GOOD_SHIELD,
   MISSIONS,
   currentStep,
   missionOf,
   spotOf,
   starBonus,
+  starLine,
   starList,
   starsFor,
   unlocked,
+  type Mission,
   type TutorialStep,
 } from './campaign';
+import { pressAndHold } from './hold';
 import { cardOf, showPicture } from './pics';
 import { UNIT_COLOR, createView } from './view';
 import { PLACES, at, landAt, placeOf, ridgeAt, type Pt } from './world';
@@ -188,8 +190,11 @@ let mission: MissionId = nextMission();
 /** What a new game would be. */
 let tab: 'campaign' | 'free' | 'attack' = 'campaign';
 function fresh(seed: number): State {
-  if (tab === 'campaign')
-    return newGame(seed, mission, 'standard', starBonus(missionStars(), mission), { tech: tech() });
+  if (tab === 'campaign') {
+    const s = newGame(seed, mission, 'standard', starBonus(missionStars(), mission), { tech: tech() });
+    if (s.red) defend(s);
+    return s;
+  }
   if (tab === 'free') return newGame(seed, front, budget, 0, { fog, wild, tech: tech() });
   // the player's research is for their own shield, not for the computer's
   const s = newGame(seed, front, foe, 0, { red: true, hidden });
@@ -493,7 +498,9 @@ function menuNote(): void {
   if (page === 'campaign') {
     const extra = starBonus(stars, mission);
     $('t-brief').textContent = missionOf(mission)!.briefing;
-    notes.push(`Stars: win · ${GOOD_SHIELD}% shield · ${missionOf(mission)!.goal.toLowerCase()}.`);
+    // on a small screen the chosen one can be out of sight in the list
+    $('t-start').textContent = `▶ START MISSION ${MISSIONS.findIndex((m) => m.id === mission) + 1}`;
+    notes.push(starLine(missionOf(mission)!));
     if (extra) notes.push(`Your stars bring ${rupees(extra)} more.`);
   } else if (page === 'free') {
     const best = bestShield(front, budgetKey(budget, fog, wild));
@@ -508,7 +515,7 @@ function menuNote(): void {
   fitMenu();
 }
 const where = (s: State) =>
-  `${s.red ? 'Attack on ' : ''}${SCENARIOS[s.scenario].name}, raid ${s.raid} of ${raidsIn(s.scenario)}`;
+  `${s.red && !isMissionId(s.scenario) ? 'Attack on ' : ''}${SCENARIOS[s.scenario].name}, raid ${s.raid} of ${raidsIn(s.scenario)}`;
 choices(
   $('t-missions'),
   'mission',
@@ -750,7 +757,8 @@ $('t-coach-off').addEventListener('click', () => {
   feed('Tips are off. Turn them on again in the menu.');
 });
 function coach(): void {
-  const next = tips && mode === 'playing' ? currentStep(state, read) : null;
+  // a tip about what a scout found comes when it has flown, not before
+  const next = tips && mode === 'playing' && !view.scouting() ? currentStep(state, read) : null;
   if (next === tipNow) return;
   tipNow = next;
   dirty = true; // the take-over card makes room for a tip, and comes back after it
@@ -899,7 +907,7 @@ function go(): void {
   if (mode !== 'playing' || state.phase !== 'plan') return;
   if (state.red && !state.plan.length) {
     play('empty');
-    return feed('Add raiders first: tap a card', 'warn');
+    return feed('Add raiders first: tap or hold a card', 'warn');
   }
   save(SAVE, SAVE_FORMAT, state); // a reload goes back to just before this raid
   choose(null);
@@ -962,12 +970,18 @@ $('t-rule').addEventListener('click', flipRule);
 // ---------- attacking: a launch site, a city and a wave, then raiders ----------
 let route = { from: '', city: '', wave: 1 }; // what the next raiders are added for
 const axes = () => SCENARIOS[state.scenario].axes;
+const isUp = (id: string) => state.cities.some((c) => c.id === id && c.hp > 0);
+/** The usual way at the biggest city that still stands. */
+function usualRoute(): typeof route {
+  const city = [...SCENARIOS[state.scenario].cities].sort(
+    (a, b) => Number(isUp(b.id)) - Number(isUp(a.id)) || b.value - a.value,
+  )[0].id;
+  return { from: nearestAxis(state, city), city, wave: 1 };
+}
 /** Fills the two lists for a new game, and starts with the biggest city. */
 function startRoute(): void {
-  const list = SCENARIOS[state.scenario].cities,
-    up = (id: string) => Number(state.cities.some((c) => c.id === id && c.hp > 0)),
-    city = [...list].sort((a, b) => up(b.id) - up(a.id) || b.value - a.value)[0].id;
-  route = { from: nearestAxis(state, city), city, wave: 1 };
+  const list = SCENARIOS[state.scenario].cities;
+  route = usualRoute();
   $('t-from').replaceChildren(...axes().map((a) => new Option(a.name, a.id)));
   $('t-at').replaceChildren(...list.map((c) => new Option(c.name, c.id)));
 }
@@ -989,29 +1003,32 @@ $('t-waves').addEventListener('click', (e) => {
   const w = (e.target as HTMLElement).dataset.wave;
   if (w) setRoute({ wave: Number(w) });
 });
-function addRaiders(type: ThreatType): void {
-  if (mode !== 'playing' || !state.red) return;
+/** Adds one pack, and says whether it could. */
+function addRaiders(type: ThreatType): boolean {
+  if (mode !== 'playing' || !state.red) return false;
   const why = cantBook(state, type);
   if (why || !book(state, type, route.from, route.city, route.wave)) {
     play('empty');
-    return feed(`${PACKS[type]!.name}: ${why ?? 'pick a launch site and a city'}`, 'bad');
+    feed(`${PACKS[type]!.name}: ${why ?? 'pick a launch site and a city'}`, 'bad');
+    return false;
   }
   play('thud', { vol: 0.5 });
   changed();
+  return true;
 }
-for (const [i, t] of RAIDERS.entries()) {
+const raiderKeys = RAIDERS.map((t, i) => {
   const { short, name, count, about } = PACKS[t]!,
     b = document.createElement('button');
   b.type = 'button';
   b.className = 'card';
   b.dataset.raider = t;
   b.style.setProperty('--c', '#ff2a6d');
-  b.title = `${name} (${i + 1}): ${about}`;
+  b.title = `${name} (${i + 1}): ${about} Hold to keep adding.`;
   b.innerHTML = `<span class="pic"></span><b>${count > 1 ? `${count} ` : ''}${short}</b><small></small><i>${rupees(packPrice(t))}</i>`;
   showPicture(b.querySelector('.pic')!, cardOf(t));
-  b.addEventListener('click', () => addRaiders(t));
   $('t-force').append(b);
-}
+  return pressAndHold(b, () => addRaiders(t));
+});
 /** A drone with a camera flies the chosen way, before the raid. */
 function sendScout(): void {
   if (mode !== 'playing' || !state.red?.hidden) return;
@@ -1024,7 +1041,7 @@ function sendScout(): void {
   }
   view.scout(f);
   play('launch');
-  const names = f.finds.map((x) => UNITS[state.units.find((u) => u.id === x.id)!.type].name.toLowerCase());
+  const names = f.finds.map((x) => UNITS[state.units.find((u) => u.id === x.id)!.type].name);
   spotted = `${f.lost ? 'Scout shot down' : 'Scout done'}: ${names.length ? `found ${tally(names)}` : 'nothing new. Try another launch site'}`;
   changed();
 }
@@ -1038,7 +1055,7 @@ function watchScout(): void {
   play('thud');
   dirty = true;
 }
-/** "2 × radar, 1 × medium missiles". */
+/** "2 × Rohini radar, 1 × Akash missiles". */
 const tally = (names: readonly string[]): string =>
   [...new Set(names)].map((n) => `${names.filter((x) => x === n).length} × ${n}`).join(', ');
 const waveSize = (w: number) => state.plan.reduce((n, g) => n + (g.wave === w ? g.count : 0), 0);
@@ -1118,9 +1135,9 @@ function redPanels(): void {
 /** The computer spends its budget, and the player is told on what. */
 function rebuild(): void {
   const had = new Set(state.units.map((u) => u.id));
-  route.wave = 1;
+  route = isUp(route.city) ? { ...route, wave: 1 } : usualRoute(); // not at a city that is down already
   defend(state);
-  const names = state.units.filter((u) => !had.has(u.id)).map((u) => UNITS[u.type].name.toLowerCase());
+  const names = state.units.filter((u) => !had.has(u.id)).map((u) => UNITS[u.type].name);
   if (state.red!.hidden)
     return feed(names.length ? 'The defender builds again, out of your sight' : 'The defender adds nothing', 'bad');
   const line = tally(names);
@@ -1719,7 +1736,7 @@ addEventListener('keydown', (e) => {
     return;
   const red = state.red && state.phase === 'plan',
     key = e.key.toLowerCase();
-  if (red && /^[1-6]$/.test(key)) addRaiders(RAIDERS[Number(key) - 1]);
+  if (red && /^[1-6]$/.test(key)) raiderKeys[Number(key) - 1](e);
   else if (red && key === 'l') setRoute({ from: after(axes(), route.from) });
   else if (red && key === 't') setRoute({ city: after(SCENARIOS[state.scenario].cities, route.city) });
   else if (red && key === 's') sendScout();
@@ -1909,11 +1926,16 @@ function end(won: boolean): void {
       '▶ PLAY AGAIN',
     );
 
-  const i = MISSIONS.indexOf(m),
+  endMission(m, facts);
+}
+/** The end of the story's mission, and what its stars were for. */
+function endMission(m: Mission, facts: string): void {
+  const { won } = state,
+    i = MISSIONS.indexOf(m),
     next = won ? MISSIONS[i + 1] : undefined;
   if (next) mission = next.id;
   showEnd(
-    won ? (next ? `MISSION ${i + 1} WON` : 'CAMPAIGN WON') : `MISSION ${i + 1} LOST IN RAID ${raid}`,
+    won ? (next ? `MISSION ${i + 1} WON` : 'CAMPAIGN WON') : `MISSION ${i + 1} LOST IN RAID ${state.raid}`,
     `${won ? m.won : m.lost}\n${facts}`,
     next ? '▶ NEXT MISSION' : won ? '▶ PLAY AGAIN' : '▶ TRY AGAIN',
   );
@@ -1930,29 +1952,39 @@ function end(won: boolean): void {
 
 function endAttack(won: boolean): void {
   const pct = shield(state),
+    m = missionOf(state.scenario),
+    stars = m && starsFor(m, state),
     had = points();
   const res = addAttackRun({
     seed: state.seed,
     front: state.scenario,
     frontName: SCENARIOS[state.scenario].name,
     budget: foeKey(state.budget, !!state.red!.hidden),
-    budgetName: FOES[state.budget].name + (state.red!.hidden ? ' · hidden' : ''),
+    budgetName:
+      stars === undefined ? FOES[state.budget].name + (state.red!.hidden ? ' · hidden' : '') : `${stars} of 3 stars`,
     won,
     raid: state.raid,
     shield: pct,
     down: state.down,
     passed: state.passed,
     shots: state.fired,
-    bonus: FOES[state.budget].bonus * (state.red!.hidden ? HIDDEN_BONUS : 1),
+    // a mission has a bonus of its own; on a front it depends on the shield
+    bonus: m ? SCENARIOS[state.scenario].bonus : FOES[state.budget].bonus * (state.red!.hidden ? HIDDEN_BONUS : 1),
+    stars,
   });
   play(won ? 'win' : 'lose');
-  const gained = points() - had;
+  const gained = points() - had,
+    { losses } = state.book,
+    facts =
+      `${pct}% of the shield is left${res.newBest ? ', and that is your fastest attack here' : ''}. ` +
+      `${state.passed} got through, ${state.down} were stopped. ` +
+      (losses ? `The defender lost ${rupees(losses)} in batteries and fighters. ` : '') +
+      `+${res.run.xp} XP · ${res.rank.name}${res.rankUp ? ' (rank up!)' : ''}.` +
+      (gained ? ` ${gained} new research point${gained === 1 ? '' : 's'}.` : '');
+  if (m) return endMission(m, facts);
   showEnd(
     won ? `THE SHIELD BROKE IN RAID ${state.raid} · GRADE ${res.run.defence}` : 'THE SHIELD HELD',
-    `${won ? 'You found the hole.' : 'Three raids were not enough.'} ${pct}% of the shield is left${res.newBest ? ', and that is your fastest attack here' : ''}. ` +
-      `${state.passed} got through, ${state.down} were stopped. ` +
-      `+${res.run.xp} XP · ${res.rank.name}${res.rankUp ? ' (rank up!)' : ''}.` +
-      (gained ? ` ${gained} new research point${gained === 1 ? '' : 's'}.` : ''),
+    `${won ? 'You found the hole.' : 'Three raids were not enough.'} ${facts}`,
     won ? '▶ PLAY AGAIN' : '▶ TRY AGAIN',
   );
 }
@@ -2229,7 +2261,7 @@ function advance(dt: number): void {
   }
 }
 /** The campaign on the map of the main menu. */
-const PIN_AT: Record<MissionId, Pt> = { m1: at(74.6, 26.6), m2: at(76.4, 16.2), m3: at(80.6, 22.4) };
+const PIN_AT: Record<MissionId, Pt> = { m1: at(74.6, 26.6), m2: at(76.4, 16.2), m3: at(80.6, 22.4), m4: at(70, 19.6) };
 function pins() {
   const stars = missionStars();
   return MISSIONS.map((m, i) => ({

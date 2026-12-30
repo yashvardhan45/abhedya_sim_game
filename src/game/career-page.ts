@@ -11,7 +11,7 @@ import {
   missionStars,
   onCareer,
   bestAttack,
-  isAttack,
+  attacked,
   partOf,
   runs,
   summary,
@@ -73,7 +73,7 @@ export function numbers(r: Run): string[] {
   const s = r.stats,
     out: string[] = [];
   if (r.legacy) return s.leak === null ? [] : [`Leakers ${s.leak}`];
-  if (isAttack(r))
+  if (attacked(r))
     out.push(
       `Shield left ${r.score ?? 0}%`,
       `${r.defence === 'F' ? 'Held for' : 'Broken in'} ${plural(s.wave ?? 0, 'raid')}`,
@@ -281,7 +281,7 @@ function chartSvg(box: HTMLElement): string {
     chartRuns(),
     { w, h: w < 520 ? 170 : 210 },
     (r) =>
-      `${when(r.at).short} · ${r.labels.scenario} · shield ${isAttack(r) ? 'left ' : ''}${r.score ?? 0}%, grade ${r.defence ?? '—'}`,
+      `${when(r.at).short} · ${r.labels.scenario} · shield ${attacked(r) ? 'left ' : ''}${r.score ?? 0}%, grade ${r.defence ?? '—'}`,
   );
 }
 
@@ -300,7 +300,7 @@ function rowHtml(r: Run): string {
     drill = r.kind === 'drill';
   const kind = drill ? 'OLD DRILL' : PART[part];
   const grades = r.defence
-    ? `${gradeTag(part === 'attack' ? 'A' : 'D', r.defence)}${gradeTag('S', r.strike)}`
+    ? `${gradeTag(attacked(r) ? 'A' : 'D', r.defence)}${gradeTag('S', r.strike)}`
     : `<span class="car-pct">${r.score ?? '—'}<small>%</small></span><span class="car-pct-l">stopped</span>`;
   const tags = [r.pb.defence && 'NEW BEST', !r.pb.defence && r.pb.strike && 'BEST STRIKE'].filter(Boolean)[0];
   return `<li class="car-run ${part}">

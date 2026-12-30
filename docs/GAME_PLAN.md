@@ -344,7 +344,21 @@ Each phase ends with a playable build, pushed and hosted.
     one with 73 to 91%; with changing raids 68 to 89%, losing 2 of 42. Doing nothing loses in raid 1 or 2. In attack
     mode a plain mixed plan wins 40 to 65% on every front; over All India it must strike two cities in a raid
 - [ ] Playtest: is the money tight enough to make repairs a choice? Is the third raid too sudden?
-- [ ] An attack mission in the campaign, which has only defences so far
+- [x] An attack mission in the campaign (30 December 2026): mission 4, War game. Lotus defends Mumbai, Nagpur and Hyderabad,
+      and the player attacks, as an exercise. A win in mission 3 opens it; the first three are as they were
+  - The first shield is hidden and always the same (`posts` in `SCENARIOS.m4`), so the tips can point at a real gap: a
+    wall on the coast at Mumbai, and Hyderabad with guns but no radar. After that the computer builds as in free play
+  - The tips teach scouting in raid 1, radar hunters and waves in raid 2, ballistic missiles in raid 3
+  - Stars: win; break it by the second raid; cost the defender ₹1,000 cr in batteries and fighters. Stars from the
+    missions before bring ₹5 cr each to the raid budget. Research changes nothing here: it is for the player's own shield
+  - In tests a newcomer who follows the tips, scouts, and goes where fewer batteries were seen wins 83% of 400 games,
+    28% by the second raid. Without hunters or waves it is 63%, with a third of the money left over 58%, with raids at
+    random 11%
+- [x] Hold a raider card to keep adding (30 December 2026), in the campaign and in free play: eight packs a second after a
+      third of a second, until the finger lets go, slides off or scrolls, or no more can be added (`src/theatre/hold.ts`).
+      The keys 1–6 and Enter keep the same pace. The last raid's money goes in 5 holds instead of about 45 taps
+- [ ] Playtest the war game: is it clear that Lotus is the opponent, and do people scout again in raid 2? Is holding a card
+      too fast to stop at the number you want?
 - [x] Four theatres in free play, on the same map of India, each with one rule of its own (`SCENARIOS` in
       `src/theatre/sim.ts`):
   - Desert line (Jaisalmer, Bikaner, Jodhpur): radars see 30% farther near the ground, but drones come in raids of up

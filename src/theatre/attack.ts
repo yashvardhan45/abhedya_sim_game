@@ -8,17 +8,20 @@ import {
   THREAT_TYPES,
   WORTH,
   arsenal,
+  costAt,
   costOf,
   drawn,
+  place,
   raidsIn,
   type BudgetId,
   type Group,
+  type Scenario,
   type ScenarioId,
   type State,
   type ThreatType,
   type UnitType,
 } from './sim';
-import { dist, placeOf } from './world';
+import { at, dist, placeOf } from './world';
 
 export const WAVES = 3;
 /** The raiders on sale, in the order of their cards, and how many come at a time. */
@@ -137,6 +140,8 @@ export function expected(s: State): Group[] {
 }
 /** The computer spends its budget before the player plans. */
 export function defend(s: State): void {
+  const { posts } = SCENARIOS[s.scenario];
+  if (posts && s.raid === 1) return garrison(s, posts);
   const raid = expected(s);
   plan(s, false, false, raid);
   // all it planned for stands and there is money left: more of the same, where it was hit first
@@ -149,6 +154,18 @@ export function defend(s: State): void {
         k = 14 / dist(axis.from, c);
       near(s, type, { x: c.x + (axis.from.x - c.x) * k, y: c.y + (axis.from.y - c.y) * k }, true);
     }
+}
+
+/** The first shield of a mission: always the same batteries in the same places, on top of the defender's money. */
+function garrison(s: State, posts: NonNullable<Scenario['posts']>): void {
+  if (s.units.length) return;
+  for (const [type, lon, lat] of posts) {
+    const pos = at(lon, lat),
+      cost = costAt(s, type, pos);
+    s.funds += cost;
+    s.book.granted += cost;
+    place(s, type, pos);
+  }
 }
 
 /** The usual way at a city: from the nearest launch site. */

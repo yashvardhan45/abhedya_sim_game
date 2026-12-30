@@ -1346,6 +1346,10 @@ body[data-phase='raid'] :is(#t-route, #t-force) {
 #t-force .card[aria-disabled='true'] {
   opacity: 0.45;
 }
+#t-force .card.held {
+  background: #ff2a6d33;
+  border-color: #ff2a6d;
+}
 #t-wave,
 #t-scout {
   flex-direction: column;
