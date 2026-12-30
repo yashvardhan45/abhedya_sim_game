@@ -24,9 +24,13 @@ One game, on one map. You command the air defence of India's cities against a fi
  units       time         3D, and return    sensors traced
 ```
 
-- **Plan.** Intel shows what is coming and where. Place radars, guns, missiles and a missile shield within a budget.
-  Hills hide drones and cruise missiles from your radars, cruise missiles look for the gap you left, and radar
+- **Plan.** Intel shows what is coming and where. Pick a Rohini radar, a Netra radar aircraft, ZU-23 guns, Akash or
+  S-400 missiles or AAD interceptors, and place it on a raised map of the country like a building in a strategy game:
+  the picture is green where it can stand, and red with the reason where it can't. It all comes out of one defence
+  budget in ₹ crore. Hills hide drones and cruise missiles from your radars, cruise missiles look for the gap you left, and radar
   hunters try to blind you.
+- **Pay for what goes wrong.** Every fighter that is hit or shot down, and every radar or battery that is destroyed,
+  takes money off the budget at once. Nothing mends by itself: between raids you pay to repair cities and batteries.
 - **Defend.** The raid runs in real time, with pause and speed controls, and one fighter scramble.
 - **Take the gun or the drone kit.** When a swarm nears any city, the map asks: **AA GUN** (twin autocannon) or
   **DRONE KIT** (jammer, net gun and interceptor drones)? You fight it in first person while the raid waits. What you
@@ -36,32 +40,32 @@ One game, on one map. You command the air defence of India's cities against a fi
   and stores screens, radar-guided and heat-seeking missiles, a gun with a lead ring, and flares against what is
   fired at you. Bogeys you shoot down are gone from the raid; the missiles you used are gone from the patrol. A
   two-minute lesson teaches it, and one line on the screen always says what to do next.
-- **Strike back.** Raids your sensors tracked give their launch sites away. Between raids, spend credits to hit one:
+- **Strike back.** Raids your sensors tracked give their launch sites away. Between raids, spend money to hit one:
   about a third fewer come from there next time.
 
 ### Ways in, all from the main menu
 
 - **Campaign:** three story missions. Your controller, Lotus, teaches the game as you play. Stars open the next
-  mission and bring extra credits. Missions can be picked straight from the map.
-- **Free play:** seven fronts, three budgets, six raids. Four fronts have a rule of their own: open desert with great
+  mission and bring extra money. Missions can be picked straight from the map.
+- **Free play, as the defence:** seven fronts, three budgets, three raids. Four fronts have a rule of their own: open desert with great
   drone swarms, Himalayan valleys and crests, ships off the western seaboard, and falling debris at the edge of space. With **fog of war** you see only what your sensors see, and
   choose between firing on sight and waiting to be sure. With **changing raids** intel also warns of a monsoon, GPS
   jamming or a second front, and the last raid brings two of them at once.
-- **Attack mode:** you play as the enemy, and the computer defends. It places its batteries and hides them. Scout drones find
+- **Free play, as the attack:** you play as the enemy, and the computer defends. It places its batteries and hides them. Scout drones find
   them before a raid, and batteries that shoot give themselves away. Then plan the raid: a launch site, a city, and up to
   three waves of drones, decoys, cruise missiles, jets, radar hunters and ballistic missiles. Send the later waves when
-  the radars are out. The batteries can also stand in the open, to learn with. Break the shield within six raids; the defender strengthens
+  the radars are out. The batteries can also stand in the open, to learn with. Break the shield within three raids; the defender strengthens
   what you hit.
-- **Research:** career XP buys steps in sensors, weapons and command.
 - **Training:** the gun or the drone kit by itself, for practice and high scores: five waves, endless survival, or a
   daily challenge that is the same for everyone, in three places, day to night, with rain, fog and dust. And flight
   training over mountains, desert, farmland or coast, with nothing at stake.
-- **Armory:** 29 to-scale schematics with specifications, and the C-295 and C-390 with their role fits.
-- **My record:** rank and XP across eight ranks, campaign stars, best shields, grades over time, and every battle
+- **Armory and research:** career XP buys steps in sensors, weapons and command. Beside it, 29 to-scale schematics of
+  real systems with specifications, and the C-295 and C-390 with their role fits.
+- **My record**, behind your rank at the top of the menu: all eight ranks and what each one takes, campaign stars, best shields, grades over time, and every battle
   with **Play again**.
 
 The game opens with a **ten-second trailer**, drawn live in 3D while the game loads behind it. SKIP, Esc, Enter or the
-space bar leaves it, a tap turns its sound on (browsers allow none before that), and the main menu can play it again.
+space bar leaves it, and a tap turns its sound on (browsers allow none before that).
 It stays away on links that lead into a game, on the way back from signing in, for visitors whose system asks for
 reduced motion, and with `?menu` in the address.
 
@@ -70,8 +74,9 @@ the browser. **Sign-in is optional**: guests keep their record on the device; wi
 link, no passwords) it follows them. That needs a Supabase project: see
 [Online accounts](#online-accounts-optional).
 
-The setting is **fictional**. Defence systems are inspired by real Indian programmes, but the world, the enemy and
-the campaign are invented, and ranges, prices and odds are tuned for play. This project is not affiliated with the
+The setting is **fictional**. Units carry the names of real Indian programmes, but the world, the enemy and
+the campaign are invented, and ranges, prices and odds are tuned for play. All but the AAD interceptor, which is still
+in trials, are in service in real life. This project is not affiliated with the
 Government of India, DRDO or any armed force, and none of its numbers are official.
 
 Full design: [docs/GAME_PLAN.md](docs/GAME_PLAN.md).
@@ -100,7 +105,8 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 |---|---|---|
 | Language | **TypeScript** (strict) | Type safety as the codebase grows; legacy modules are typed gradually. |
 | Build / dev server | **Vite** | Instant reload, static output that runs from any host or folder. |
-| Map rendering | **HTML5 Canvas 2D** + a small **WebGL** shader | Units and raids in 2D over a satellite-style relief of the country, computed in the browser. Without WebGL the map is painted flat. |
+| Map rendering | **HTML5 Canvas 2D** + a small **WebGL** shader | A tilted table model of the country with raised mountains, computed in the browser, and pictures of every unit, city and raider on it. Without WebGL the land is painted flat. |
+| Map pictures | **Blender** (Python scripts in `tools/pictures/`) | Radars, batteries, aircraft, 18 cities, trees and villages are modelled in code and rendered to small WebP files (1.5 MB in all, loaded as they are needed): no downloaded models. |
 | Diagrams | **SVG** | Crisp, zoomable to-scale schematics. |
 | UI styling | **Tailwind CSS 3** + custom theme | Fast cyberpunk HUD styling, compiled at build time. |
 | Fonts | **Fontsource** (Orbitron, Rajdhani, Share Tech Mono) | Bundled locally, so the game works offline. |
@@ -120,7 +126,7 @@ Summary of [docs/GAME_PLAN.md](docs/GAME_PLAN.md). Each phase ends with a playab
 | Area | Candidate | When / why |
 |---|---|---|
 | End-to-end tests | **Playwright** | Click-through tests on desktop and phone sizes. |
-| 3D models | **glTF** from CC0 packs + **Blender** | Only if the generated models stop being good enough. |
+| 3D models | **glTF** from CC0 packs or our own Blender scripts | Only if the generated models stop being good enough. |
 | Input | device tilt | Aiming on phones. |
 | Offline / install | **vite-plugin-pwa** | Phase 6: installable web app. |
 | Store builds | **Tauri** (desktop), **Capacitor** (Android/iOS) | Phase 6: store-ready builds from the same code. |
@@ -226,8 +232,12 @@ src/theatre/          the game on the map
   sim.ts                rules with no graphics: units, budget, raids, sensors, the gun, striking back (seeded)
   campaign.ts           missions: story, tutorial steps, stars
   research.ts           research tree: steps, costs, points from XP
-  view.ts               canvas map: the main menu's radar, cover, units, raids; pan and zoom
-  relief.ts             the country from above: a WebGL shader for hills, desert, farmland, snow, sea and city lights
+  view.ts               canvas map: the main menu's radar, cover, units, cities, raids; pan and zoom
+  tilt.ts               the tilted view: from a place on the map to the screen and back, and the height of the ground
+  relief.ts             the country as a table model: a WebGL shader for mountains, desert, farmland, snow, sea and lights
+  scenery.ts            where woods, palms, rocks, dunes and villages stand
+  pics.ts, sprites.ts   the pictures: loading them, and drawing them in the light of the raid
+  pics/                 the pictures themselves, made by tools/pictures/
   main.ts               main menu, placing units, raids, switching to the gun or the cockpit, saving
   bot.ts                simple planner for tests and dev builds
 src/gunner/           the gun
@@ -264,6 +274,7 @@ src/legacy/           modules ported from the original dashboard
   fleet.ts              C-295 and C-390 role fits
   geo.ts                boundary data for the map
   zoom.ts               enlarge overlay for diagrams
+tools/pictures/       Blender scripts that make the pictures on the map (only needed to change them; see render.py)
 src/styles/           the game (theatre.css), armory and dialogs (main.css), record and sign-in (career.css), the gun (gunner.css), the cockpit (fighter.css), the trailer (trailer.css)
 supabase/schema.sql   tables, row-level security and functions for online accounts
 .github/workflows/    CI: lint, format check, tests and build on every push, deploy to GitHub Pages

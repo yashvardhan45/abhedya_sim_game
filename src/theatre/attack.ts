@@ -2,6 +2,7 @@
 // the batteries first; the player sees them, then plans the raid. The battle itself is the same as ever (sim.ts).
 import { near, plan } from './bot';
 import {
+  NO_MONEY,
   PRICE,
   SCENARIOS,
   THREAT_TYPES,
@@ -9,6 +10,7 @@ import {
   arsenal,
   costOf,
   drawn,
+  raidsIn,
   type BudgetId,
   type Group,
   type ScenarioId,
@@ -36,7 +38,7 @@ export const PACKS: Partial<Record<ThreatType, { name: string; short: string; co
   },
   jet: { name: 'Strike jets', short: 'JETS', count: 1, about: 'Hit hard, but every radar sees them from far away.' },
   hunter: { name: 'Radar hunters', short: 'HUNTERS', count: 1, about: 'Knock out the radars nearest to the city.' },
-  ballistic: { name: 'Ballistic missiles', short: 'BALLISTIC', count: 1, about: 'Only a missile shield stops them.' },
+  ballistic: { name: 'Ballistic missiles', short: 'BALLISTIC', count: 1, about: 'Only AAD interceptors stop them.' },
 };
 export const RAIDERS = Object.keys(PACKS) as ThreatType[];
 
@@ -51,13 +53,13 @@ export const FOES: Record<BudgetId, { name: string; about: string; bonus: number
 export const HIDDEN_BONUS = 1.25;
 
 /** Which raid first brings a kind of raider here, or null if none does. */
-export function comesIn(scenario: ScenarioId, type: ThreatType, raids = 6): number | null {
+export function comesIn(scenario: ScenarioId, type: ThreatType, raids = raidsIn(scenario)): number | null {
   if (type === 'decoy') return 1;
   for (let raid = 1; raid <= raids; raid++) if (arsenal(scenario, raid)[type]) return raid;
   return null;
 }
 /** How many times what a theatre usually sends the player can send. It is little on purpose: a raid of only one kind
- *  must not be the answer to everything, so what is left of the credits has to go into other raiders. */
+ *  must not be the answer to everything, so what is left of the money has to go into other raiders. */
 const SPARE = 1.5,
   SPARE_HUNTERS = 2.5;
 /** How many of a kind there are for one raid. */
@@ -65,9 +67,9 @@ export function stock(s: State, type: ThreatType): number {
   const pack = PACKS[type]!.count,
     more = SCENARIOS[s.scenario].war?.stock ?? 1,
     has = arsenal(s.scenario, s.raid)[type];
-  if (type === 'decoy') return 4 + 2 * s.raid;
+  if (type === 'decoy') return 4 + 4 * s.raid;
   // few at first, or one salvo would finish a city before the defender can answer
-  if (type === 'ballistic') return Math.min(2 * has, 1 + s.raid);
+  if (type === 'ballistic') return Math.min(2 * has, 2 * s.raid);
   return Math.ceil((has * more * (type === 'hunter' ? SPARE_HUNTERS : SPARE)) / pack) * pack;
 }
 export const booked = (s: State, type: ThreatType): number =>
@@ -82,14 +84,14 @@ export function cantBook(s: State, type: ThreatType): string | null {
     return raid === null ? 'Not used on this front' : `Ready from raid ${raid}`;
   }
   if (booked(s, type) + PACKS[type]!.count > stock(s, type)) return 'All of them are in this raid already';
-  if (s.red.credits < packPrice(type)) return 'Not enough credits';
+  if (s.red.funds < packPrice(type)) return NO_MONEY;
   return null;
 }
 /** Adds one pack to the raid: from a launch site, at a city, in a wave. */
 export function book(s: State, type: ThreatType, axis: string, city: string, wave = 1): boolean {
   const from = SCENARIOS[s.scenario].axes.find((a) => a.id === axis);
   if (cantBook(s, type) || !from || !s.cities.some((c) => c.id === city) || !(wave >= 1 && wave <= WAVES)) return false;
-  s.red!.credits -= packPrice(type);
+  s.red!.funds -= packPrice(type);
   const same = s.plan.find((g) => g.type === type && g.axis.id === axis && g.city === city && g.wave === wave);
   if (same) same.count += PACKS[type]!.count;
   else s.plan.push({ type, count: PACKS[type]!.count, axis: from, city, wave });
@@ -100,7 +102,7 @@ export function book(s: State, type: ThreatType, axis: string, city: string, wav
 export function unbook(s: State, g: Group): void {
   if (!s.red || s.phase !== 'plan' || !s.plan.includes(g)) return;
   g.count -= PACKS[g.type]!.count;
-  s.red.credits += packPrice(g.type);
+  s.red.funds += packPrice(g.type);
   if (g.count <= 0) s.plan = s.plan.filter((x) => x !== g);
 }
 
@@ -133,7 +135,7 @@ export function expected(s: State): Group[] {
       });
     });
 }
-/** The computer spends its credits before the player plans. */
+/** The computer spends its budget before the player plans. */
 export function defend(s: State): void {
   const raid = expected(s);
   plan(s, false, false, raid);
@@ -142,7 +144,7 @@ export function defend(s: State): void {
     ways = [...new Map(raid.map((g) => [g.city, g])).values()];
   for (const type of more.flatMap((t) => [t, t]))
     for (const { axis, city } of ways) {
-      if (s.credits < costOf(s, type)) continue;
+      if (s.funds < costOf(s, type)) continue;
       const c = placeOf(city).pos,
         k = 14 / dist(axis.from, c);
       near(s, type, { x: c.x + (axis.from.x - c.x) * k, y: c.y + (axis.from.y - c.y) * k }, true);

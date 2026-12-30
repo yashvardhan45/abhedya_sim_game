@@ -28,9 +28,9 @@ import { plan, react } from '../src/theatre/bot';
 import { at, dist, placeOf } from '../src/theatre/world';
 
 const delhi = placeOf('delhi').pos;
-const RAIDS = [1, 2, 3, 4, 5, 6];
+const RAIDS = [1, 2, 3];
 /** A game at a later raid, with these modifiers. */
-function later(mods: Mod[], raid = 4, front: (typeof FRONT_IDS)[number] = 'west', seed = 5): State {
+function later(mods: Mod[], raid = 3, front: (typeof FRONT_IDS)[number] = 'west', seed = 5): State {
   const s = newGame(seed, front, 'standard', 5000, { wild: true });
   s.raid = raid;
   forecast(s, mods);
@@ -51,13 +51,13 @@ const playAll = (s: State) => {
 };
 
 describe('which raids change', () => {
-  it('starts plain, brings each modifier once by raid 5, and two at the end', () => {
+  it('starts plain, then brings one modifier, and the other two in the last raid', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const list = RAIDS.map((r) => modsFor(seed, r));
       expect(list[0]).toEqual([]);
       expect(list[1]).toHaveLength(1);
-      expect(list.slice(1, 5).flat().sort()).toEqual(['jamming', 'monsoon', 'twofront']);
-      expect(new Set(list[5]).size).toBe(2);
+      expect(list[2]).toHaveLength(2);
+      expect(list.flat().sort()).toEqual(['jamming', 'monsoon', 'twofront']);
       expect(RAIDS.map((r) => modsFor(seed, r))).toEqual(list);
     }
   });

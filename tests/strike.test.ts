@@ -47,9 +47,9 @@ describe('striking back', () => {
     for (const a of strikeSites(seen)) expect(seen.plan.some((g) => g.axis.id === a.id)).toBe(true);
   });
 
-  it('thins out what comes from there, costs credits, and works once', () => {
+  it('thins out what comes from there, costs money, and works once', () => {
     const s = afterOne();
-    s.credits = 1000;
+    s.funds = 10000;
     const [site] = strikeSites(s),
       fewer = strikeSaves(s, site.id),
       cost = strikeCost(s, site.id),
@@ -58,7 +58,7 @@ describe('striking back', () => {
     expect(strike(s, 'nowhere')).toBe(false);
     expect(strike(s, site.id)).toBe(true);
     expect(total(s)).toBe(before - fewer);
-    expect(s.credits).toBe(1000 - cost);
+    expect(s.funds).toBe(10000 - cost);
     expect(strikeSites(s)).toEqual([]);
     expect(strike(s, site.id)).toBe(false);
     // the same after a reload, which works the plan out again
@@ -73,7 +73,7 @@ describe('striking back', () => {
   it('cannot be paid for with money that is not there', () => {
     const s = afterOne(),
       [site] = strikeSites(s);
-    s.credits = strikeCost(s, site.id) - 1;
+    s.funds = strikeCost(s, site.id) - 1;
     expect(strike(s, site.id)).toBe(false);
     expect(s.struck).toBeNull();
   });

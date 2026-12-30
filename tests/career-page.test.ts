@@ -1,7 +1,7 @@
 // My Record and the chip on the main menu: history rows, filters, paging, "play again", the bests,
 // renaming, clearing the device, and the sign-in screen of a build without online accounts.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addGunnerRun, clearGuest, initCareer, runs, saveRun, setName, summary } from '../src/core/career';
+import { RANKS, addGunnerRun, clearGuest, initCareer, runs, saveRun, setName, summary } from '../src/core/career';
 import { cloudState, initCloud } from '../src/core/cloud';
 import { initAccount } from '../src/game/account';
 import { initCareerPage, linkFor, numbers, when } from '../src/game/career-page';
@@ -26,7 +26,7 @@ beforeAll(async () => {
 beforeEach(() => {
   asked = [];
   clearGuest();
-  setName('Commander');
+  setName('');
   openSheet('career');
 });
 
@@ -52,12 +52,29 @@ describe('my record', () => {
     expect(sheetOpen()).toBeNull();
   });
 
+  it('shows one rank, and every rank with what it takes', () => {
+    // nobody was ever asked for the name "Commander", which is also a rank
+    expect(setName('Commander')).toBe(summary().name);
+    expect(summary().named).toBe(false);
+    expect($('#acct-name').textContent).toBe('RECRUIT');
+    addGame();
+    const { xp } = summary(),
+      list = [...document.querySelectorAll('#car-ranks .car-ranks li')];
+    expect(list.map((li) => li.querySelector('b')!.textContent)).toEqual(RANKS.map((r) => r.name));
+    for (const [i, r] of RANKS.entries())
+      if (r.xp > xp) expect(list[i].textContent.replace(/,/g, '')).toContain(`${r.xp - xp} XP to go`);
+    expect(document.querySelectorAll('#car-ranks [aria-current="step"]')).toHaveLength(1);
+    expect($('.car-ways').textContent).toContain('Win a mission or a defence');
+    setName('Asha');
+    expect($('#acct-name').textContent).toBe(`Asha · ${summary().rank.name}`);
+  });
+
   it('a finished game lands in the history, the chart, the bests and the chip', () => {
     addGame();
     addGame({ front: 'm1', frontName: 'First light', budgetName: '2 of 3 stars', stars: 2, shield: 96 });
     expect(rows()).toHaveLength(2);
     expect(rows()[0].textContent).toMatch(/CAMPAIGNFirst light.*2 of 3 stars/s);
-    expect(rows()[1].textContent).toMatch(/FREE PLAYWestern front.*Shield 93%.*\+\d+ XP/s);
+    expect(rows()[1].textContent).toMatch(/DEFENCEWestern front.*Shield 93%.*\+\d+ XP/s);
     expect($('[data-setup="west|standard"]').textContent).toBe('93%');
     expect($('.car-stars').textContent).toContain('First light★★☆');
     expect(document.querySelectorAll('#car-chart-box svg circle')).toHaveLength(2);
@@ -140,7 +157,7 @@ describe('my record', () => {
     input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((r) => setTimeout(r, 0));
     expect(summary().name).toBe('Night Owl');
-    expect($('#acct-name').textContent).toBe('Night Owl');
+    expect($('#acct-name').textContent).toBe('Night Owl · RECRUIT');
     expect($('#car-profile .car-name b').textContent).toBe('Night Owl');
   });
 

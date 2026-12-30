@@ -12,7 +12,7 @@ export interface TutorialStep {
   unit?: UnitType;
   spot?: Pt | ((s: State) => Pt | null);
   /** light up the fighters button or the start button */
-  button?: 'cap' | 'go' | 'rule' | 'strike' | 'take' | 'route' | 'force' | 'wave' | 'scout';
+  button?: 'cap' | 'go' | 'rule' | 'strike' | 'take' | 'route' | 'force' | 'wave' | 'scout' | 'mend';
   /** wait for this before showing the step */
   when?: (s: State) => boolean;
   /** the step is over; without it, the player presses GOT IT */
@@ -50,6 +50,14 @@ const say = (id: string, raid: number, text: string, extra: Partial<TutorialStep
   text,
   ...extra,
 });
+/** Is there a city that can be repaired? One that is gone cannot. */
+const hurt = (s: State) => s.cities.some((c) => c.hp > 0 && c.hp < 100);
+const mendStep = (id: string, raid: number): TutorialStep =>
+  say(id, raid, 'A city is damaged, and it does not mend by itself. Tap it to repair it, or press REPAIR ALL.', {
+    button: 'mend',
+    when: hurt,
+    done: (s) => !hurt(s),
+  });
 /** The threat closest to its target, and how far it still has to fly. */
 const leader = (s: State) =>
   s.threats.filter((t) => t.delay <= 0).sort((a, b) => a.length - a.gone - (b.length - b.gone))[0];
@@ -63,9 +71,9 @@ export const MISSIONS: readonly Mission[] = [
       'is testing the border with cheap drones. You have a handful of units and an hour to place them. ' +
       'Your controller, call sign Lotus, will talk you through it.',
     won:
-      'The last drone falls in the scrub west of Delhi. Lotus: “They were not trying to win, Commander. They were ' +
+      'The last drone falls in the scrub west of Delhi. Lotus: “They were not trying to win. They were ' +
       'counting our radars. Next time they will come where we are not looking.”',
-    lost: 'Every city that is named in the intel needs a radar and guns of its own. Jets need medium missiles.',
+    lost: 'Every city that is named in the intel needs a radar and guns of its own. Jets need Akash missiles.',
     goal: 'Let nothing through in the last raid',
     met: (s) => s.leaksThisRaid === 0,
     steps: [
@@ -80,7 +88,7 @@ export const MISSIONS: readonly Mission[] = [
         'radar',
         1,
         at(75.9, 28.8),
-        'Guns cannot hit what nobody sees. Buy a RADAR and put it on the marker, west of Delhi. The green area is where it sees drones.',
+        'Guns cannot hit what nobody sees. Pick the ROHINI radar and put it on the marker, west of Delhi. The green area is where it sees drones.',
       ),
       build(
         'guns',
@@ -88,15 +96,20 @@ export const MISSIONS: readonly Mission[] = [
         'short',
         1,
         at(76.5, 28.4),
-        'Now GUNS, on the marker. They reach only a short way, so stand them close to the city, in the path of the arrow.',
+        'Now ZU-23 guns, on the marker. They reach only a short way, so stand them close to the city, in the path of the arrow.',
       ),
-      say('go', 1, 'That will do for a first raid. Keep some credits for later and START RAID.', {
+      say('go', 1, 'That will do for a first raid. Keep some of the budget for later and START RAID.', {
         button: 'go',
         done: () => false,
       }),
-      say('watch', 1, 'Hollow red squares are drones nobody sees yet. They fill in once your radar finds them.', {
-        phase: 'raid',
-      }),
+      say(
+        'watch',
+        1,
+        'Raiders that are only a faint outline are ones nobody sees yet. They fill in once your radar finds them.',
+        {
+          phase: 'raid',
+        },
+      ),
       say(
         'gun',
         1,
@@ -106,25 +119,27 @@ export const MISSIONS: readonly Mission[] = [
       say(
         'income',
         2,
-        'Well held. Credits arrive after each raid, and more if nothing gets through. This time they go for two cities.',
+        'Well held. A new grant arrives after each raid, 15% more if nothing gets through. This time they go for two cities.',
       ),
+      mendStep('mend', 2),
       build(
         'radar2',
         2,
         'radar',
         2,
         at(71.7, 23.4),
-        'Ahmedabad is blind. Give it a RADAR of its own on the western side.',
+        'Ahmedabad is blind. Give it a ROHINI of its own on the western side.',
       ),
-      build('guns2', 2, 'short', 2, at(72, 23.2), 'And GUNS beside it for the drones.'),
+      build('guns2', 2, 'short', 2, at(72, 23.2), 'And ZU-23 guns beside it for the drones.'),
       build(
         'medium',
         2,
         'medium',
         1,
         at(76.7, 29),
-        'Two jets are heading for Delhi and guns cannot touch them. MEDIUM missiles can.',
+        'Two jets are heading for Delhi and guns cannot touch them. AKASH missiles can.',
       ),
+      mendStep('mend3', 3),
       say('last', 3, 'Last raid: more of everything, at both cities. Look at the arrows, then spend what you have.'),
       say(
         'undo',
@@ -137,12 +152,12 @@ export const MISSIONS: readonly Mission[] = [
     id: 'm2',
     briefing:
       'Lotus was right. Cruise missiles are coming in from the sea, low enough to hide behind the Western Ghats. ' +
-      'By the time a radar in Bengaluru sees them, it is too late. New here: long-range missiles, a radar aircraft, ' +
-      'and a pair of fighters on call.',
+      'By the time a radar in Bengaluru sees them, it is too late. New here: the S-400, the Netra radar ' +
+      'aircraft, and a pair of fighters on call.',
     won:
       'Wreckage smokes on the slopes of the Ghats, on the seaward side. Lotus: “They flew into our eyes. But we ' +
-      'have a picture from the north, Commander. Big launchers, on the move. That is not a test.”',
-    lost: 'Cruise missiles take the way you watch least. One radar aircraft sees low flyers on both sides of the hills.',
+      'have a picture from the north. Big launchers, on the move. That is not a test.”',
+    lost: 'Cruise missiles take the way you watch least. One Netra sees low flyers on both sides of the hills.',
     goal: 'Let at most 4 through in the whole mission',
     met: (s) => s.passed <= 4,
     steps: [
@@ -157,7 +172,7 @@ export const MISSIONS: readonly Mission[] = [
         'radar',
         1,
         at(75.6, 12.35),
-        'So put the RADAR on top of the ridge. From up there it sees both sides, and 50% farther.',
+        'So put a ROHINI radar on top of the ridge. From up there it sees both sides, and 50% farther.',
       ),
       build(
         'medium',
@@ -165,12 +180,17 @@ export const MISSIONS: readonly Mission[] = [
         'medium',
         1,
         at(76.9, 12.75),
-        'MEDIUM missiles near Bengaluru can now fire at anything that radar sees: all your units share one picture.',
+        'AKASH missiles near Bengaluru can now fire at anything that radar sees: all your units share one picture.',
       ),
-      say('fighters', 1, 'Your fighters are ready. START RAID, and I will tell you when to send them.', {
-        button: 'go',
-        done: () => false,
-      }),
+      say(
+        'fighters',
+        1,
+        'Your fighters are ready. They fly for free, but jets shoot back, and one that is lost costs ₹1,100 cr. START RAID, and I will tell you when to send them.',
+        {
+          button: 'go',
+          done: () => false,
+        },
+      ),
       say(
         'cap',
         1,
@@ -199,7 +219,7 @@ export const MISSIONS: readonly Mission[] = [
       say(
         'aew',
         2,
-        'A radar aircraft (AEW) looks down over every ridge. It costs three radars, but between Hyderabad and Chennai it covers both.',
+        'The NETRA radar aircraft looks down over every ridge. It costs as much as three radars, but between Hyderabad and Chennai it covers both.',
         { unit: 'aew', spot: at(79, 15.4), done: (s) => count(s, 'aew') > 0 || count(s, 'radar') > 2 },
       ),
       say(
@@ -208,17 +228,12 @@ export const MISSIONS: readonly Mission[] = [
         'Your sensors traced where that raid was launched. STRIKE BACK at one of the marked sites, and a third fewer will come from there next time.',
         { button: 'strike', when: (s) => strikeSites(s).length > 0, done: (s) => s.struck !== null },
       ),
-      say(
-        'long',
-        3,
-        'Jets in numbers. LONG-range missiles reach them well before the city, but carry only 14 rounds.',
-        {
-          unit: 'long',
-        },
-      ),
+      say('long', 3, 'Jets in numbers. The S-400 reaches them well before the city, but carries only 14 rounds.', {
+        unit: 'long',
+      }),
       say(
         'guard',
-        4,
+        3,
         'Last raid, from every side. Check each city in the intel: is it seen low, and does something in reach shoot?',
       ),
     ],
@@ -228,18 +243,18 @@ export const MISSIONS: readonly Mission[] = [
     briefing:
       'The launchers are in place. The enemy has stopped hiding: ballistic missiles for the cities, hunters for your ' +
       'radars, and everything else behind them. The whole country is yours to defend, and you cannot be strong ' +
-      'everywhere. The missile shield has been released to you.',
+      'everywhere. The AAD interceptors, still in testing, have been released to you.',
     won:
       'The sky over seven cities goes quiet, and stays quiet. By noon the launch sites are empty. Lotus: “Nothing ' +
-      'left on my screen, Commander. They have a word for this shield now. Abhedya. It cannot be broken.”',
-    lost: 'A shield in the wrong city stops nothing: follow the intel each raid. Guard radars, and repair what is knocked out.',
+      'left on my screen. They have a word for this shield now. Abhedya. It cannot be broken.”',
+    lost: 'An interceptor at the wrong city stops nothing: follow the intel each raid. Guard radars, and repair what is knocked out.',
     goal: 'End with every unit working',
     met: (s) => s.units.length > 0 && s.units.every((u) => !u.out),
     steps: [
       say(
         'bmd',
         1,
-        'Ballistic missiles, straight at Delhi. Only the missile shield (BMD) stops them. It finds its own targets, so it needs no radar.',
+        'Ballistic missiles, straight at Delhi. Only AAD interceptors stop them. They find their own targets, so they need no radar.',
         { unit: 'bmd', spot: at(77, 28.2), done: (s) => count(s, 'bmd') > 0 },
       ),
       say(
@@ -250,21 +265,20 @@ export const MISSIONS: readonly Mission[] = [
       say(
         'hunters',
         2,
-        'Radar hunters. They ignore cities and dive on radars. Keep MEDIUM missiles near each one, or a second radar in reserve.',
+        'Radar hunters. They ignore cities and dive on radars. Each one lost takes half its price off your budget. Keep AKASH missiles near it, or a second radar in reserve.',
       ),
-      say('repair', 2, 'A unit was knocked out. Tap it to repair it for 40% of its price.', {
+      say('repair', 2, 'A unit was knocked out. Tap it to repair it for 40% of its price, or press REPAIR ALL.', {
         when: (s) => s.units.some((u) => u.out),
         done: (s) => s.units.every((u) => !u.out),
       }),
       say('sell', 3, 'A battery in a quiet corner is worth half its price. Sometimes that is the better use of it.'),
-      say('final', 5, 'This is all they have left. Hold this one, Commander, and it is over.'),
+      say('final', 3, 'This is all they have left. Hold this one, and it is over.'),
     ],
   },
 ];
-// a repair can be needed before any later raid too
+// a repair can be needed before the last raid too
 const m3 = MISSIONS[2].steps as TutorialStep[];
-const fix = m3.find((x) => x.id === 'repair')!;
-for (const raid of [3, 4, 5]) m3.push({ ...fix, id: `repair${raid}`, raid });
+m3.push({ ...m3.find((x) => x.id === 'repair')!, id: 'repair3', raid: 3 });
 
 export const missionOf = (id: string): Mission | undefined => MISSIONS.find((m) => m.id === id);
 
@@ -279,7 +293,7 @@ export const FOG_STEPS: readonly TutorialStep[] = [
   say(
     'unknown',
     1,
-    'A track, but of what? L is low, H is high. The ring fills while your sensors identify it. Until then your batteries may spend long-range missiles on a cheap drone, or on a decoy.',
+    'A track, but of what? L is low, H is high. The ring fills while your sensors identify it. Until then your batteries may spend S-400 missiles on a cheap drone, or on a decoy.',
     {
       phase: 'raid',
       hold: true,
@@ -296,7 +310,7 @@ export const FOG_STEPS: readonly TutorialStep[] = [
   say(
     'eyes',
     2,
-    'Two radars on the same track identify it faster than one. A radar aircraft needs half the time, and fighters know at a glance.',
+    'Two radars on the same track identify it faster than one. A Netra needs half the time, and fighters know at a glance.',
   ),
 ];
 
@@ -333,7 +347,7 @@ export const RED_STEPS: readonly TutorialStep[] = [
   say(
     'red-learns',
     2,
-    'The defender has spent its money, first of all where you hit it. NEW marks what was added. Hit the same city again, or go where it is thin now?',
+    'The defender has spent its budget, first of all where you hit it. NEW marks what was added. Hit the same city again, or go where it is thin now?',
   ),
 ];
 
@@ -374,7 +388,7 @@ export const spotOf = (x: TutorialStep, s: State): Pt | null =>
 
 // ---------- stars ----------
 export const GOOD_SHIELD = 85;
-export const STAR_CREDITS = 30;
+export const STAR_FUNDS = 300;
 /** What each star is for, and whether it was earned. */
 export function starList(m: Mission, s: State): { text: string; got: boolean }[] {
   return [
@@ -391,12 +405,12 @@ export const unlocked = (stars: Stars, id: MissionId): boolean => {
   const i = MISSIONS.findIndex((m) => m.id === id);
   return i === 0 || (stars[MISSIONS[i - 1].id] ?? 0) > 0;
 };
-/** Extra starting credits: every star from the missions before this one. */
+/** Extra money at the start: every star from the missions before this one. */
 export const starBonus = (stars: Stars, id: MissionId): number =>
   MISSIONS.slice(
     0,
     MISSIONS.findIndex((m) => m.id === id),
-  ).reduce((n, m) => n + (stars[m.id] ?? 0), 0) * STAR_CREDITS;
+  ).reduce((n, m) => n + (stars[m.id] ?? 0), 0) * STAR_FUNDS;
 
 export const missionName = (id: MissionId): string => SCENARIOS[id].name;
 /** For tests: every fixed marker must be a place where the unit can stand. */

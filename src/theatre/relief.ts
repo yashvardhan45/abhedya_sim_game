@@ -1,6 +1,7 @@
-// The country from above: a small WebGL shader paints hills, desert, farmland, snow and sea in the style of a
-// satellite picture. Nothing is downloaded; colours and heights follow the ridges of world.ts and some noise.
+// The country as a table model seen from the south: a small WebGL shader paints mountains that stand up, desert,
+// farmland, snow and sea. Nothing is downloaded; colours and heights follow the ridges of world.ts and some noise.
 // It is only a backdrop: where units may stand and what hides what is decided by the rules.
+import { FIELD, FLAT, HIGH, RISE, setField } from './tilt';
 import { PLACES, RIDGES, at } from './world';
 
 export type Light = 'day' | 'dusk' | 'night';
@@ -23,13 +24,17 @@ precision highp float;
 out vec4 colour;
 uniform ivec3 many;  // how many ridges, cities, and layers of noise
 uniform vec4 cam;    // map units per pixel, left, top, height in pixels
-uniform float sea;   // 1 paints the sea, 0 the land
+uniform float bake;  // 1 writes the heights into a picture, 0 paints the map
+uniform int steps;   // how finely a line of sight is followed over the mountains
 uniform float night; // 0 day, 0.5 dusk, 1 night
 uniform vec4 edge[${EDGES.length}];
 uniform vec3 city[${PLACES.length}];
 uniform float tall[${EDGES.length}];
-uniform sampler2D coast;
-uniform vec4 box;    // where the coast picture lies on the map: left, top, width, height
+uniform sampler2D coast; // red: our own country, blue: the others, green: how near land is
+uniform vec4 box;    // where the coast picture lies on the map: left, top, side, map units in one of its pixels
+uniform sampler2D field; // the heights
+uniform vec3 area;   // where they lie on the map: left, top, side
+const float FLAT = ${FLAT.toFixed(6)}, RISE = ${RISE.toFixed(6)}, HIGH = ${HIGH.toFixed(1)};
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -70,17 +75,44 @@ vec2 hills(vec2 p) {
 float height(vec2 p, vec2 m) {
   return m.x * crests(p * 0.075) * 1.5 + 0.1 * fbm(p * 0.06) + 0.05 * crests(p * 0.16);
 }
+float ground(vec2 p) { return texture(field, (p - area.xy) / area.z).r * HIGH; }
+// what is seen this far down the picture: the first ground on the line of sight, which comes down from the south
+vec2 seen(float x, float down) {
+  float was = 0.0, each = HIGH / float(steps);
+  for (int i = 0; i < steps; i++) {
+    float z = HIGH - each * float(i);
+    vec2 p = vec2(x, (down + z * RISE) / FLAT);
+    float over = z - ground(p);
+    if (over <= 0.0) {
+      z += each * (i > 0 ? 1.0 - was / (was - over) : 0.0);
+      return vec2(x, (down + z * RISE) / FLAT);
+    }
+    was = over;
+  }
+  return vec2(x, down / FLAT);
+}
 void main() {
-  vec2 px = vec2(gl_FragCoord.x, cam.w - gl_FragCoord.y), p = cam.yz + px * cam.x;
-  vec3 c;
-  if (sea > 0.5) {
-    float shelf = texture(coast, (p - box.xy) / box.zw).r;
-    c = mix(vec3(0.012, 0.045, 0.1), vec3(0.03, 0.15, 0.22), smoothstep(0.0, 0.5, shelf));
-    c = mix(c, vec3(0.08, 0.27, 0.31), smoothstep(0.32, 0.62, shelf) * 0.7);
-    c *= 0.86 + 0.28 * fbm(p * 0.045 + 9.0) + 0.05 * noise(p * vec2(0.5, 1.6));
+  if (bake > 0.5) {
+    vec2 at = gl_FragCoord.xy / cam.w, q = area.xy + at * area.z;
+    float rim = smoothstep(0.0, 0.03, min(min(at.x, at.y), min(1.0 - at.x, 1.0 - at.y))), big = hills(q).x;
+    colour = vec4(clamp(big * (0.22 + 0.9 * crests(q * 0.075)) * smoothstep(0.02, 0.16, big) * rim, 0.0, 1.0));
+    return;
+  }
+  vec2 px = vec2(gl_FragCoord.x, cam.w - gl_FragCoord.y), p = seen(cam.y + px.x * cam.x, cam.z + px.y * cam.x);
+  vec3 c, land = texture(coast, (p - box.xy) / box.z).rgb;
+  float soft = clamp(0.45 * cam.x / box.w, 0.012, 0.5), own = smoothstep(0.5 - soft, 0.5 + soft, land.r), solid = smoothstep(0.5 - soft, 0.5 + soft, max(land.r, land.b));
+  vec3 water = vec3(0.0);
+  if (solid < 0.999) {
+    float shelf = land.g, wave = fbm(p * vec2(0.5, 1.3) + 3.0);
+    c = mix(vec3(0.015, 0.075, 0.15), vec3(0.035, 0.19, 0.27), smoothstep(0.0, 0.5, shelf));
+    c = mix(c, vec3(0.1, 0.36, 0.38), smoothstep(0.3, 0.62, shelf) * 0.75);
+    c *= 0.8 + 0.28 * fbm(p * 0.045 + 9.0) + 0.24 * wave;
+    c += vec3(0.5, 0.6, 0.6) * smoothstep(0.47, 0.6, shelf) * smoothstep(0.52, 0.66, wave) * 0.35;
     c = mix(c, c * vec3(0.9, 0.62, 0.7) + vec3(0.02, 0.008, 0.012), smoothstep(0.1, 0.5, night) * (1.0 - smoothstep(0.5, 1.0, night)));
-    c *= mix(1.0, 0.42, smoothstep(0.5, 1.0, night));
-  } else {
+    c *= mix(1.0, 0.36, smoothstep(0.5, 1.0, night));
+    water = c;
+  }
+  if (solid > 0.001) {
     vec2 m = hills(p);
     float e = max(0.45, cam.x), h = height(p, m);
     vec2 slope = vec2(height(p + vec2(e, 0.0), m) - h, height(p + vec2(0.0, e), m) - h) / e;
@@ -105,8 +137,8 @@ void main() {
     c = mix(c, mix(vec3(0.13, 0.17, 0.08), vec3(0.3, 0.25, 0.18), smoothstep(0.45, 0.9, h)), smoothstep(0.12, 0.4, m.x) * 0.85);
     float snow = smoothstep(0.66, 0.95, h + m.y * 0.24) * smoothstep(0.3, 0.6, m.y);
     c = mix(c, vec3(0.78, 0.83, 0.9), snow);
-    // the light comes from the north-west, as on every relief map; the wrap keeps shadows open
-    float sun = clamp(0.72 + dot(slope, vec2(-1.0, -1.0)) * -3.6 * (1.0 + m.x), 0.2, 1.75);
+    // the light comes from the west and a little from the south, as on the pictures of the units
+    float sun = clamp(0.78 + dot(slope, vec2(1.25, -0.45)) * 3.4 * (1.0 + m.x), 0.22, 1.7);
     c *= sun;
     float dusk = smoothstep(0.1, 0.5, night) * (1.0 - smoothstep(0.5, 1.0, night)), dark = smoothstep(0.5, 1.0, night);
     c = mix(c, c * vec3(1.3, 0.92, 0.74), dusk);
@@ -121,30 +153,32 @@ void main() {
     vec2 t = fract(p * 0.55) - 0.5;
     lights = lights * (0.45 + 0.9 * fbm(p * 1.4)) + town * smoothstep(0.42, 0.0, length(t)) * 0.75;
     c += vec3(1.0, 0.72, 0.36) * lights * (dark + 0.25 * dusk);
+    // the neighbours step back, and a light line runs along the border of our own country
+    float other = dot(c, vec3(0.3, 0.55, 0.15));
+    c = mix(mix(c, vec3(other), 0.5) * 0.55, c, own);
+    float rim = clamp(1.0 - abs(land.r - 0.5) / clamp(soft * 2.6, 0.05, 0.5), 0.0, 1.0);
+    c = mix(c, mix(vec3(0.95, 0.88, 0.66), vec3(0.45, 0.8, 1.0), dark), rim * 0.6);
+    c = mix(water, c, solid);
   }
-  colour = vec4(c * 0.92, 1.0);
+  // the coast lines are known only so far out: the edge of the table lies in the dark
+  vec2 off = max(box.xy + 14.0 - p, p - box.xy - box.z + 14.0);
+  colour = vec4(mix(vec3(0.012, 0.028, 0.06), c, 1.0 - smoothstep(-70.0, 0.0, max(off.x, off.y))), 1.0);
 }`;
 
 export interface Relief {
   /** false while the graphics card is still preparing; until then nothing can be painted. */
   ready(): boolean;
-  /** Paints the visible part of the map; the picture stays until the next call. */
-  paint(
-    what: 'land' | 'sea',
-    w: number,
-    h: number,
-    cam: { k: number; x: number; y: number },
-    light: Light,
-  ): HTMLCanvasElement;
+  /** Paints the visible part of the map, w × h pixels; the picture stays until the next call. */
+  paint(w: number, h: number, cam: { k: number; x: number; y: number }, light: Light): HTMLCanvasElement;
 }
 
 /**
- * null where there is no WebGL 2: the map is then painted flat. `outline` fills the land into a picture.
+ * null where there is no WebGL 2: the map is then painted flat. `outline` fills our country, or the others.
  * A phone may take the graphics card away from a page in the background: `gone` says so, and `back` that a new
  * relief can be made.
  */
 export function createRelief(
-  outline: (g: CanvasRenderingContext2D) => void,
+  outline: (g: CanvasRenderingContext2D, own: boolean) => void,
   gone: () => void,
   back: () => void,
 ): Relief | null {
@@ -164,6 +198,7 @@ export function createRelief(
   gl.linkProgram(program);
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault(); // or it would never be given back
+    setField(null);
     gone();
   });
   canvas.addEventListener('webglcontextrestored', back);
@@ -195,7 +230,7 @@ function painter(
   canvas: HTMLCanvasElement,
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
-  outline: (g: CanvasRenderingContext2D) => void,
+  outline: (g: CanvasRenderingContext2D, own: boolean) => void,
 ): Relief['paint'] {
   gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -217,36 +252,76 @@ function painter(
     PLACES.flatMap((c) => [c.pos.x, c.pos.y, c.value]),
   );
 
-  // the land, blurred: how shallow the sea is near it
+  // the countries, each in a colour of its own, and the land blurred: how shallow the sea is near it
   const box = { x: -300, y: -250, s: 1200 },
-    size = 512,
-    pic = document.createElement('canvas');
+    size = 2048,
+    pic = document.createElement('canvas'),
+    blur = document.createElement('canvas');
   pic.width = pic.height = size;
-  const g = pic.getContext('2d')!;
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, size, size);
-  g.filter = 'blur(7px)';
-  g.setTransform(size / box.s, 0, 0, size / box.s, (-box.x * size) / box.s, (-box.y * size) / box.s);
-  g.fillStyle = '#fff';
-  outline(g);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  blur.width = blur.height = 512;
+  for (const [c, n] of [
+    [blur, 512],
+    [pic, size],
+  ] as const) {
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, n, n);
+    g.globalCompositeOperation = 'lighter';
+    if (c === blur) g.filter = 'blur(7px)';
+    else g.drawImage(blur, 0, 0, n, n);
+    g.setTransform(n / box.s, 0, 0, n / box.s, (-box.x * n) / box.s, (-box.y * n) / box.s);
+    for (const own of [true, false]) {
+      g.fillStyle = c === blur ? '#0f0' : own ? '#f00' : '#00f';
+      outline(g, own);
+    }
+  }
+  const texture = (unit: number) => {
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  texture(0);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.uniform4f(at4('box'), box.x, box.y, box.s, box.s);
+  gl.uniform1i(at4('coast'), 0);
+  gl.uniform4f(at4('box'), box.x, box.y, box.s, box.s / size);
+  gl.uniform3f(at4('area'), FIELD.x, FIELD.y, FIELD.s);
   const cam = at4('cam'),
-    sea = at4('sea'),
+    bake = at4('bake'),
     night = at4('night');
 
-  return (what, w, h, c, light) => {
+  // the heights are worked out once, for the shader and for everything that stands on the ground
+  const { n } = FIELD,
+    heights = texture(1),
+    frame = gl.createFramebuffer(),
+    pixels = new Uint8Array(n * n * 4);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindTexture(gl.TEXTURE_2D, null); // a picture cannot be painted from itself
+  gl.uniform1i(at4('field'), 1);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, heights, 0);
+  gl.viewport(0, 0, n, n);
+  gl.uniform4f(cam, 1, 0, 0, n);
+  gl.uniform1f(bake, 1);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, heights);
+  gl.uniform1f(bake, 0);
+  setField(Uint8Array.from({ length: n * n }, (_, i) => pixels[i * 4]));
+
+  const steps = at4('steps');
+  gl.uniform1i(steps, 26);
+  return (w, h, c, light) => {
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
-      gl.viewport(0, 0, w, h);
     }
+    gl.viewport(0, 0, w, h);
     gl.uniform4f(cam, 1 / c.k, -c.x / c.k, -c.y / c.k, h);
-    gl.uniform1f(sea, what === 'sea' ? 1 : 0);
     gl.uniform1f(night, { day: 0, dusk: 0.5, night: 1 }[light]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return canvas;

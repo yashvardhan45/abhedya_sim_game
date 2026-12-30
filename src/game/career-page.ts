@@ -3,9 +3,11 @@ import type { Grade } from '../core/records';
 import {
   NO_FILTER,
   RANKS,
+  attackXp,
   bestPoints,
   bestShield,
   filterRuns,
+  gunnerXp,
   missionStars,
   onCareer,
   bestAttack,
@@ -13,12 +15,14 @@ import {
   partOf,
   runs,
   summary,
+  theatreXp,
   type Part,
   type Run,
   type RunFilter,
 } from '../core/career';
 import { cloudState, onCloud, syncNow } from '../core/cloud';
 import { MISSIONS } from '../theatre/campaign';
+import { POINT_XP } from '../theatre/research';
 import { BUDGETS, FRONT_IDS, SCENARIOS, type BudgetId } from '../theatre/sim';
 import { GRADE_C, emblem, gradeChart } from './chart';
 import { askClear, askDelete, askSignOut, openSignIn, rename } from './account';
@@ -29,8 +33,8 @@ const PAGE = 20;
 const CHART_RUNS = 40;
 const PART: Record<Part, string> = {
   campaign: 'CAMPAIGN',
-  free: 'FREE PLAY',
-  attack: 'ATTACK MODE',
+  free: 'DEFENCE',
+  attack: 'ATTACK',
   range: 'GUN RANGE',
   old: 'OLD SALVO',
 };
@@ -130,13 +134,9 @@ function profileHtml(): string {
     r.next === null ? 'Top rank reached' : `${fmt(s.xp - r.min)} / ${fmt(r.next - r.min)} XP to ${r.nextName}`;
   const name = editing
     ? `<form class="car-rename" data-form="rename"><label class="sr-only" for="car-name">Display name</label>
-        <input id="car-name" class="sel" maxlength="24" value="${esc(s.name)}" autocomplete="nickname" spellcheck="false">
+        <input id="car-name" class="sel" maxlength="24" value="${s.named ? esc(s.name) : ''}" autocomplete="nickname" spellcheck="false">
         <button class="btn" type="submit">SAVE</button><button class="btn" type="button" data-cmd="rename-cancel">CANCEL</button></form>`
-    : `<div class="car-name"><b>${esc(s.name)}</b><button class="car-link" type="button" data-cmd="rename" aria-label="Change your display name">✎ RENAME</button></div>`;
-  const ladder = RANKS.map(
-    (k, i) =>
-      `<li class="${i < r.i ? 'past' : i === r.i ? 'on' : ''}" title="${esc(k.name)} · ${fmt(k.xp)} XP">${emblem(i, 22)}</li>`,
-  ).join('');
+    : `<div class="car-name">${s.named ? `<b>${esc(s.name)}</b>` : ''}<button class="car-link" type="button" data-cmd="rename" aria-label="Change your display name">✎ ${s.named ? 'RENAME' : 'ADD YOUR NAME'}</button></div>`;
 
   let acct: string;
   if (s.guest) {
@@ -175,16 +175,53 @@ function profileHtml(): string {
         <div class="car-xptxt">${toNext} · <b>${fmt(s.xp)} XP</b></div>
       </div>
     </div>
-    <ol class="car-ladder" aria-label="Ranks">${ladder}</ol>
     <dl class="car-stats">
       <div><dt>BATTLES</dt><dd>${fmt(s.battles)}</dd></div>
       <div><dt>CAMPAIGN</dt><dd>${fmt(s.missions)}</dd></div>
-      <div><dt>FREE PLAY</dt><dd>${fmt(s.free)}</dd></div>
-      <div><dt>ATTACK MODE</dt><dd>${fmt(s.attack)}</dd></div>
+      <div><dt>DEFENCE</dt><dd>${fmt(s.free)}</dd></div>
+      <div><dt>ATTACK</dt><dd>${fmt(s.attack)}</dd></div>
       <div><dt>GUN RANGE</dt><dd>${fmt(s.range)}</dd></div>
     </dl>
     <div class="car-acct">${acct}</div>
     ${danger ? `<div class="car-dz">${danger}</div>` : ''}`;
+}
+
+// ---------- ranks ----------
+/** Every rank, what it takes to get there, and where the XP comes from. */
+function ranksHtml(): string {
+  const { xp, rank } = summary(),
+    game = theatreXp({ won: true, cleared: 3, shield: 90, bonus: 1 });
+  const ranks = RANKS.map((k, i) => {
+    const left = k.xp - xp,
+      games = Math.ceil(left / game),
+      state =
+        i < rank.i
+          ? 'Reached'
+          : i === rank.i
+            ? 'You are here'
+            : `${fmt(left)} XP to go<br>about ${plural(games, 'won game')}`;
+    return `<li class="${i < rank.i ? 'past' : i === rank.i ? 'on' : ''}"${i === rank.i ? ' aria-current="step"' : ''}>${emblem(i, 38)}
+      <b>${esc(k.name)}</b><span>${k.xp ? `${fmt(k.xp)} XP` : 'Where everyone starts'}</span><small>${state}</small></li>`;
+  }).join('');
+  const ways: [string, string][] = [
+    [
+      'Win a mission or a defence',
+      `${theatreXp({ won: true, cleared: 3, shield: 80, bonus: 1 })} to ${theatreXp({ won: true, cleared: 3, shield: 100, bonus: 1 })} XP, more with more shield left`,
+    ],
+    ['Lose one', `${theatreXp({ won: false, cleared: 0, shield: 0, bonus: 1 })} XP, and 16 for each raid you held`],
+    [
+      'Break a shield as the attacker',
+      `${attackXp({ won: true, raid: 3, shield: 49, bonus: 1 })} to ${attackXp({ won: true, raid: 2, shield: 30, bonus: 1 })} XP, more if you need fewer raids`,
+    ],
+    ['Make it harder', 'A thin budget, fog of war, changing raids, a strong or hidden shield: each multiplies the XP'],
+    ['Train on the gun range', `up to ${gunnerXp({ cleared: 5, won: true, accuracy: 1, bonus: 1 })} XP for five waves`],
+  ];
+  return `<div class="car-kicker">RANKS</div>
+    <h3 class="car-h">${rank.next === null ? 'You hold the highest rank' : `${fmt(rank.next - xp)} XP to ${esc(rank.nextName)}`}</h3>
+    <div class="car-xpbar" role="progressbar" aria-label="Progress to the next rank" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(rank.progress * 100)}"><i style="width:${(rank.progress * 100).toFixed(1)}%"></i></div>
+    <ol class="car-ranks">${ranks}</ol>
+    <details class="car-ways"${xp ? '' : ' open'}><summary>HOW TO EARN XP</summary><dl>${ways.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
+    <p>Every ${POINT_XP} XP also bring one research point, to spend under Armory &amp; Research.</p></details>`;
 }
 
 // ---------- bests ----------
@@ -223,9 +260,9 @@ function bestsHtml(): string {
   return `<div class="car-kicker">BESTS</div>
     <h3 class="car-h">CAMPAIGN · ${total} of ${MISSIONS.length * 3} stars</h3>
     <ul class="car-stars">${missions}</ul>
-    <h3 class="car-h">FREE PLAY · best shield</h3>
+    <h3 class="car-h">DEFENCE · best shield</h3>
     <div class="car-grid-wrap"><table class="car-grid"><thead><tr><td></td>${budgets.map((b) => `<th scope="col">${esc(BUDGETS[b].name.toUpperCase())}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
-    ${broken.length ? `<p class="car-note">Shields broken in attack mode: ${esc(broken.join(' · '))}</p>` : ''}
+    ${broken.length ? `<p class="car-note">Shields broken: ${esc(broken.join(' · '))}</p>` : ''}
     ${gun.length ? `<p class="car-note">Gun range best: ${gun.join(' · ')}</p>` : ''}`;
 }
 
@@ -331,6 +368,8 @@ export function renderCareer(force = false): void {
     where.textContent = s.guest
       ? 'Guest · saved on this device'
       : `Signed in · ${c.online ? 'synced' : 'offline, uploads later'}`;
+  const k = $('car-ranks');
+  if (k) k.innerHTML = ranksHtml();
   const p = $('car-profile'),
     b = $('car-bests'),
     h = $('car-history');

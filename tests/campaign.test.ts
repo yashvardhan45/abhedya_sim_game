@@ -3,7 +3,7 @@ import { UNIT_TYPES, cantPlace, canBuy, newGame, place, raidsIn, scramble, start
 import type { State } from '../src/theatre/sim';
 import {
   MISSIONS,
-  STAR_CREDITS,
+  STAR_FUNDS,
   badSpots,
   currentStep,
   missionOf,
@@ -106,7 +106,7 @@ describe('missions', () => {
       }
     }
   }, 60000);
-  it('open one after another, and stars bring credits', () => {
+  it('open one after another, and stars bring money', () => {
     expect([unlocked({}, 'm1'), unlocked({}, 'm2'), unlocked({ m1: 1 }, 'm2'), unlocked({ m1: 3 }, 'm3')]).toEqual([
       true,
       false,
@@ -114,8 +114,8 @@ describe('missions', () => {
       false,
     ]);
     expect(starBonus({ m1: 3, m2: 2 }, 'm1')).toBe(0);
-    expect(starBonus({ m1: 3, m2: 2 }, 'm3')).toBe(5 * STAR_CREDITS);
-    expect(newGame(1, 'm3', 'standard', 150).credits - newGame(1, 'm3').credits).toBe(150);
+    expect(starBonus({ m1: 3, m2: 2 }, 'm3')).toBe(5 * STAR_FUNDS);
+    expect(newGame(1, 'm3', 'standard', 150).funds - newGame(1, 'm3').funds).toBe(150);
   });
   it('give stars for winning, for the shield and for the goal', () => {
     const m = missionOf('m2')!,

@@ -90,7 +90,9 @@ export interface RankInfo {
 export type CareerEvent = { type: 'run'; run: Run } | { type: 'change' };
 
 export const GUEST = 'guest';
-export const DEFAULT_NAME = 'Commander';
+/** Shown until the player picks a name. Not a rank: it used to be "Commander", beside the rank of a recruit. */
+export const DEFAULT_NAME = 'Player';
+const OLD_DEFAULT = 'Commander'; // nobody can be called that any more
 export const MAX_RUNS = 1000;
 const KEY = 'career';
 const VERSION = 1;
@@ -186,7 +188,7 @@ export function cleanName(s: string): string {
     .trim()
     .slice(0, 24)
     .trim();
-  return t || DEFAULT_NAME;
+  return t && t !== OLD_DEFAULT ? t : DEFAULT_NAME;
 }
 
 function newSlot(name = DEFAULT_NAME): Slot {
@@ -341,6 +343,8 @@ export interface Summary {
   id: string;
   guest: boolean;
   name: string;
+  /** the player has picked a name */
+  named: boolean;
   xp: number;
   battles: number;
   missions: number;
@@ -359,6 +363,7 @@ export function summary(id = activeId()): Summary {
     id,
     guest: id === GUEST,
     name: s.name,
+    named: s.name !== DEFAULT_NAME,
     xp,
     battles: s.battlesBase + s.runs.length,
     missions: s.runs.filter((r) => partOf(r) === 'campaign').length,
@@ -533,7 +538,7 @@ export const bestShield = (front: string, budget: string, list: readonly Run[] =
 /** 10 for playing, 8 a raid survived, up to 60 for the grade, all times the front and budget; 15 more for a new best. */
 export const theatreXp = (r: Pick<TheatreResult, 'won' | 'cleared' | 'shield' | 'bonus'>, newBest = false): number =>
   Math.round(
-    (10 + 8 * clamp(r.cleared, 0, 6) + { A: 60, B: 45, C: 30, D: 15, F: 0 }[theatreGrade(r.won, r.shield)]) *
+    (10 + 16 * clamp(r.cleared, 0, 3) + { A: 60, B: 45, C: 30, D: 15, F: 0 }[theatreGrade(r.won, r.shield)]) *
       clamp(r.bonus, 0.5, 3),
   ) + (newBest ? 15 : 0);
 
@@ -550,7 +555,7 @@ export function addTheatreRun(t: TheatreResult, now = new Date(), id = uuid()) {
     scenario: t.front,
     asset: t.stars === undefined ? 'map' : 'campaign',
     posture: t.budget,
-    labels: { scenario: t.frontName, asset: t.stars === undefined ? 'Free play' : 'Campaign', posture: t.budgetName },
+    labels: { scenario: t.frontName, asset: t.stars === undefined ? 'Defence' : 'Campaign', posture: t.budgetName },
     settings: {},
     seed: t.seed,
     defence: theatreGrade(t.won, t.shield),
@@ -593,8 +598,9 @@ export interface AttackResult {
 }
 export const isAttack = (r: Pick<Run, 'kind' | 'asset'>): boolean => r.kind === 'theatre' && r.asset === 'red';
 /** The sooner the shield breaks, the better; a shield that held is always F. */
-export const attackGrade = (won: boolean, raid: number): Grade =>
-  !won ? 'F' : raid <= 3 ? 'A' : raid === 4 ? 'B' : raid === 5 ? 'C' : 'D';
+/** A for breaking the shield before the last raid; after that it counts how much of it is left. */
+export const attackGrade = (won: boolean, raid: number, shield: number): Grade =>
+  !won ? 'F' : raid < 3 ? 'A' : shield <= 40 ? 'B' : 'C';
 /** Fewest raids needed to break a shield; 0 if it never broke. */
 export const bestAttack = (front: string, budget: string, list: readonly Run[] = runs()): number =>
   list
@@ -605,7 +611,7 @@ export const attackXp = (r: Pick<AttackResult, 'won' | 'raid' | 'shield' | 'bonu
   Math.round(
     (10 +
       (r.won ? 48 : 8 * clamp(Math.floor((100 - r.shield) / 10), 0, 5)) +
-      { A: 60, B: 45, C: 30, D: 15, F: 0 }[attackGrade(r.won, r.raid)]) *
+      { A: 60, B: 45, C: 30, D: 15, F: 0 }[attackGrade(r.won, r.raid, r.shield)]) *
       clamp(r.bonus, 0.5, 3),
   ) + (newBest ? 15 : 0);
 
@@ -625,7 +631,7 @@ export function addAttackRun(t: AttackResult, now = new Date(), id = uuid()) {
     labels: { scenario: t.frontName, asset: 'Attack', posture: t.budgetName },
     settings: {},
     seed: t.seed,
-    defence: attackGrade(t.won, t.raid),
+    defence: attackGrade(t.won, t.raid, t.shield),
     strike: null,
     score: t.shield,
     xp: attackXp(t, newBest),

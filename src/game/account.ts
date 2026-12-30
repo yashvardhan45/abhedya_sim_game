@@ -282,10 +282,16 @@ function sync(): void {
     c = cloudState();
   const chip = $('acct-chip');
   if (!chip) return;
-  $('acct-name')!.textContent = s.name;
-  $('acct-sub')!.textContent = `${s.rank.name} · ${s.xp.toLocaleString('en-IN')} XP`;
+  // the rank is the title; without a name of the player's own there is nothing else to say who this is
+  const way =
+    s.rank.next === null
+      ? 'Top rank'
+      : `${s.xp.toLocaleString('en-IN')} / ${s.rank.next.toLocaleString('en-IN')} XP to ${s.rank.nextName}`;
+  $('acct-name')!.textContent = s.named ? `${s.name} · ${s.rank.name}` : s.rank.name;
+  $('acct-sub')!.textContent = `${way} · RANKS ▸`;
+  chip.querySelector<HTMLElement>('.acct-bar i')!.style.width = `${Math.round(s.rank.progress * 100)}%`;
   chip.querySelector('.acct-emb')!.innerHTML = emblem(s.rank.i, 26);
-  chip.title = `${s.name}: ${s.rank.name}, ${s.xp.toLocaleString('en-IN')} XP, ${plural(s.battles, 'battle')}${s.guest ? ', playing as a guest' : ''}. Open your record.`;
+  chip.title = `${s.named ? `${s.name}: ` : ''}rank ${s.rank.name}, ${way}, ${plural(s.battles, 'battle')}${s.guest ? ', playing as a guest' : ''}. See all ranks and your record.`;
   chip.setAttribute('aria-label', chip.title); // stays meaningful when a small screen hides the text
   const dot = chip.querySelector<HTMLElement>('.acct-dot')!;
   dot.dataset.state = s.guest ? '' : c.error ? 'err' : s.pending || c.syncing ? 'wait' : 'ok';

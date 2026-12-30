@@ -5,7 +5,7 @@
 -- ---------- tables ----------
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
-  display_name text not null default 'Commander' check (char_length(display_name) between 1 and 24),
+  display_name text not null default 'Player' check (char_length(display_name) between 1 and 24),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

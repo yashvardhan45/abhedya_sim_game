@@ -265,6 +265,7 @@ function backToMap(): void {
     down: place(state.down),
     passed: place(state.passed),
     lost: fought && !!state.over?.lost,
+    hurt: fought ? Math.round(100 - Math.max(0, state.hp)) : 0,
     arms: fought ? state.arms.radar + state.arms.heat : duty.arms,
     muted: isMuted(),
   };

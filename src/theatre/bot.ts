@@ -10,6 +10,7 @@ import {
   exposure,
   groundOf,
   jammed,
+  mend,
   place,
   repair,
   repairCost,
@@ -66,7 +67,7 @@ function lookout(s: State, city: string, usual: Pt, groups: readonly Group[]): P
  *  the theatre, to see whether it matters. `groups`: the raid it prepares for. */
 export function plan(s: State, hitBack = false, naive = false, groups: readonly Group[] = s.plan): void {
   const here: Partial<Scenario> = naive ? {} : SCENARIOS[s.scenario];
-  for (const u of s.units) if (u.out && s.credits >= repairCost(s, u)) repair(s, u.id);
+  for (const u of s.units) if (u.out && s.funds >= repairCost(s, u)) repair(s, u.id);
   const want: Record<ThreatType, UnitType[]> = {
     drone: ['radar', 'short', 'medium', 'short'],
     cruise: ['medium', 'radar', 'medium'],
@@ -83,7 +84,7 @@ export function plan(s: State, hitBack = false, naive = false, groups: readonly 
       const reach = Math.max(18, UNITS[type].range * 0.6, type === 'radar' && here.ground ? 36 : 0);
       const have = s.units.filter((u) => u.type === type && dist(u.pos, c) <= reach).length;
       const need = want[g.type].slice(0, round + 1).filter((t) => t === type).length;
-      if (have >= need || s.credits < costOf(s, type)) continue;
+      if (have >= need || s.funds < costOf(s, type)) continue;
       // missiles go behind the city when its front is jammed
       const d = dist(g.axis.from, c),
         far = here.debris ? 26 : 10, // to stop them before their debris can reach the city
@@ -91,6 +92,8 @@ export function plan(s: State, hitBack = false, naive = false, groups: readonly 
         spot = { x: c.x + ((g.axis.from.x - c.x) / d) * out, y: c.y + ((g.axis.from.y - c.y) / d) * out };
       near(s, type, type === 'radar' && here.ground ? lookout(s, g.city, spot, groups) : spot, !here.ships);
     }
+  // what is left goes into the cities, the biggest first
+  for (const c of [...s.cities].sort((a, b) => placeOf(b.id).value - placeOf(a.id).value)) mend(s, c.id);
   if (!hitBack) return;
   const [site] = strikeSites(s).sort((a, b) => strikeSaves(s, b.id) - strikeSaves(s, a.id));
   if (site) strike(s, site.id);

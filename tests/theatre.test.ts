@@ -87,13 +87,13 @@ describe('sensors', () => {
 });
 
 describe('building', () => {
-  it('spends credits and refuses bad spots', () => {
+  it('spends the budget and refuses bad spots', () => {
     const s = newGame(1, 'west');
     expect(cantPlace(s, 'radar', at(66, 20))).toMatch(/soil/);
     expect(place(s, 'radar', west)).not.toBeNull();
-    expect(s.credits).toBe(SCENARIOS.west.credits - UNITS.radar.cost);
+    expect(s.funds).toBe(SCENARIOS.west.funds - UNITS.radar.cost);
     expect(cantPlace(s, 'radar', west)).toMatch(/close/);
-    s.credits = 10;
+    s.funds = 10;
     expect(place(s, 'radar', east)).toBeNull();
     expect(s.units).toHaveLength(1);
   });
@@ -103,9 +103,9 @@ describe('building', () => {
     place(s, 'radar', west);
     const by = nearestSpot(s, 'short', west)!;
     expect(cantPlace(s, 'short', by)).toBeNull();
-    expect(dist(by, west)).toBeLessThan(6);
+    expect(dist(by, west)).toBeLessThan(9);
     expect(nearestSpot(s, 'short', at(66, 15))).toBeNull(); // far out at sea
-    s.credits = 0;
+    s.funds = 0;
     expect(nearestSpot(s, 'short', east)).toBeNull();
   });
   it('allows two radar aircraft', () => {
@@ -117,14 +117,14 @@ describe('building', () => {
   it('returns the full price until the next raid, then half, and nothing for a wreck', () => {
     const s = newGame(1, 'west');
     const u = place(s, 'medium', west)!;
-    expect(refund(s, u)).toBe(140);
+    expect(refund(s, u)).toBe(UNITS.medium.cost);
     s.raid = 2;
-    expect(refund(s, u)).toBe(70);
+    expect(refund(s, u)).toBe(UNITS.medium.cost / 2);
     u.out = true;
     expect(refund(s, u)).toBe(0);
-    const had = s.credits;
+    const had = s.funds;
     expect(repair(s, u.id)).toBe(true);
-    expect(s.credits).toBe(had - repairCost(s, u));
+    expect(s.funds).toBe(had - repairCost(s, u));
     expect(sell(s, u.id)).toBe(true);
     expect(s.units).toHaveLength(0);
   });

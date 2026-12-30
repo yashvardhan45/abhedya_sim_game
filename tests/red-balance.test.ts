@@ -4,6 +4,7 @@ import {
   BUDGETS,
   FOE_MONEY,
   FRONT_IDS,
+  RAIDS,
   SCENARIOS,
   newGame,
   sendWave,
@@ -11,21 +12,25 @@ import {
   step,
   type BudgetId,
   type FrontId,
+  type ThreatType,
 } from '../src/theatre/sim';
 import { book, cantBook, defend, nearestAxis } from '../src/theatre/attack';
 import { react } from '../src/theatre/bot';
 
-/** A mix at one city after another, with hunters and decoys ahead of it or all at once. */
+/** A mix at as many cities as must fall in each raid, with hunters and decoys ahead of it or all at once. */
 function wins(front: FrontId, seed: number, ahead: boolean): number {
   const s = newGame(seed, front, 'standard', 0, { red: true });
   while (s.phase !== 'over') {
     defend(s);
     const left = s.cities.filter((c) => c.hp > 0),
-      city = left[(s.raid + seed) % left.length].id,
-      from = nearestAxis(s, city);
-    if (ahead) for (const t of ['hunter', 'decoy', 'hunter', 'decoy'] as const) book(s, t, from, city, 1);
-    for (let i = 0; i < 40; i++)
-      for (const t of ['cruise', 'ballistic', 'drone', 'jet'] as const) book(s, t, from, city, 2);
+      gone = s.cities.length - left.length,
+      n = Math.max(1, Math.ceil((s.cities.length / 2 - gone) / (RAIDS + 1 - s.raid))),
+      targets = Array.from({ length: n }, (_, i) => left[(s.raid + seed + i) % left.length].id);
+    const send = (t: ThreatType, wave: number) => {
+      for (const city of targets) book(s, t, nearestAxis(s, city), city, wave);
+    };
+    if (ahead) for (const t of ['hunter', 'decoy', 'hunter', 'decoy'] as const) send(t, 1);
+    for (let i = 0; i < 40; i++) for (const t of ['cruise', 'ballistic', 'drone', 'jet'] as const) send(t, 2);
     startRaid(s);
     for (let t = 0; s.phase === 'raid'; t += 1 / 12) {
       react(s);
@@ -52,11 +57,11 @@ describe('the fronts in attack mode', () => {
   it('pay the defender by front and by strength, and leave a player who defends alone', () => {
     for (const front of FRONT_IDS)
       for (const budget of ['lean', 'standard', 'generous'] as BudgetId[]) {
-        const { credits, war } = SCENARIOS[front];
-        const own = newGame(1, front, budget).credits;
-        expect(Math.abs(own - credits * BUDGETS[budget].factor)).toBeLessThanOrEqual(5);
-        const red = newGame(1, front, budget, 0, { red: true }).credits;
-        expect(Math.abs(red - credits * FOE_MONEY[budget] * (war?.foe ?? 1))).toBeLessThanOrEqual(5);
+        const { funds, war } = SCENARIOS[front];
+        const own = newGame(1, front, budget).funds;
+        expect(Math.abs(own - funds * BUDGETS[budget].factor)).toBeLessThanOrEqual(50);
+        const red = newGame(1, front, budget, 0, { red: true }).funds;
+        expect(Math.abs(red - funds * FOE_MONEY[budget] * (war?.foe ?? 1))).toBeLessThanOrEqual(50);
       }
   });
 
@@ -64,13 +69,13 @@ describe('the fronts in attack mode', () => {
     for (const front of FRONT_IDS) {
       const s = newGame(1, front, 'standard', 0, { red: true }),
         city = s.cities[0].id;
-      for (let raid = 1; raid <= 6; raid++) {
+      for (let raid = 1; raid <= RAIDS; raid++) {
         s.raid = raid;
         s.plan = [];
         for (let i = 0; i < 40; i++)
           for (const t of ['hunter', 'cruise', 'ballistic', 'jet', 'drone', 'decoy'] as const)
             if (!cantBook(s, t)) book(s, t, nearestAxis(s, city), city);
-        expect(s.red!.credits, `${front}, raid ${raid}`).toBeLessThan(60);
+        expect(s.red!.funds, `${front}, raid ${raid}`).toBeLessThan(60);
       }
     }
   });

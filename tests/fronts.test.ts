@@ -100,23 +100,25 @@ describe('open ground and high mountains', () => {
   it('has the raids it promises', () => {
     const n = (id: FrontId, raid: number, type: string) =>
       raidPlan(id, 5, raid).reduce((sum, g) => sum + (g.type === type ? g.count : 0), 0);
-    expect(n('desert', 6, 'drone')).toBeGreaterThan(2 * n('west', 6, 'drone'));
-    expect(n('desert', 2, 'hunter')).toBeGreaterThan(0);
+    expect(n('desert', 3, 'drone')).toBeGreaterThan(2 * n('west', 3, 'drone'));
+    expect(n('desert', 1, 'hunter')).toBeGreaterThan(0);
     expect(n('himalaya', 1, 'cruise')).toBeGreaterThan(0);
-    expect(n('space', 6, 'ballistic')).toBeGreaterThan(n('west', 6, 'ballistic'));
+    expect(n('space', 1, 'ballistic')).toBeGreaterThan(0);
+    expect(n('space', 3, 'ballistic')).toBeGreaterThan(n('west', 3, 'ballistic'));
   });
 });
 
 describe('ships', () => {
-  const off = at(71.6, 18.6); // off Mumbai
+  const off = at(71.6, 18.6), // off Mumbai
+    ashore = { x: placeOf('goa').pos.x + 12, y: placeOf('goa').pos.y };
   it('carry units near the cities of the seaboard only, and cost more', () => {
     const s = newGame(1, 'sea');
     expect(afloat(s, 'medium', off)).toBe(true);
-    expect(costAt(s, 'medium', off)).toBe(Math.round((UNITS.medium.cost * SHIPS.cost) / 10) * 10);
-    const had = s.credits,
+    expect(costAt(s, 'medium', off)).toBe(Math.round((UNITS.medium.cost * SHIPS.cost) / 50) * 50);
+    const had = s.funds,
       u = place(s, 'medium', off)!;
     expect(u.sea).toBe(true);
-    expect(had - s.credits).toBe(costAt(s, 'medium', off));
+    expect(had - s.funds).toBe(costAt(s, 'medium', off));
     expect(refund(s, u)).toBe(costAt(s, 'medium', off));
     expect(repairCost(s, u)).toBeGreaterThan(UNITS.medium.cost * 0.4);
     expect(cantPlace(s, 'medium', at(68, 13))).toMatch(/ship near a city/);
@@ -124,15 +126,15 @@ describe('ships', () => {
   });
   it('costs nothing extra on land, or for a radar aircraft', () => {
     const s = newGame(1, 'sea');
-    expect(costAt(s, 'medium', placeOf('goa').pos)).toBe(UNITS.medium.cost);
+    expect(costAt(s, 'medium', ashore)).toBe(UNITS.medium.cost);
     expect(costAt(s, 'aew', off)).toBe(UNITS.aew.cost);
     expect(cantPlace(s, 'aew', off)).toBeNull();
   });
   it('says what is missing when only a place on land can be paid for', () => {
     const s = newGame(1, 'sea');
-    s.credits = UNITS.medium.cost;
+    s.funds = UNITS.medium.cost;
     expect(cantPlace(s, 'medium', off)).toMatch(/On a ship it costs/);
-    expect(cantPlace(s, 'medium', placeOf('goa').pos)).toBeNull();
+    expect(cantPlace(s, 'medium', ashore)).toBeNull();
   });
 });
 

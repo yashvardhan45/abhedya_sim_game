@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   FRONT_IDS,
+  NO_MONEY,
+  RAIDS,
   SCENARIOS,
   SCOUT,
   THREATS,
@@ -75,7 +77,7 @@ function fight(s: State, wait = 12): GameEvent[] {
   }
   return ev;
 }
-const rich = (s: State) => void (s.red!.credits = 1e5);
+const rich = (s: State) => void (s.red!.funds = 1e5);
 
 describe('planning a raid', () => {
   it('starts with the computer in place, and leaves the tools of the defender out', () => {
@@ -83,7 +85,7 @@ describe('planning a raid', () => {
       const s = attack(front);
       expect(s.units.length, front).toBeGreaterThan(4);
       expect(s.plan).toEqual([]);
-      expect(s.red).toEqual({ credits: redIncome(front, 1), wave: 0, last: [] });
+      expect(s.red).toEqual({ funds: redIncome(front, 1), wave: 0, last: [] });
       book(s, 'drone', nearestAxis(s, s.cities[0].id), s.cities[0].id);
       startRaid(s);
       scramble(s, placeOf(s.cities[0].id).pos);
@@ -99,7 +101,7 @@ describe('planning a raid', () => {
 
   it('sells raiders in packs, merges them, and gives all of the money back', () => {
     const s = attack(),
-      had = s.red!.credits;
+      had = s.red!.funds;
     expect(book(s, 'drone', 'desert', 'delhi', 1)).toBe(true);
     expect(book(s, 'drone', 'desert', 'delhi', 1)).toBe(true);
     expect(book(s, 'drone', 'desert', 'delhi', 2)).toBe(true);
@@ -107,20 +109,20 @@ describe('planning a raid', () => {
       ['drone', 8, 1],
       ['drone', 4, 2],
     ]);
-    expect(s.red!.credits).toBe(had - 3 * packPrice('drone'));
+    expect(s.red!.funds).toBe(had - 3 * packPrice('drone'));
     while (s.plan.length) unbook(s, s.plan[0]);
-    expect(s.red!.credits).toBe(had);
+    expect(s.red!.funds).toBe(had);
   });
 
   it('refuses what there is no money, no stock or no place for', () => {
     const s = attack();
-    expect(cantBook(s, 'ballistic')).toBe('Ready from raid 3');
+    expect(cantBook(s, 'ballistic')).toBe('Ready from raid 2');
     expect(cantBook(attack('himalaya'), 'ballistic')).toBe('Not used on this front');
     expect(book(s, 'drone', 'nowhere', 'delhi')).toBe(false);
     expect(book(s, 'drone', 'desert', 'chennai')).toBe(false);
     expect(book(s, 'drone', 'desert', 'delhi', 4)).toBe(false);
-    s.red!.credits = 1;
-    expect(cantBook(s, 'drone')).toBe('Not enough credits');
+    s.red!.funds = 1;
+    expect(cantBook(s, 'drone')).toBe(NO_MONEY);
     rich(s);
     while (book(s, 'drone', 'desert', 'delhi'));
     expect(booked(s, 'drone')).toBe(stock(s, 'drone'));
@@ -184,7 +186,7 @@ describe('waves', () => {
     const s = newGame(1, 'west', 'standard', 0, { red: true }),
       { pos } = placeOf('ahmedabad'),
       { from } = SCENARIOS.west.axes[1];
-    const u = place(s, 'radar', { x: pos.x + 5, y: pos.y })!,
+    const u = place(s, 'radar', { x: pos.x + 10, y: pos.y })!,
       before = quietRoute(s, from, pos).seen;
     u.out = true;
     expect(before).toBeGreaterThan(0.1);
@@ -199,7 +201,7 @@ describe('waves', () => {
             city = s.cities[seed % s.cities.length].id,
             from = nearestAxis(s, city);
           s.raid = 3; // hunters are there
-          s.red!.credits = 620;
+          s.red!.funds = 620;
           for (let i = 0; i < 2; i++) for (const t of ['hunter', 'decoy'] as const) book(s, t, from, city, first);
           for (let i = 0; i < 40; i++) book(s, 'cruise', from, city, then);
           for (let i = 0; i < 40; i++) book(s, 'drone', from, city, then);
@@ -244,7 +246,7 @@ describe('the computer as defender', () => {
     for (const front of FRONT_IDS) {
       const s = newGame(5, front, 'generous', 0, { red: true });
       for (defend(s); s.phase !== 'over'; defend(s)) {
-        expect(s.credits, `${front}, raid ${s.raid}`).toBeLessThan(UNITS.medium.cost);
+        expect(s.funds, `${front}, raid ${s.raid}`).toBeLessThan(UNITS.medium.cost);
         book(s, 'decoy', nearestAxis(s, s.cities[0].id), s.cities[0].id);
         fight(s);
       }
@@ -256,12 +258,12 @@ describe('the computer as defender', () => {
     book(s, 'drone', 'desert', 'delhi');
     const over = fight(s).find((e) => e.type === 'raidOver')!;
     expect(over).toMatchObject({ raid: 1, income: redIncome('west', 2) });
-    expect(s.credits).toBeGreaterThanOrEqual(SCENARIOS.west.income);
+    expect(s.funds).toBeGreaterThanOrEqual(SCENARIOS.west.grant);
     expect(s.plan).toEqual([]);
     expect(s.red!.last).toHaveLength(1);
     defend(s);
     expect(s.units.length).toBeGreaterThan(had);
-    expect(s.credits).toBeGreaterThanOrEqual(0);
+    expect(s.funds).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -278,35 +280,35 @@ describe('a hidden shield', () => {
     expect(s.units).toEqual(attack().units);
     expect(sighted(attack())).toHaveLength(s.units.length);
   });
-  it('sends scouts that cost credits, three before each raid, and none in the open', () => {
+  it('sends scouts that cost money, three before each raid, and none in the open', () => {
     const s = veiled(),
-      had = s.red!.credits;
+      had = s.red!.funds;
     expect(scout(s, 'nowhere', 'delhi')).toBeNull();
     expect(scout(s, 'desert', 'chennai')).toBeNull();
     for (let i = 0; i < SCOUT.raid; i++) expect(scout(s, 'desert', 'delhi')).not.toBeNull();
-    expect(s.red!.credits).toBe(had - SCOUT.raid * SCOUT.cost);
+    expect(s.red!.funds).toBe(had - SCOUT.raid * SCOUT.cost);
     expect(cantScout(s)).toMatch(/Only 3/);
     expect(scout(s, 'desert', 'delhi')).toBeNull();
     book(s, 'decoy', 'desert', 'delhi');
     fight(s);
     expect(s.red!.hidden!.flown).toEqual([]);
-    s.red!.credits = SCOUT.cost - 1;
-    expect(cantScout(s)).toBe('Not enough credits');
+    s.red!.funds = SCOUT.cost - 1;
+    expect(cantScout(s)).toBe(NO_MONEY);
     expect(cantScout(attack())).not.toBeNull();
   });
   it('is found by what a scout passes and by what shoots at it, but no further than it got', () => {
     const s = newGame(1, 'west', 'standard', 0, { red: true, hidden: true }),
       { pos } = placeOf('ahmedabad'),
       from = SCENARIOS.west.axes.find((a) => a.id === 'arabian')!.from;
-    s.credits = 9999;
-    const radar = place(s, 'radar', { x: pos.x + 5, y: pos.y })!;
+    s.funds = 99999;
+    const radar = place(s, 'radar', { x: pos.x + 10, y: pos.y })!;
     const free = scout(s, 'arabian', 'ahmedabad')!;
     expect(free.lost).toBe(false); // nothing shoots
     expect(free.finds.map((x) => x.id)).toEqual([radar.id]);
     expect(free.path[0]).toEqual(from);
 
     s.red!.hidden = { found: [], flown: [] };
-    const guns = [0, 1, 2].map((i) => place(s, 'medium', { x: pos.x + 5, y: pos.y - 6 * (i + 1) })!);
+    const guns = [0, 1, 2].map((i) => place(s, 'medium', { x: pos.x + 10, y: pos.y - 7 * (i + 1) })!);
     const shot = scout(s, 'arabian', 'ahmedabad')!;
     expect(shot.lost).toBe(true);
     expect(shot.flown).toBeLessThan(free.flown);
@@ -379,9 +381,9 @@ describe('winning', () => {
     expect(fight(s).at(-1)).toEqual({ type: 'over', won: true });
     expect(s.won).toBe(true);
   });
-  it('is not outlasting it: after six raids the shield has held', () => {
+  it('is not outlasting it: after the last raid the shield has held', () => {
     const s = attack();
-    s.raid = 6;
+    s.raid = RAIDS;
     book(s, 'decoy', 'northwest', 'delhi');
     expect(fight(s).at(-1)).toEqual({ type: 'over', won: false });
   });
@@ -428,8 +430,8 @@ describe('tips and record', () => {
       read = new Set<string>();
     expect(currentStep(s, read)?.id).toBe('red-route');
     expect(spotOf(RED_STEPS[0], s)).toEqual(SCENARIOS.west.axes[0].from);
-    // most fronts have no hunters in raid 1, so the tip must not send the player looking for them
-    expect(FRONT_IDS.filter((f) => comesIn(f, 'hunter') === 1)).toEqual(['desert']);
+    // the tip speaks of hunters "as soon as you have them"
+    for (const f of FRONT_IDS) expect(comesIn(f, 'hunter'), f).toBeLessThanOrEqual(2);
     expect(RED_STEPS.find((x) => x.id === 'red-waves')!.text).toContain('Send decoys as wave 1');
     read.add('red-route');
     expect(currentStep(s, read)?.id).toBe('red-raiders');
@@ -443,7 +445,7 @@ describe('tips and record', () => {
     budget: 'standard-red',
     budgetName: 'Standard shield',
     won: true,
-    raid: 4,
+    raid: 3,
     shield: 44,
     down: 80,
     passed: 21,
@@ -451,33 +453,34 @@ describe('tips and record', () => {
     bonus: 1,
   };
   it('grades by speed, and pays more for a broken shield than for a scratched one', () => {
-    expect([2, 3, 4, 5, 6].map((r) => attackGrade(true, r)).join('')).toBe('AABCD');
-    expect(attackGrade(false, 6)).toBe('F');
+    expect([1, 2].map((r) => attackGrade(true, r, 45)).join('')).toBe('AA');
+    expect([30, 40, 45].map((left) => attackGrade(true, 3, left)).join('')).toBe('BBC');
+    expect(attackGrade(false, 3, 60)).toBe('F');
     const xp = (won: boolean, raid: number, left: number) => attackXp({ won, raid, shield: left, bonus: 1 });
-    expect(xp(true, 3, 45)).toBe(118);
-    expect(xp(true, 6, 49)).toBe(73);
-    expect(xp(false, 6, 51)).toBe(42);
-    expect(xp(false, 6, 100)).toBe(10);
+    expect(xp(true, 2, 45)).toBe(118);
+    expect(xp(true, 3, 49)).toBe(88);
+    expect(xp(false, 3, 51)).toBe(42);
+    expect(xp(false, 3, 100)).toBe(10);
   });
   it('is kept apart from the defences', () => {
     addAttackRun(result);
-    addTheatreRun({ ...result, budget: 'standard', cleared: 6, shield: 90 });
+    addTheatreRun({ ...result, budget: 'standard', cleared: 3, shield: 90 });
     expect(runs().map(partOf)).toEqual(expect.arrayContaining(['attack', 'free']));
     expect(summary()).toMatchObject({ battles: 2, free: 1, attack: 1, missions: 0 });
-    expect(bestAttack('west', 'standard-red')).toBe(4);
-    expect(bestShield('west', 'standard')).toBe(90);
-    expect(addAttackRun({ ...result, raid: 3 }).newBest).toBe(true);
-    expect(addAttackRun({ ...result, raid: 6, won: false }).newBest).toBe(false);
     expect(bestAttack('west', 'standard-red')).toBe(3);
+    expect(bestShield('west', 'standard')).toBe(90);
+    expect(addAttackRun({ ...result, raid: 2 }).newBest).toBe(true);
+    expect(addAttackRun({ ...result, raid: 3, won: false }).newBest).toBe(false);
+    expect(bestAttack('west', 'standard-red')).toBe(2);
     // a hidden shield has a best of its own
     expect(bestAttack('west', 'standard-hidden-red')).toBe(0);
-    addAttackRun({ ...result, budget: 'standard-hidden-red', raid: 5 });
-    expect(bestAttack('west', 'standard-hidden-red')).toBe(5);
-    expect(bestAttack('west', 'standard-red')).toBe(3);
+    addAttackRun({ ...result, budget: 'standard-hidden-red', raid: 3 });
+    expect(bestAttack('west', 'standard-hidden-red')).toBe(3);
+    expect(bestAttack('west', 'standard-red')).toBe(2);
   });
   it('can be read and played again from the record', () => {
     const { run } = addAttackRun(result);
-    expect(numbers(run)).toEqual(['Shield left 44%', 'Broken in 4 raids', 'Got through 21', 'Stopped 80']);
+    expect(numbers(run)).toEqual(['Shield left 44%', 'Broken in 3 raids', 'Got through 21', 'Stopped 80']);
     expect(linkFor(run)).toEqual({ front: 'west', budget: 'standard-red', seed: '5' });
   });
 });

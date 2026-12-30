@@ -159,6 +159,8 @@ export interface AirDone {
   passed: number[];
   /** the player's aircraft was shot down */
   lost: boolean;
+  /** percent of the aircraft that was shot away, 0 when it came home whole */
+  hurt: number;
   arms: number;
   muted: boolean;
 }
@@ -188,6 +190,7 @@ export function readNews(v: unknown): DutyNews | null {
       down: [...a.down],
       passed: [...a.passed],
       lost: a.lost === true,
+      hurt: typeof a.hurt === 'number' && a.hurt > 0 ? Math.min(100, Math.round(a.hurt)) : 0,
       arms: a.arms!,
       muted: a.muted === true,
     };

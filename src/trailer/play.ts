@@ -217,7 +217,6 @@ function show(start: () => Promise<unknown>): Promise<void> {
     label();
   });
   const seen = () => document.hidden && sound?.halt();
-  const outside = () => skip();
 
   let done!: () => void;
   const gone = new Promise<void>((r) => (done = r));
@@ -227,7 +226,6 @@ function show(start: () => Promise<unknown>): Promise<void> {
     cancelAnimationFrame(raf);
     removeEventListener('keydown', key, true);
     removeEventListener('resize', resized);
-    removeEventListener('trailer:skip', outside);
     document.removeEventListener('visibilitychange', seen);
     if (!skipped) sound?.end(1.4);
     root.classList.add('out');
@@ -240,7 +238,6 @@ function show(start: () => Promise<unknown>): Promise<void> {
 
   addEventListener('keydown', key, true);
   addEventListener('resize', resized);
-  addEventListener('trailer:skip', outside);
   document.addEventListener('visibilitychange', seen);
   document.body.append(root);
   const name = () => paintName(find<HTMLCanvasElement>('.tr-name'));

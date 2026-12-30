@@ -20,6 +20,7 @@ import {
   FOG_BONUS,
   FRONTS,
   MODS,
+  NO_MONEY,
   PACE,
   SCENARIOS,
   FRONT_IDS,
@@ -38,12 +39,15 @@ import {
   cleared,
   costAt,
   costOf,
+  damage,
   endGun,
   endSortie,
   forecast,
   gunCalls,
   intel,
   jammed,
+  mend,
+  mending,
   nearestSpot,
   newGame,
   nextWave,
@@ -53,8 +57,10 @@ import {
   raining,
   refund,
   repair,
+  repairAll,
   repairCost,
   roundsOf,
+  rupees,
   scout,
   scramble,
   sell,
@@ -67,7 +73,6 @@ import {
   strikeCost,
   strikeSaves,
   strikeSites,
-  unitNear,
   type AirCall,
   type BudgetId,
   type FrontId,
@@ -107,6 +112,7 @@ import {
   unlocked,
   type TutorialStep,
 } from './campaign';
+import { cardOf, showPicture } from './pics';
 import { UNIT_COLOR, createView } from './view';
 import { PLACES, at, landAt, placeOf, ridgeAt, type Pt } from './world';
 import * as planner from './bot';
@@ -154,7 +160,8 @@ interface Prefs {
   hidden: boolean;
   scoutSeen: boolean;
 }
-const SAVE = 'theatre-game';
+const SAVE = 'theatre-game',
+  SAVE_FORMAT = 2; // 2: a budget in rupees, and three raids
 const prefs = load<Partial<Prefs>>('theatre', 1, {});
 const isFront = (v: unknown): v is FrontId => FRONT_IDS.includes(v as FrontId);
 const isMissionId = (v: unknown): v is MissionId => MISSIONS.some((m) => m.id === v);
@@ -195,30 +202,21 @@ const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 
 /** The game as it stood before the last raid, so closing the page loses at most one raid. */
 function savedGame(): State | null {
-  const s = load<State | null>(SAVE, 1, null);
+  const s = load<State | null>(SAVE, SAVE_FORMAT, null);
   if (
     !s ||
     !(isFront(s.scenario) || isMissionId(s.scenario)) ||
     !isBudget(s.budget) ||
     s.phase !== 'plan' ||
-    !Array.isArray(s.units)
+    !Array.isArray(s.units) ||
+    !Number.isFinite(s.funds) ||
+    !s.book
   )
     return null;
   if (!s.units.every((u) => u.type in UNITS)) return null;
   if (!(s.raid >= 1 && s.raid <= raidsIn(s.scenario))) return null;
-  // games saved before there was fog, research or changing raids
-  s.fog = s.fog === true;
-  s.free = s.free !== false;
   s.tech = validTech(s.tech, TOTAL_COST);
-  s.gunDown ??= 0;
-  s.airDown ??= 0;
-  s.plotted = Array.isArray(s.plotted) ? s.plotted : [];
-  s.struck ??= null;
-  s.wild = s.wild === true;
-  // or before the player could attack
-  if (!s.red || typeof s.red.credits !== 'number' || !Array.isArray(s.red.last)) s.red = null;
-  if (s.red && !s.plan.every((g) => g.type in PACKS)) return null;
-  if (s.red?.hidden && !(Array.isArray(s.red.hidden.found) && Array.isArray(s.red.hidden.flown))) delete s.red.hidden;
+  if (s.red && !(Number.isFinite(s.red.funds) && s.plan.every((g) => g.type in PACKS))) return null;
   forecast(s);
   return s;
 }
@@ -237,6 +235,8 @@ let last = 0;
 let buying: UnitType | null = null;
 let ghost: Pt | null = null;
 let picked: number | null = null;
+let town: string | null = null; // the city whose card is open
+let bookOpen = false; // where the money went
 let aiming = false;
 let striking = false; // the list of launch sites is open
 let touch = matchMedia('(pointer: coarse)').matches;
@@ -300,7 +300,7 @@ choices(
 /** The front in the words of the side that is chosen. */
 function frontText(id: FrontId): string {
   const { about, rule, bonus } = SCENARIOS[id],
-    red = page === 'attack';
+    red = tab === 'attack';
   return [about, (red && rule?.red) || rule?.about, !red && `XP ×${bonus}`].filter(Boolean).join(' ');
 }
 choices(
@@ -335,7 +335,7 @@ choices(
       name: BUDGETS.generous.name,
       about: `A quarter more money, to learn with. XP ×${BUDGETS.generous.bonus}`,
     },
-    { id: 'standard', name: BUDGETS.standard.name, about: 'The credits each front was planned for.' },
+    { id: 'standard', name: BUDGETS.standard.name, about: 'The money each front was planned for.' },
     { id: 'lean', name: BUDGETS.lean.name, about: `A fifth less money. XP ×${BUDGETS.lean.bonus}` },
   ],
   budget,
@@ -362,7 +362,7 @@ choices(
     {
       id: 'wild',
       name: 'Changing raids',
-      about: `Monsoon, GPS jamming or two fronts from raid 2 on, and two of them at the end. XP ×${WILD_BONUS}`,
+      about: `Monsoon, GPS jamming or two fronts in raid 2, and two of them in raid 3. XP ×${WILD_BONUS}`,
     },
   ],
   wild ? 'wild' : 'steady',
@@ -377,8 +377,8 @@ function drawLab(): void {
     mine = tech(),
     left = have - spent(mine),
     box = $('t-lab');
-  text('t-nav-points', left ? `${left} point${left === 1 ? '' : 's'} to spend` : 'better units');
-  if (page !== 'research') return;
+  text('t-nav-points', left ? `${left} research point${left === 1 ? '' : 's'} to spend` : 'better units, 29 systems');
+  if (sheetOpen() !== 'armory') return;
   const focus = (document.activeElement as HTMLElement | null)?.dataset.tech;
   const intro = document.createElement('p');
   intro.textContent =
@@ -422,11 +422,29 @@ $('t-lab').addEventListener('click', (e) => {
   play('click');
   menuNote();
 });
+// the armory has two halves: research, and the systems of the real world
+const ARMS = ['research', 'systems'] as const;
+function armoryTab(on: (typeof ARMS)[number]): void {
+  for (const t of ARMS) {
+    $(`arm-${t}`).hidden = t !== on;
+    const b = $(`arm-tab-${t}`);
+    b.setAttribute('aria-selected', String(t === on));
+    b.tabIndex = t === on ? 0 : -1;
+  }
+}
+for (const t of ARMS) $(`arm-tab-${t}`).addEventListener('click', () => armoryTab(t));
+$('arm-tabs').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const next = $('arm-research').hidden ? 'research' : 'systems';
+  armoryTab(next);
+  $(`arm-tab-${next}`).focus();
+});
+armoryTab('research');
+addEventListener('sheet:open', drawLab);
 
 /** Draws the part of the menu that depends on the page, the mission and the career. */
 function menuNote(): void {
   const stars = missionStars(),
-    me = summary(),
     waiting = savedGame(),
     total = Object.values(stars).reduce((a, b) => a + b, 0);
   if (!unlocked(stars, mission)) mission = nextMission(); // another career may have been switched to
@@ -459,7 +477,6 @@ function menuNote(): void {
     menu.querySelector('[data-go=campaign]')!.classList.toggle('go', !waiting);
     if (waiting) c.querySelector('i')!.textContent = where(waiting);
     text('t-nav-stars', total ? `${total} of ${MISSIONS.length * 3} stars` : 'start here');
-    text('t-nav-battles', me.battles ? `${fmt(me.battles)} battle${me.battles === 1 ? '' : 's'}` : 'rank and history');
   }
   for (const [i, m] of MISSIONS.entries()) {
     const input = document.querySelector<HTMLInputElement>(`input[name=mission][value=${m.id}]`)!,
@@ -477,7 +494,7 @@ function menuNote(): void {
     const extra = starBonus(stars, mission);
     $('t-brief').textContent = missionOf(mission)!.briefing;
     notes.push(`Stars: win · ${GOOD_SHIELD}% shield · ${missionOf(mission)!.goal.toLowerCase()}.`);
-    if (extra) notes.push(`Your stars bring ${extra} extra credits.`);
+    if (extra) notes.push(`Your stars bring ${rupees(extra)} more.`);
   } else if (page === 'free') {
     const best = bestShield(front, budgetKey(budget, fog, wild));
     if (best) notes.push(`Your best here: ${best}% shield.`);
@@ -491,7 +508,7 @@ function menuNote(): void {
   fitMenu();
 }
 const where = (s: State) =>
-  `${s.red ? 'Attack mode, ' : ''}${SCENARIOS[s.scenario].name}, raid ${s.raid} of ${raidsIn(s.scenario)}`;
+  `${s.red ? 'Attack on ' : ''}${SCENARIOS[s.scenario].name}, raid ${s.raid} of ${raidsIn(s.scenario)}`;
 choices(
   $('t-missions'),
   'mission',
@@ -524,13 +541,13 @@ menu.addEventListener('change', (e) => {
   preview();
 });
 
-type Page = 'home' | 'campaign' | 'free' | 'attack' | 'research' | 'training' | 'paused' | 'over';
+type Page = 'home' | 'campaign' | 'side' | 'free' | 'attack' | 'training' | 'paused' | 'over';
 const TITLES = {
   home: 'ABHEDYA',
   campaign: 'CAMPAIGN',
-  free: 'FREE PLAY',
-  attack: 'ATTACK MODE',
-  research: 'RESEARCH',
+  side: 'FREE PLAY',
+  free: 'DEFENCE',
+  attack: 'ATTACK',
   training: 'TRAINING',
   paused: 'PAUSED',
 };
@@ -544,9 +561,12 @@ function fitMenu(): void {
       : [12, 12, Math.min(innerHeight - r.top + 8, innerHeight * 0.75), 12],
   );
 }
-const RED_BRIEF =
-  'You play as the enemy; the computer defends the cities. Find its batteries, then the hole between them, and plan the raid.';
-function openPage(p: Page, title = p === 'over' ? '' : TITLES[p], body = p === 'attack' ? RED_BRIEF : ''): void {
+const BRIEF: Partial<Record<Page, string>> = {
+  side: 'Which side do you play?',
+  attack:
+    'You play as the enemy; the computer defends the cities. Find its batteries, then the hole between them, and break the shield within three raids.',
+};
+function openPage(p: Page, title = p === 'over' ? '' : TITLES[p], body = BRIEF[p] ?? ''): void {
   page = p;
   $('t-title').textContent = title;
   $('t-text').textContent = body;
@@ -554,7 +574,7 @@ function openPage(p: Page, title = p === 'over' ? '' : TITLES[p], body = p === '
   menu.hidden = false;
   menu.scrollTop = 0;
   menu.dataset.page = p;
-  if (p === 'home' || p === 'research' || p === 'training') {
+  if (p === 'home' || p === 'side' || p === 'training') {
     view.setLight('night');
     view.setFront(null);
     menuNote();
@@ -568,22 +588,34 @@ function openPage(p: Page, title = p === 'over' ? '' : TITLES[p], body = p === '
     campaign: '#t-start',
     free: '#t-start',
     attack: '#t-start',
-    research: '#t-back',
+    side: '#t-side .nav',
     training: '#t-train .nav',
     paused: '#t-resume',
     over: '#t-start',
   };
   menu.querySelector<HTMLElement>(first[p])?.focus({ preventScroll: true });
 }
-/** A page under the main menu; Back returns to it. */
+/** A page under the main menu. Back returns to it, or from the setup of a side to the choice between the two. */
 function goTo(p: Exclude<Page, 'home' | 'paused' | 'over'>): void {
+  const under = page !== 'home'; // one of these pages takes the place of another
   openPage(p);
-  openLayer(() => openPage('home'));
+  (under ? swapLayer : openLayer)(() => {
+    openPage('home');
+    if (p === 'free' || p === 'attack') goTo('side');
+  });
 }
 $('t-back').addEventListener('click', () => {
+  if (page === 'free' || page === 'attack') return goTo('side');
   closeLayer();
   openPage('home');
 });
+$('t-side').addEventListener('click', (e) => {
+  const side = (e.target as Element).closest<HTMLElement>('[data-side-page]')?.dataset.sidePage;
+  if (side !== 'free' && side !== 'attack') return;
+  play('click');
+  goTo(side);
+});
+for (const el of document.querySelectorAll<HTMLElement>('[data-pic]')) showPicture(el, el.dataset.pic!);
 $('t-nav').addEventListener('click', (e) => {
   const go = (e.target as Element).closest<HTMLElement>('[data-go]')?.dataset.go;
   if (!go) return;
@@ -591,7 +623,7 @@ $('t-nav').addEventListener('click', (e) => {
   if (go === 'continue') {
     const s = savedGame();
     if (s) begin(s);
-  } else if (go === 'armory' || go === 'career') openSheet(go);
+  } else if (go === 'armory') openSheet(go);
   else goTo(go as Parameters<typeof goTo>[0]);
 });
 
@@ -628,8 +660,8 @@ function begin(s: State): void {
     b.hidden = !canBuy(s.scenario, b.dataset.unit as UnitType);
   $('t-feed').textContent = '';
   choose(null);
-  picked = null;
-  aiming = striking = false;
+  picked = town = null;
+  aiming = striking = bookOpen = false;
   menu.hidden = true;
   // a game takes the place of the menu page it was started from; Back pauses it
   if (page === 'home') openLayer(back);
@@ -681,7 +713,7 @@ function goHome(): void {
   for (const q of SEATS) dropSeat(q);
   closeAlert();
   aiming = striking = false;
-  picked = null;
+  picked = town = null;
   setMode('menu');
   document.body.dataset.phase = 'plan';
   openPage('home');
@@ -736,13 +768,14 @@ function coach(): void {
     $('t-shop').scrollTo({ left: card.offsetLeft - 20 });
   }
   if (next?.button) $(`t-${next.button}`).classList.add('lit');
+  if (state.phase === 'plan') view.settle();
   // on a small screen the panel can lie over the very place it talks about
   const spot = next && spotOf(next, state);
   if (spot) {
     const box = $('t-coach').getBoundingClientRect(),
       p = view.toScreen(spot);
     if (p.x > box.left - 20 && p.x < box.right + 20 && p.y > box.top - 20 && p.y < box.bottom + 45)
-      view.pan(0, box.bottom + 60 - p.y);
+      view.nudge(0, box.bottom + 60 - p.y);
   }
 }
 
@@ -751,11 +784,12 @@ function planPhase(): void {
   document.body.dataset.phase = 'plan';
   setIntensity(0);
   ambient(false);
-  save(SAVE, 1, state);
+  view.settle();
+  save(SAVE, SAVE_FORMAT, state);
   dirty = true;
 }
 function changed(): void {
-  save(SAVE, 1, state);
+  save(SAVE, SAVE_FORMAT, state);
   dirty = true;
 }
 
@@ -800,13 +834,14 @@ for (const [i, t] of UNIT_TYPES.entries()) {
   b.dataset.unit = t;
   b.style.setProperty('--c', UNIT_COLOR[t]);
   b.title = `${u.name} (${i + 1}): ${u.about}`;
-  b.innerHTML = `<b>${u.short}<i>${u.cost}</i></b><span>${u.about}</span>`;
+  b.innerHTML = `<span class="pic"></span><b>${u.short}</b><small>${u.role}</small><i>${rupees(u.cost)}</i>`;
+  showPicture(b.querySelector('.pic')!, cardOf(t));
   b.addEventListener('click', () => {
     if (performance.now() - dropped < 400) return; // the click that ends a drag
     const cost = costOf(state, t);
-    if (state.phase === 'plan' && state.credits < cost) {
+    if (state.phase === 'plan' && state.funds < cost) {
       play('empty');
-      return feed(`${u.name}: costs ${cost}, you have ${fmt(state.credits)}`, 'warn');
+      return feed(`${u.name}: costs ${rupees(cost)}, you have ${rupees(state.funds)}`, 'warn');
     }
     choose(buying === t ? null : t);
   });
@@ -815,11 +850,29 @@ for (const [i, t] of UNIT_TYPES.entries()) {
 }
 
 function choose(t: UnitType | null): void {
-  buying = t && state.phase === 'plan' && canBuy(state.scenario, t) && state.credits >= costOf(state, t) ? t : null;
-  if (buying) picked = null;
-  // touch and keyboard start from the middle of the map; the mouse brings its own place
-  ghost = buying ? (ghost ?? view.middle()) : null;
+  buying = t && state.phase === 'plan' && canBuy(state.scenario, t) && state.funds >= costOf(state, t) ? t : null;
+  if (buying) picked = town = null;
+  ghost = buying ? (ghost ?? firstSpot(buying)) : null; // the mouse brings its own place
   dirty = true;
+}
+/** Where a unit from the shop first appears for a finger or the keyboard: on the tutorial's marker, or in front of the
+ *  city with the most raiders coming, if that is on the screen; else in the middle. */
+function firstSpot(type: UnitType): Pt {
+  const told = tipNow?.unit === type ? spotOf(tipNow, state) : null;
+  if (told) return told;
+  const raid = [...state.plan].sort((a, b) => b.count - a.count)[0];
+  if (raid) {
+    const c = placeOf(raid.city).pos,
+      p = view.toScreen(c),
+      { from } = raid.axis,
+      k = 12 / Math.hypot(from.x - c.x, from.y - c.y);
+    if (p.x > 40 && p.x < innerWidth - 40 && p.y > 110 && p.y < innerHeight - 200) {
+      const near = nearestSpot(state, type, { x: c.x + (from.x - c.x) * k, y: c.y + (from.y - c.y) * k });
+      if (near) return near;
+    }
+  }
+  const middle = view.middle();
+  return nearestSpot(state, type, middle, 90) ?? middle;
 }
 
 function tryPlace(): void {
@@ -833,10 +886,11 @@ function tryPlace(): void {
     return;
   }
   place(state, type, ghost);
+  view.built(ghost);
   play('thud', { vol: 0.7 });
   if (touch) feed(`${UNITS[type].name} placed`, 'good');
   // on touch the marker would be left lying on the new unit, so put it away
-  if (touch || cantPlace(state, type, { x: -999, y: -999 }) === 'Not enough credits') choose(null);
+  if (touch || cantPlace(state, type, { x: -999, y: -999 }) === NO_MONEY) choose(null);
   changed();
 }
 
@@ -847,10 +901,10 @@ function go(): void {
     play('empty');
     return feed('Add raiders first: tap a card', 'warn');
   }
-  save(SAVE, 1, state); // a reload goes back to just before this raid
+  save(SAVE, SAVE_FORMAT, state); // a reload goes back to just before this raid
   choose(null);
-  picked = null;
-  striking = false;
+  picked = town = null;
+  striking = bookOpen = false;
   if (small()) $<HTMLDetailsElement>('t-intel').open = false;
   knew = state.red?.hidden?.found.length ?? 0;
   startRaid(state);
@@ -953,7 +1007,8 @@ for (const [i, t] of RAIDERS.entries()) {
   b.dataset.raider = t;
   b.style.setProperty('--c', '#ff2a6d');
   b.title = `${name} (${i + 1}): ${about}`;
-  b.innerHTML = `<b>${count > 1 ? `${count} ` : ''}${short}<i>${packPrice(t)}</i></b><small></small><span>${about}</span>`;
+  b.innerHTML = `<span class="pic"></span><b>${count > 1 ? `${count} ` : ''}${short}</b><small></small><i>${rupees(packPrice(t))}</i>`;
+  showPicture(b.querySelector('.pic')!, cardOf(t));
   b.addEventListener('click', () => addRaiders(t));
   $('t-force').append(b);
 }
@@ -1017,7 +1072,7 @@ function redPanels(): void {
   eye.hidden = !planning || !veil;
   if (veil) {
     const left = document.createElement('small');
-    left.textContent = `−${SCOUT.cost} · ${SCOUT.raid - veil.flown.length} left`;
+    left.textContent = `${rupees(-SCOUT.cost)} · ${SCOUT.raid - veil.flown.length} left`;
     eye.replaceChildren('◉ SCOUT', left);
     eye.setAttribute('aria-disabled', String(!!cantScout(state)));
   }
@@ -1060,7 +1115,7 @@ function redPanels(): void {
   // the button that was pressed has been drawn anew: the keyboard stays where it was
   if (focused >= 0) (minus()[focused] ?? minus().at(-1) ?? canvas).focus({ preventScroll: true });
 }
-/** The computer spends its money, and the player is told on what. */
+/** The computer spends its budget, and the player is told on what. */
 function rebuild(): void {
   const had = new Set(state.units.map((u) => u.id));
   route.wave = 1;
@@ -1079,13 +1134,76 @@ function watchFoe(): void {
   chased = !!state.cap;
 }
 
+// ---------- the budget ----------
+/** Says that something was lost, on the map and on the budget. */
+function lose(what: string, pos: Pt, cost: number): void {
+  if (state.red) return feed(`${what}: the defender loses ${rupees(cost)}`, 'good');
+  feed(`${what} ${rupees(-cost)}`, 'bad');
+  view.loss(pos, rupees(-cost));
+  const el = $('t-money');
+  el.classList.remove('drop');
+  void el.offsetWidth; // so that the animation starts anew
+  el.classList.add('drop');
+}
+function mendAll(): void {
+  if (mode !== 'playing' || state.phase !== 'plan' || state.red || !damage(state)) return;
+  const cost = repairAll(state);
+  if (!cost) {
+    play('empty');
+    return feed('Not enough left in the budget for any repair', 'warn');
+  }
+  play('thud', { vol: 0.7 });
+  const left = damage(state);
+  feed(`Repairs done ${rupees(-cost)}${left ? `, ${rupees(left)} more needed` : ''}`, left ? 'warn' : 'good');
+  changed();
+}
+$('t-mend').addEventListener('click', mendAll);
+$('t-money').addEventListener('click', () => {
+  if (state.red) return;
+  bookOpen = !bookOpen;
+  play('click');
+  dirty = true;
+});
+function bookCard(): void {
+  const box = $('t-book');
+  box.hidden = !bookOpen;
+  $('t-money').setAttribute('aria-expanded', String(bookOpen));
+  if (!bookOpen) return;
+  const { granted, units, strikes, losses, repairs } = state.book,
+    rows: [string, number][] = [
+      ['Granted so far', granted],
+      ['Radars, batteries, aircraft', -units],
+      ['Strikes on launch sites', -strikes],
+      ['Lost to the enemy', -losses],
+      ['Repairs', -repairs],
+      ['Left', state.funds],
+    ];
+  const list = document.createElement('dl');
+  for (const [what, n] of rows) {
+    const line = document.createElement('div'),
+      dt = document.createElement('dt'),
+      dd = document.createElement('dd');
+    dt.textContent = what;
+    dd.textContent = rupees(n);
+    dd.classList.toggle('bad', n < 0);
+    line.append(dt, dd);
+    list.append(line);
+  }
+  const note = document.createElement('p');
+  note.textContent =
+    state.raid < raidsIn(state.scenario)
+      ? 'A new grant comes after each raid, 15% more if nothing gets through.'
+      : 'This is the last raid: no more money will come.';
+  box.replaceChildren(list, note);
+}
+
 // ---------- strike back ----------
 /** Opens or closes the list of launch sites that can be hit. */
 function showSites(): void {
   if (mode !== 'playing' || !strikeSites(state).length) return;
   striking = !striking;
   choose(null);
-  picked = null;
+  picked = town = null;
   dirty = true;
 }
 $('t-strike').addEventListener('click', showSites);
@@ -1141,7 +1259,7 @@ function ask(next: NonNullable<typeof alert>): void {
     p = spot && view.toScreen(spot),
     top = $('t-alert').getBoundingClientRect().top;
   if (next.kind === 'air') view.reveal([...(spot ? [spot] : []), ...sortie!.bogeys.map((t) => t.pos)], top);
-  else if (p && p.y > top - 50) view.pan(0, top - 50 - p.y);
+  else if (p && p.y > top - 50) view.nudge(0, top - 50 - p.y);
 }
 /** Looks for a fight the player could take over, and says so once for each city and each patrol. */
 function watchHands(): void {
@@ -1387,7 +1505,7 @@ function comeBack(result: () => GameEvent[], said = ''): void {
       view.mark(e.pos, '#ff2a6d', 34);
       hurt += e.damage;
       where = cityName(e.city);
-    }
+    } else if (e.type === 'fighter') lose(e.down ? 'Your Su-30 was shot down' : 'Your Su-30 was hit', e.pos, e.cost);
   }
   view.reveal(events.flatMap((e) => (e.type === 'kill' ? [e.pos] : []))); // the fight may have been off the screen
   if (events.length) play(hurt ? 'leakBig' : 'kill', { x: 500 });
@@ -1480,10 +1598,10 @@ let grab: Pt | null = null; // where the finger held the ghost, relative to it
 const siteAt = (x: number, y: number) => strikeSites(state).find((a) => far(view.toScreen(a.from), { x, y }) < 26);
 /** The city under a tap that could be defended by hand. */
 const redSite = (x: number, y: number) => axes().find((a) => far(view.toScreen(a.from), { x, y }) < 28);
-const redCity = (x: number, y: number) =>
-  SCENARIOS[state.scenario].cities.find((c) => far(view.toScreen(c.pos), { x, y }) < 20);
-const swarmAt = (x: number, y: number) => offers.find((o) => far(view.toScreen(cityPos(o.city)), { x, y }) < 34)?.city;
-const near = (x: number, y: number) => unitNear(state, view.toWorld(x, y), 16 / view.scale());
+const swarmAt = (x: number, y: number) => {
+  const city = view.cityAt(x, y);
+  return offers.find((o) => o.city === city || far(view.toScreen(cityPos(o.city)), { x, y }) < 34)?.city;
+};
 
 addEventListener(
   'pointerdown',
@@ -1549,10 +1667,12 @@ canvas.addEventListener('pointermove', (e) => {
 function up(e: PointerEvent): void {
   if (!fingers.delete(e.pointerId) || e.type === 'pointercancel' || moved > slop() || mode !== 'playing') return;
   const p = view.toWorld(e.clientX, e.clientY);
-  const site = state.red && state.phase === 'plan' ? redSite(e.clientX, e.clientY) : undefined,
-    town = state.red && state.phase === 'plan' ? redCity(e.clientX, e.clientY) : undefined;
+  const unit = view.unitAt(e.clientX, e.clientY),
+    raiding = state.red && state.phase === 'plan',
+    site = raiding ? redSite(e.clientX, e.clientY) : undefined,
+    target = raiding && unit === null ? view.cityAt(e.clientX, e.clientY) : null;
   if (site) setRoute({ from: site.id });
-  else if (town) setRoute({ city: town.id });
+  else if (target) setRoute({ city: target });
   else if (aiming) sendCap(p);
   else if (buying) {
     if (!grab) ghost = touch ? (nearestSpot(state, buying, p) ?? p) : p;
@@ -1560,9 +1680,11 @@ function up(e: PointerEvent): void {
   } else if (state.phase === 'raid' && swarmAt(e.clientX, e.clientY))
     ask({ kind: 'gun', city: swarmAt(e.clientX, e.clientY)! });
   else {
-    picked = near(e.clientX, e.clientY)?.id ?? null;
+    picked = unit;
     striking = picked === null && !!siteAt(e.clientX, e.clientY);
-    if (picked !== null || striking) play('click');
+    town = picked === null && !striking && !state.red ? view.cityAt(e.clientX, e.clientY) : null;
+    bookOpen = false;
+    if (picked !== null || striking || town) play('click');
   }
   dirty = true;
 }
@@ -1617,10 +1739,10 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'Enter' && !onButton && aiming && ghost) sendCap(ghost);
   else if (e.key === 'Escape') {
     if (alert) leaveIt();
-    else if (buying || aiming || striking || picked !== null) {
+    else if (buying || aiming || striking || picked !== null || town || bookOpen) {
       choose(null);
-      aiming = striking = false;
-      picked = null;
+      aiming = striking = bookOpen = false;
+      picked = town = null;
     } else pause();
   } else if (e.key === ' ' && !onButton && state.phase === 'raid') {
     speed = speed ? 0 : 1;
@@ -1633,6 +1755,7 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'r' || e.key === 'R') flipRule();
   else if (e.key === 'g' || e.key === 'G') takeOver('aa');
   else if (e.key === 'b' || e.key === 'B') showSites();
+  else if (e.key === 'm' || e.key === 'M') mendAll();
   else return;
   e.preventDefault();
   dirty = true;
@@ -1669,7 +1792,13 @@ function react(e: GameEvent): void {
     case 'out':
       view.mark(e.pos, '#ff9f1c', 30);
       play('damage', { x: x(e.pos) });
-      feed(`${UNITS[e.unit].name} knocked out`, bad);
+      lose(`${UNITS[e.unit].name} knocked out`, e.pos, e.cost);
+      dirty = true;
+      break;
+    case 'fighter':
+      view.mark(e.pos, '#ff9f1c', 30);
+      play('damage', { x: x(e.pos) });
+      lose(e.down ? 'Su-30 shot down' : 'Su-30 hit', e.pos, e.cost);
       dirty = true;
       break;
     case 'empty':
@@ -1681,7 +1810,7 @@ function react(e: GameEvent): void {
       ghost = null;
       play('stage', { k: String(e.raid % 4) });
       if (state.red) {
-        banner(`RAID ${e.raid} OVER · SHIELD ${shield(state)}% · +${e.income} CREDITS`, 3.6);
+        banner(`RAID ${e.raid} OVER · SHIELD ${shield(state)}% · +${rupees(e.income)}`, 3.6);
         if (e.clean) feed('Nothing got through', good);
         rebuild();
         if (state.red.hidden && state.red.hidden.found.length > knew)
@@ -1694,10 +1823,11 @@ function react(e: GameEvent): void {
         planPhase();
         break;
       }
-      banner(`RAID ${e.raid} BEATEN · +${e.income} CREDITS`, 3.2);
-      if (e.clean) feed('Nothing got through: 15% extra', 'good');
+      banner(`RAID ${e.raid} BEATEN · +${rupees(e.income)}`, 3.2);
+      if (e.clean) feed('Nothing got through: 15% more money', 'good');
       if (e.traced) feed(`Launch sites traced: strike back before raid ${e.raid + 1}`, 'good');
-      if (state.units.some((u) => u.out)) feed('Tap a crossed-out unit to repair it', 'bad');
+      if (e.losses) feed(`Lost in this raid: ${rupees(e.losses)}`, 'bad');
+      if (damage(state)) feed(`Repairs would cost ${rupees(damage(state))}`, 'warn');
       if (state.mods.length)
         feed(
           `Next raid: ${state.mods.map((m) => MODS[m].name.toLowerCase().replace('gps', 'GPS')).join(' and ')}`,
@@ -1721,6 +1851,14 @@ const byHand = () => {
     state.airDown && `${state.airDown} from the cockpit`,
   ].filter(Boolean);
   return did.length ? `You stopped ${did.join(' and ')} yourself. ` : '';
+};
+/** What the enemy cost the country. */
+const spentText = () => {
+  const { losses, repairs } = state.book,
+    did = [losses && `${rupees(losses)} lost to the enemy`, repairs && `${rupees(repairs)} spent on repairs`].filter(
+      Boolean,
+    );
+  return did.length ? `${did.join(', ')}. ` : '';
 };
 function end(won: boolean): void {
   closeAlert();
@@ -1762,7 +1900,7 @@ function end(won: boolean): void {
   const gained = points() - had;
   const facts =
     `Shield ${pct}%${res.newBest ? ', a new best' : ''}. ${state.down} stopped, ${state.passed} got through. ` +
-    `${byHand()}+${res.run.xp} XP · ${res.rank.name}${res.rankUp ? ' (rank up!)' : ''}.` +
+    `${spentText()}${byHand()}+${res.run.xp} XP · ${res.rank.name}${res.rankUp ? ' (rank up!)' : ''}.` +
     (gained ? ` ${gained} new research point${gained === 1 ? '' : 's'}.` : '');
   if (!m)
     return showEnd(
@@ -1811,7 +1949,7 @@ function endAttack(won: boolean): void {
   const gained = points() - had;
   showEnd(
     won ? `THE SHIELD BROKE IN RAID ${state.raid} · GRADE ${res.run.defence}` : 'THE SHIELD HELD',
-    `${won ? 'You found the hole.' : 'Six raids were not enough.'} ${pct}% of the shield is left${res.newBest ? ', and that is your fastest attack here' : ''}. ` +
+    `${won ? 'You found the hole.' : 'Three raids were not enough.'} ${pct}% of the shield is left${res.newBest ? ', and that is your fastest attack here' : ''}. ` +
       `${state.passed} got through, ${state.down} were stopped. ` +
       `+${res.run.xp} XP · ${res.rank.name}${res.rankUp ? ' (rank up!)' : ''}.` +
       (gained ? ` ${gained} new research point${gained === 1 ? '' : 's'}.` : ''),
@@ -1840,12 +1978,28 @@ function panels(): void {
   text('t-raid', `${state.raid} / ${raidsIn(state.scenario)}`);
   text('t-shield', `${pct}%`);
   $('t-shield').classList.toggle('bad', pct < 65 && !state.red);
-  text('t-credits', fmt(state.red?.credits ?? state.credits));
+  const funds = state.red?.funds ?? state.funds,
+    bill = damage(state),
+    money = $('t-money');
+  text('t-funds', rupees(funds));
+  $('t-funds').classList.toggle('bad', funds < 0);
+  money.querySelector('small')!.textContent = state.red ? 'RAID BUDGET' : 'DEFENCE BUDGET ▾';
+  money.classList.toggle('fixed', !!state.red);
+  if (state.red) bookOpen = false;
+  bookCard();
+  const fix = $('t-mend');
+  fix.hidden = !bill;
+  if (bill) {
+    const n = document.createElement('small');
+    n.textContent = rupees(bill);
+    fix.replaceChildren('✚ REPAIR ALL', n);
+    fix.setAttribute('aria-disabled', String(funds <= 0));
+  }
   for (const b of document.querySelectorAll<HTMLButtonElement>('#t-shop .card')) {
     const t = b.dataset.unit as UnitType;
     b.disabled = !planning;
-    b.setAttribute('aria-disabled', String(state.credits < costOf(state, t))); // still answers a tap, with the reason
-    b.querySelector('i')!.textContent = String(costOf(state, t));
+    b.setAttribute('aria-disabled', String(state.funds < costOf(state, t))); // still answers a tap, with the reason
+    b.querySelector('i')!.textContent = rupees(costOf(state, t));
     b.setAttribute('aria-pressed', String(buying === t));
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>('#t-speed button'))
@@ -1917,11 +2071,49 @@ function panels(): void {
   unitCard();
 }
 
+function cardButton(label: string, ok: boolean, fn: () => void): HTMLElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'b';
+  b.textContent = label;
+  b.disabled = !ok;
+  b.addEventListener('click', () => {
+    fn();
+    play('click');
+    changed();
+  });
+  return b;
+}
+/** A city, and what it would cost to repair it. */
+function cityCard(box: HTMLElement, id: string): void {
+  const { hp } = state.cities.find((c) => c.id === id)!,
+    h = document.createElement('h2'),
+    p = document.createElement('p'),
+    row = document.createElement('div');
+  h.textContent = cityName(id);
+  row.className = 'row';
+  p.textContent = !hp
+    ? 'Destroyed. It cannot be rebuilt before the war is over.'
+    : hp === 100
+      ? 'Untouched.'
+      : `${hp}% still stands. Nothing mends by itself.`;
+  if (state.phase === 'plan' && hp && hp < 100) {
+    const { points, cost, whole } = mending(state, id);
+    if (points < 100 - hp) p.textContent += ` All of it would cost ${rupees(whole)}.`;
+    row.append(
+      cardButton(points ? `REPAIR +${points}% FOR ${rupees(cost)}` : 'NO MONEY FOR REPAIRS', points > 0, () =>
+        mend(state, id),
+      ),
+    );
+  }
+  box.replaceChildren(h, p, row);
+}
 function unitCard(): void {
   const box = $('t-unit'),
     u = state.units.find((x) => x.id === picked);
-  box.hidden = !u && !striking;
+  box.hidden = !u && !striking && !town;
   if (striking) return siteCard(box);
+  if (!u && town) return cityCard(box, town);
   if (!u) return;
   const spec = UNITS[u.type],
     h = document.createElement('h2'),
@@ -1930,28 +2122,16 @@ function unitCard(): void {
   row.className = 'row';
   const lines = [spec.about];
   if (spec.rounds) lines.push(`${u.rounds} of ${roundsOf(state, u.type)} rounds · ${u.kills} stopped`);
-  if (u.out) lines.push('Knocked out by a radar hunter.');
+  if (u.out) lines.push('Knocked out by a radar hunter. It does nothing until it is repaired.');
   if (u.sea) lines.push('On a ship.');
   const aim = aimLeft(state, u.type, u.pos);
   if (aim < 1)
     lines.push(`${u.type === 'short' ? 'Rain' : 'GPS jamming'}: ${Math.round((1 - aim) * 100)}% less likely to hit.`);
-  const button = (label: string, ok: boolean, fn: () => void) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'b';
-    b.textContent = label;
-    b.disabled = !ok;
-    b.addEventListener('click', () => {
-      fn();
-      play('click');
-      changed();
-    });
-    row.append(b);
-  };
+  const button = (label: string, ok: boolean, fn: () => void) => row.append(cardButton(label, ok, fn));
   if (state.phase === 'plan' && !state.red) {
     if (u.out)
-      button(`REPAIR −${repairCost(state, u)}`, state.credits >= repairCost(state, u), () => repair(state, u.id));
-    button(`REMOVE +${refund(state, u)}`, true, () => {
+      button(`REPAIR ${rupees(-repairCost(state, u))}`, state.funds >= repairCost(state, u), () => repair(state, u.id));
+    button(`REMOVE +${rupees(refund(state, u))}`, true, () => {
       sell(state, u.id);
       picked = null;
     });
@@ -1980,8 +2160,8 @@ function siteCard(box: HTMLElement): void {
       cost = strikeCost(state, a.id);
     b.type = 'button';
     b.className = 'b site';
-    b.textContent = `${a.name} · ${state.fog ? 'a third' : strikeSaves(state, a.id)} fewer${a.id === state.jam?.axis ? ', ends the jamming' : ''} · −${cost}`;
-    b.disabled = state.credits < cost;
+    b.textContent = `${a.name} · ${state.fog ? 'a third' : strikeSaves(state, a.id)} fewer${a.id === state.jam?.axis ? ', ends the jamming' : ''} · ${rupees(-cost)}`;
+    b.disabled = state.funds < cost;
     b.addEventListener('click', () => {
       hitSite(a.id);
       changed();
@@ -2026,7 +2206,7 @@ function hint(): void {
     const about = small() ? `${UNITS[buying].name}: ${UNITS[buying].about} ` : ''; // the cards have no room for it there
     if (afloat(state, buying, ghost))
       return tip(
-        `On a ship: ${costAt(state, buying, ghost)} credits. ${touch ? 'Tap the marker to place it' : 'Click to place'}`,
+        `On a ship: ${rupees(costAt(state, buying, ghost))}. ${touch ? 'Tap the marker to place it' : 'Click to place'}`,
       );
     return tip(about + (touch ? 'Drag the marker, then tap it to place' : 'Click to place · Esc to stop'));
   }
@@ -2069,7 +2249,7 @@ function frame(now: number): void {
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000 || 0));
   last = now;
   if (mode === 'gun' || mode === 'range' || document.body.classList.contains('boot')) return; // or the trailer
-  if (mode === 'menu' && (page === 'home' || page === 'research' || page === 'training')) {
+  if (mode === 'menu' && (page === 'home' || page === 'side' || page === 'training')) {
     if (!sheetOpen()) view.drawHome(now / 1000, page === 'home' ? pins() : []);
     return;
   }
@@ -2095,7 +2275,7 @@ function frame(now: number): void {
     now / 1000,
     dt * Math.max(speed, 0.5),
     buying && ghost ? { type: buying, pos: ghost, handle: touch } : null,
-    picked,
+    { unit: picked, city: town },
     aiming ? ghost : null,
     mode === 'playing' && tipNow ? spotOf(tipNow, state) : null,
     offers.map((o) => o.city),
@@ -2138,23 +2318,6 @@ function openLink(q: URLSearchParams): void {
   } else return;
   linkSeed = readSeed(q.get('seed'));
 }
-/** The trailer once more (see boot.ts). Back leaves it. */
-$('t-trailer').addEventListener('click', () => {
-  let open = true;
-  openLayer(() => {
-    open = false;
-    dispatchEvent(new Event('trailer:skip'));
-  });
-  addEventListener(
-    'trailer:over',
-    () => {
-      if (open) closeLayer();
-      $('t-trailer').focus({ preventScroll: true });
-    },
-    { once: true },
-  );
-  dispatchEvent(new Event('trailer:play'));
-});
 addEventListener('game:open', (e) => openLink((e as CustomEvent<URLSearchParams>).detail));
 openPage('home');
 if (location.search) {
@@ -2186,7 +2349,7 @@ if (import.meta.env.DEV)
       },
       view,
       go,
-      /** Lets the test planner spend the credits. */
+      /** Lets the test planner spend the budget. */
       plan() {
         if (state.red) defend(state);
         else planner.plan(state);

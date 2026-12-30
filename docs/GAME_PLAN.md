@@ -18,10 +18,13 @@ separate pages. They are now one game. The map of India is the main menu and the
 | Defend | Runs the raid in real time, scrambles fighters | Map Defence |
 | Take the gun or the drone kit | Switches to first person when a swarm nears any city, any number of times a raid | Gunner mode |
 | Fly the fighter | Takes the lead jet of a scramble and fights the bogeys from the cockpit | New, section 2.4 |
-| Strike back | Hits a launch site that the sensors traced, for credits | Salvo Sim |
+| Strike back | Hits a launch site that the sensors traced, for money | Salvo Sim |
 
 - **Removed:** the Geo-Map and Reality Check tabs, the missile cities (an idea, not something found in India), the cyber
   chart, and the Salvo Sim with its drills, 100-trial averages and calibration notes.
+- **Simplified on 30 December 2026:** free play and attack mode are one entry that asks for the side; research and the
+  armory are one entry; three raids instead of six; a defence budget in rupees; real names; the map as a table model
+  with pictures (phase 6, first point).
 - **Kept beside the game:** the gun range (the old Gunner mode menu: waves, survival, daily challenge), the armory,
   and the record. Salvos already in a player's history stay there, with their XP.
 
@@ -324,6 +327,24 @@ Each phase ends with a playable build, pushed and hosted.
 - [ ] Playtest strike back: is it worth its price next to another battery?
 
 **Phase 6: variety and community**
+- [x] Simpler, and a map to build on (30 December 2026). Numbers further down that speak of six raids, credits, or short,
+      medium and long batteries are from before this change
+  - Free play asks for the side first, defence or attack; research and the armory are one entry; the chip shows the rank,
+    and behind it all eight ranks with what each one takes. The default name "Commander" is gone: it is also a rank
+  - Real names: Rohini, Netra, ZU-23, Akash, S-400, and AAD, which is the only one not in service yet. Ranges and
+    odds stay invented
+  - One defence budget in crore rupees (`State.funds`, with a ledger in `State.book`). A fighter lost costs 1,100, a hit on
+    one part of that, a destroyed radar or battery half its price at once and money again to repair. Cities no longer
+    heal by themselves: each point costs money (`mending`)
+  - Three raids a game, at the strengths of the old raids 2, 5 and 8 (`STRENGTH`)
+  - The land is a tilted table model with raised mountains (`tilt.ts`, `relief.ts`), and everything on it is a picture made
+    with Blender scripts (`tools/pictures/`, 45 degrees, 1.5 MB). Units keep a distance from each other and from the
+    houses of a city; the picture follows the pointer in green or red before it is placed
+  - In tests a simple planner wins every steady game on a standard budget with 88 to 99% shield, and 40 of 42 on a lean
+    one with 73 to 91%; with changing raids 68 to 89%, losing 2 of 42. Doing nothing loses in raid 1 or 2. In attack
+    mode a plain mixed plan wins 40 to 65% on every front; over All India it must strike two cities in a raid
+- [ ] Playtest: is the money tight enough to make repairs a choice? Is the third raid too sudden?
+- [ ] An attack mission in the campaign, which has only defences so far
 - [x] Four theatres in free play, on the same map of India, each with one rule of its own (`SCENARIOS` in
       `src/theatre/sim.ts`):
   - Desert line (Jaisalmer, Bikaner, Jodhpur): radars see 30% farther near the ground, but drones come in raids of up

@@ -9,9 +9,9 @@ const delhi = CITIES.find((c) => c.id === 'delhi')!.pos;
 /** Drones from the desert to Delhi, one gun battery and a radar. */
 function swarm(count = 10, fog = false): State {
   const s = newGame(3, 'west', 'standard', 0, { fog });
-  s.credits = 5000;
+  s.funds = 50000;
   place(s, 'radar', at(75.9, 28.8));
-  place(s, 'short', { x: delhi.x - 5, y: delhi.y });
+  place(s, 'short', { x: delhi.x - 10, y: delhi.y });
   s.plan = [
     { type: 'drone', count, axis: { id: 'desert', name: 'Western desert', from: at(67.3, 26.3) }, city: 'delhi' },
   ];

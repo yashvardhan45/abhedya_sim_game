@@ -310,11 +310,15 @@ describe('the messages between the map and the cockpit', () => {
       passed: [1],
       lost: false,
       arms: 3,
+      hurt: 40,
       muted: false,
     };
     expect(readNews(ok)).toEqual(ok);
     for (const bad of [{ down: [-1] }, { down: [1.5] }, { passed: '1' }, { down: [99] }, { arms: -1 }])
       expect(readNews({ ...ok, ...bad }), JSON.stringify(bad)).toBeNull();
+    // an older page says nothing about the state of the plane
+    expect(readNews({ ...ok, hurt: undefined })).toMatchObject({ hurt: 0 });
+    expect(readNews({ ...ok, hurt: 500 })).toMatchObject({ hurt: 100 });
   });
 });
 

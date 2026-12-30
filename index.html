@@ -81,9 +81,11 @@
 
       <header id="t-top">
         <button type="button" class="b" id="t-pause">☰ MENU</button>
-        <div class="stat"><small>RAID</small><b id="t-raid">1 / 6</b></div>
+        <div class="stat"><small>RAID</small><b id="t-raid">1 / 3</b></div>
         <div class="stat"><small>SHIELD</small><b id="t-shield">100%</b></div>
-        <div class="stat"><small>CREDITS</small><b id="t-credits">0</b></div>
+        <button type="button" class="stat" id="t-money" aria-expanded="false" aria-controls="t-book">
+          <small>DEFENCE BUDGET ▾</small><b id="t-funds">₹0 cr</b>
+        </button>
         <div id="t-speed" role="group" aria-label="Speed">
           <button type="button" class="b" data-speed="0" aria-label="Pause">Ⅱ</button>
           <button type="button" class="b" data-speed="1">1×</button>
@@ -107,7 +109,7 @@
         <ul id="t-key">
           <li><i class="k low"></i>seen near the ground</li>
           <li><i class="k hill"></i>hills hide low flyers</li>
-          <li class="clear-only"><i class="k hid"></i>hollow = no sensor sees it</li>
+          <li class="clear-only"><i class="k hid"></i>faint = no sensor sees it</li>
           <li class="fog-only"><i class="k unk"></i>unknown: L low, H high</li>
           <li class="fog-only"><i class="k dec"></i>decoy</li>
         </ul>
@@ -122,6 +124,7 @@
         </div>
       </section>
 
+      <section id="t-book" hidden aria-label="Where the money went"></section>
       <section id="t-unit" hidden aria-live="polite"></section>
       <div id="t-tip" role="status" aria-live="polite"></div>
       <ol id="t-feed" aria-live="polite"></ol>
@@ -166,6 +169,7 @@
         <div id="t-do">
           <button type="button" class="b" id="t-place" hidden>✓ PLACE</button>
           <button type="button" class="b" id="t-cancel" hidden>✕</button>
+          <button type="button" class="b" id="t-mend" hidden></button>
           <button type="button" class="b" id="t-strike" hidden>◎ STRIKE BACK</button>
           <button type="button" class="b" id="t-scout" hidden></button>
           <button type="button" class="b go" id="t-go">▶ START RAID</button>
@@ -181,19 +185,15 @@
         <div id="t-who" data-on="home">
           <button id="acct-chip" type="button" class="acct-chip">
             <span class="acct-emb" aria-hidden="true"></span
-            ><span class="acct-meta"><b id="acct-name">Commander</b><small id="acct-sub">RECRUIT</small></span
+            ><span class="acct-meta"
+              ><b id="acct-name">RECRUIT</b><small id="acct-sub">Ranks and record</small
+              ><span class="acct-bar" aria-hidden="true"><i></i></span></span
             ><i class="acct-dot" aria-hidden="true"></i>
           </button>
           <button id="acct-signin" type="button" class="btn acct-signin" hidden>SIGN IN</button>
         </div>
         <div id="t-head">
-          <button
-            type="button"
-            class="b"
-            id="t-back"
-            data-on="campaign free attack research training"
-            aria-label="Back"
-          >
+          <button type="button" class="b" id="t-back" data-on="campaign side free attack training" aria-label="Back">
             ◀
           </button>
           <svg id="t-logo" data-on="home" viewBox="0 0 64 64" fill="none" stroke-width="2.5" aria-hidden="true">
@@ -214,12 +214,24 @@
         <nav id="t-nav" data-on="home" aria-label="Main menu">
           <button type="button" class="nav main" data-go="continue" id="t-continue"><b>▶ CONTINUE</b><i></i></button>
           <button type="button" class="nav main" data-go="campaign"><b>★ CAMPAIGN</b><i id="t-nav-stars"></i></button>
-          <button type="button" class="nav" data-go="free"><b>FREE PLAY</b><i>any front, your rules</i></button>
-          <button type="button" class="nav" data-go="attack"><b>ATTACK MODE</b><i>play as the enemy</i></button>
-          <button type="button" class="nav" data-go="research"><b>RESEARCH</b><i id="t-nav-points"></i></button>
+          <button type="button" class="nav main" data-go="side">
+            <b>FREE PLAY</b><i>defend or attack, on any front</i>
+          </button>
           <button type="button" class="nav" data-go="training"><b>TRAINING</b><i>gun, drone kit, fighter</i></button>
-          <button type="button" class="nav" data-go="armory"><b>ARMORY</b><i>29 systems</i></button>
-          <button type="button" class="nav" data-go="career"><b>MY RECORD</b><i id="t-nav-battles"></i></button>
+          <button type="button" class="nav" data-go="armory">
+            <b>ARMORY &amp; RESEARCH</b><i id="t-nav-points"></i>
+          </button>
+        </nav>
+
+        <nav id="t-side" data-on="side" aria-label="Which side to play">
+          <button type="button" class="nav side" data-side-page="free">
+            <span class="pic" data-pic="long"></span><b>DEFENCE</b
+            ><i>Place radars, guns and missiles, and hold the shield through three raids.</i>
+          </button>
+          <button type="button" class="nav side foe" data-side-page="attack">
+            <span class="pic" data-pic="card-jet"></span><b>ATTACK</b
+            ><i>Play as the enemy: find the gap in the computer’s shield and break it within three raids.</i>
+          </button>
         </nav>
 
         <nav id="t-train" data-on="training" aria-label="Training">
@@ -252,20 +264,27 @@
         <fieldset id="t-raids" data-on="free">
           <legend>RAIDS</legend>
         </fieldset>
-        <div id="t-lab" data-on="research"></div>
         <p id="t-best" data-on="campaign free attack"></p>
 
         <details id="t-how" data-on="home paused">
           <summary>HOW TO PLAY</summary>
           <ul>
-            <li><b>Plan.</b> Intel shows what is coming and where. Buy units, place them, start the raid.</li>
+            <li>
+              <b>Plan.</b> Intel shows what is coming and where. Buy units, place them, start the raid. A game has
+              three.
+            </li>
             <li>
               <b>See.</b> Batteries fire only at what a sensor sees. Drones and cruise missiles fly low, and hills hide
-              them. Only the missile shield stops ballistic missiles.
+              them. Only AAD interceptors stop ballistic missiles.
             </li>
             <li>
               <b>Fight by hand.</b> When drones near a city, take its AA gun or its drone kit and shoot them down
               yourself. The raid waits, and you can go back and forth as often as you like.
+            </li>
+            <li>
+              <b>Mind the budget.</b> It pays for units and strikes. A radar or battery that is knocked out takes half
+              its price with it, and a fighter that is shot down ₹1,100 cr. After a raid, repairs cost money too:
+              nothing mends by itself. Tap the budget to see where it went.
             </li>
             <li>
               <b>Strike back.</b> Between raids, hit a launch site your sensors traced. A third fewer will come from
@@ -280,19 +299,19 @@
               can move before it starts.
             </li>
             <li>
-              <b>Attack mode</b> turns it round: you are the enemy and plan the raids. The batteries are hidden until a
-              scout passes them or they shoot. Pick a launch site, a city and a wave, and add raiders. Break the shield
-              below 50% within six raids. The defender learns from each.
+              <b>Attack</b> turns it round: you are the enemy and plan the raids. The batteries are hidden until a scout
+              passes them or they shoot. Pick a launch site, a city and a wave, and add raiders. Break the shield below
+              50% within three raids. The defender learns from each.
             </li>
-            <li>Tap a unit to repair or remove it. Below 50% shield the defence has failed.</li>
+            <li>Tap a unit or a city to repair it, or a unit to remove it. Below 50% shield the defence has failed.</li>
             <li class="for-touch">Drag a unit from its card onto the map. Pinch to zoom.</li>
             <li class="for-mouse">
               Keys: 1–6 units, Space pause, G AA gun, C drone kit, F scramble, V fly, B strike back, R fire rule, Esc
-              menu. In attack mode: 1–6 raiders, L launch site, T city, W wave, S scout, N send the next wave.
+              menu. M repair all. In an attack: 1–6 raiders, L launch site, T city, W wave, S scout, N send the next
+              wave.
             </li>
           </ul>
         </details>
-        <button type="button" class="b" id="t-trailer" data-on="home">▶ WATCH THE TRAILER</button>
         <label class="opt" id="t-tips-opt"><input type="checkbox" id="t-tips" /> Tutorial tips</label>
         <label class="opt" data-on="home paused"><input type="checkbox" id="t-mute" /> Mute sound</label>
         <div class="row" data-on="campaign free attack paused over">
@@ -311,12 +330,23 @@
       </div>
     </main>
 
-    <section id="tab-armory" class="sheet" role="dialog" aria-label="Armory" hidden>
+    <section id="tab-armory" class="sheet" role="dialog" aria-label="Armory and research" hidden>
       <div class="sheet-top">
         <button type="button" class="b" data-close>◀ BACK</button>
-        <h2>ARMORY</h2>
+        <h2>ARMORY &amp; RESEARCH</h2>
+        <div id="arm-tabs" role="tablist" aria-label="Armory and research">
+          <button type="button" class="b" role="tab" id="arm-tab-research" aria-controls="arm-research">
+            RESEARCH
+          </button>
+          <button type="button" class="b" role="tab" id="arm-tab-systems" aria-controls="arm-systems">
+            29 SYSTEMS
+          </button>
+        </div>
       </div>
-      <div class="sheet-body space-y-4">
+      <div class="sheet-body" id="arm-research" role="tabpanel" aria-labelledby="arm-tab-research">
+        <div id="t-lab"></div>
+      </div>
+      <div class="sheet-body space-y-4" id="arm-systems" role="tabpanel" aria-labelledby="arm-tab-systems" hidden>
         <div class="flex flex-col sm:flex-row gap-2">
           <label class="sr-only" for="w-search">Search systems</label>
           <input type="search" id="w-search" placeholder="Search" class="sel sm:max-w-xs" />
@@ -350,6 +380,7 @@
         <p id="car-where"></p>
       </div>
       <div class="sheet-body space-y-4">
+        <div id="car-ranks" class="cyber-panel p-3 sm:p-4"></div>
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <div id="car-profile" class="lg:col-span-5 cyber-panel p-4" aria-live="polite"></div>
           <div id="car-bests" class="lg:col-span-7 cyber-panel p-3 sm:p-4 min-w-0"></div>

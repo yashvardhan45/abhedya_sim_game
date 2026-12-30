@@ -9,7 +9,10 @@ export type ThreatType = 'drone' | 'cruise' | 'jet' | 'hunter' | 'ballistic' | '
 interface UnitSpec {
   name: string;
   short: string;
+  /** what it is, on its card */
+  role: string;
   about: string;
+  /** all money is in crore rupees (1 crore = 10 million); the prices are rounded guesses for a game, as are the ranges */
   cost: number;
   /** how far it shoots; 0 for sensors */
   range: number;
@@ -20,12 +23,14 @@ interface UnitSpec {
   interval: number;
   hit: Partial<Record<ThreatType, number>>;
 }
+/** The names are those of systems that India has, or is testing; what they can do here is made up. */
 export const UNITS: Record<UnitType, UnitSpec> = {
   radar: {
-    name: 'Radar',
-    short: 'RADAR',
+    name: 'Rohini radar',
+    short: 'ROHINI',
+    role: 'Radar',
     about: 'Finds targets for every battery. Hills hide low flyers from it, unless it stands on one.',
-    cost: 80,
+    cost: 800,
     range: 0,
     high: 95,
     low: 36,
@@ -34,10 +39,11 @@ export const UNITS: Record<UnitType, UnitSpec> = {
     hit: {},
   },
   aew: {
-    name: 'Radar aircraft',
-    short: 'AEW',
+    name: 'Netra radar aircraft',
+    short: 'NETRA',
+    role: 'Flying radar',
     about: 'Looks down over the hills and sees everything around it. Radar hunters cannot reach it.',
-    cost: 240,
+    cost: 2400,
     range: 0,
     high: 85,
     low: 70,
@@ -46,10 +52,11 @@ export const UNITS: Record<UnitType, UnitSpec> = {
     hit: {},
   },
   short: {
-    name: 'Guns and lasers',
-    short: 'GUNS',
-    about: 'Cheap and tireless against drones, but only close by.',
-    cost: 60,
+    name: 'ZU-23 guns',
+    short: 'ZU-23',
+    role: 'Guns, close range',
+    about: 'Twin guns, close range. Cheap and tireless against drones.',
+    cost: 600,
     range: 14,
     high: 14,
     low: 12,
@@ -58,10 +65,11 @@ export const UNITS: Record<UnitType, UnitSpec> = {
     hit: { drone: 0.6, cruise: 0.3, hunter: 0.25 },
   },
   medium: {
-    name: 'Medium missiles',
-    short: 'MEDIUM',
-    about: 'The all-rounder: drones, cruise missiles and jets.',
-    cost: 140,
+    name: 'Akash missiles',
+    short: 'AKASH',
+    role: 'Missiles, medium range',
+    about: 'Medium range, the all-rounder: drones, cruise missiles and jets.',
+    cost: 1400,
     range: 32,
     high: 32,
     low: 12,
@@ -70,10 +78,11 @@ export const UNITS: Record<UnitType, UnitSpec> = {
     hit: { drone: 0.75, cruise: 0.65, jet: 0.55, hunter: 0.5 },
   },
   long: {
-    name: 'Long-range missiles',
-    short: 'LONG',
-    about: 'Reaches jets before they arrive. Too precious to spend on drones.',
-    cost: 250,
+    name: 'S-400 Triumf',
+    short: 'S-400',
+    role: 'Missiles, long range',
+    about: 'Long range: reaches jets before they arrive. Too precious to spend on drones.',
+    cost: 2500,
     range: 62,
     high: 62,
     low: 12,
@@ -82,10 +91,11 @@ export const UNITS: Record<UnitType, UnitSpec> = {
     hit: { cruise: 0.55, jet: 0.75, hunter: 0.55 },
   },
   bmd: {
-    name: 'Missile shield',
-    short: 'BMD',
-    about: 'The only answer to ballistic missiles, and good for nothing else.',
-    cost: 220,
+    name: 'AAD interceptors',
+    short: 'AAD',
+    role: 'Stops ballistic missiles',
+    about: 'The only answer to ballistic missiles, and good for nothing else. In real life not in service yet.',
+    cost: 2200,
     range: 48,
     high: 60,
     low: 0,
@@ -96,7 +106,9 @@ export const UNITS: Record<UnitType, UnitSpec> = {
 };
 export const UNIT_TYPES = Object.keys(UNITS) as UnitType[];
 export const MAX_AEW = 2;
-const SPACING = 4;
+const SPACING = 7;
+/** How far from the middle of a city the houses reach: nothing can be built there. */
+export const TOWN = 9;
 
 interface ThreatSpec {
   name: string;
@@ -128,8 +140,9 @@ export interface Scenario {
   about: string;
   cities: readonly City[];
   axes: readonly Axis[];
-  credits: number;
-  income: number;
+  /** the budget at the start, and what is granted after each raid */
+  funds: number;
+  grant: number;
   /** size of the raids */
   force: number;
   /** XP multiplier */
@@ -138,8 +151,8 @@ export interface Scenario {
   war?: War;
   /** what is different here, in the player's words */
   rule?: { name: string; about: string; red?: string };
-  /** how many raiders of each kind come in a raid, in place of the usual mix */
-  mix?: (raid: number) => Partial<Record<ThreatType, number>>;
+  /** how many raiders of each kind come in a raid of this strength (STRENGTH), in place of the usual mix */
+  mix?: (strength: number) => Partial<Record<ThreatType, number>>;
   /** how far radars see near the ground */
   ground?: Ground;
   /** units can stand on ships */
@@ -150,7 +163,7 @@ export interface Scenario {
   script?: readonly (readonly Group[])[];
   units?: readonly UnitType[];
 }
-/** `pay`: the attacker's credits for each credit's worth of raiders the theatre usually sends. `stock`: how many more
+/** `pay`: the attacker's money for each rupee's worth of raiders the theatre usually sends. `stock`: how many more
  *  raiders are for sale than elsewhere. `foe`: the defender's money, against what a player would have. */
 export interface War {
   pay: number;
@@ -201,33 +214,33 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     about: 'Delhi, Ahmedabad and Mumbai. Open desert, with the Aravalli hills in the middle.',
     cities: cities('delhi', 'ahmedabad', 'mumbai'),
     axes: [AXES.northwest, AXES.desert, AXES.arabian],
-    credits: 900,
-    income: 330,
+    funds: 14000,
+    grant: 6000,
     force: 1,
     bonus: 1,
-    war: { pay: 0.9 },
+    war: { pay: 0.9, foe: 0.84 },
   },
   south: {
     name: 'Peninsula',
     about: 'Bengaluru, Chennai and Hyderabad. Sea on every side and mountains along both coasts.',
     cities: cities('bengaluru', 'chennai', 'hyderabad'),
     axes: [AXES.southwest, AXES.south, AXES.bay, AXES.arabian],
-    credits: 900,
-    income: 330,
+    funds: 14000,
+    grant: 6000,
     force: 1.1,
     bonus: 1.15,
-    war: { pay: 0.82, foe: 1.05 },
+    war: { pay: 0.82, foe: 0.92 },
   },
   nation: {
     name: 'All India',
     about: 'Seven cities, seven ways in. You cannot be strong everywhere.',
     cities: CITIES,
     axes: Object.values(AXES),
-    credits: 1500,
-    income: 560,
+    funds: 23000,
+    grant: 10500,
     force: 1.7,
     bonus: 1.4,
-    war: { pay: 0.73 },
+    war: { pay: 0.73, foe: 0.87 },
   },
   desert: {
     name: 'Desert line',
@@ -235,16 +248,16 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     rule: {
       name: 'Open ground',
       about:
-        'No hills: radars see 30% farther near the ground. But radar hunters come from raid 2, and swarms empty your launchers.',
+        'No hills: radars see 30% farther near the ground. But radar hunters come in every raid, and swarms empty your launchers.',
       red: 'No hills to hide behind: radars see 30% farther near the ground. But you have great swarms to spend.',
     },
     cities: cities('jaisalmer', 'bikaner', 'jodhpur'),
     axes: [FAR.canal, FAR.dunes, FAR.salt],
-    credits: 900,
-    income: 300,
+    funds: 13500,
+    grant: 5800,
     force: 1.5,
     bonus: 1.1,
-    war: { pay: 1.4, stock: 0.75, foe: 0.82 },
+    war: { pay: 1.4, stock: 0.75, foe: 0.8 },
     ground: { hill: 1.5, flat: 1.3 },
     mix: (r) => ({
       drone: 10 + 6.5 * r,
@@ -257,7 +270,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
   himalaya: {
     name: 'High Himalaya',
     about:
-      'Srinagar, Leh and Shimla, with a wall of mountains between them. Cruise missiles from raid 1, but no ballistic ones.',
+      'Srinagar, Leh and Shimla, with a wall of mountains between them. Many cruise missiles, but no ballistic ones.',
     rule: {
       name: 'Valleys and crests',
       about:
@@ -265,11 +278,11 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     },
     cities: cities('srinagar', 'leh', 'shimla'),
     axes: [FAR.westpass, FAR.passes, FAR.plateau, AXES.northwest],
-    credits: 900,
-    income: 290,
+    funds: 13500,
+    grant: 5600,
     force: 1.7,
     bonus: 1.2,
-    war: { pay: 0.9 },
+    war: { pay: 0.9, foe: 0.9 },
     ground: { hill: 2, flat: 0.5 },
     mix: (r) => ({
       drone: 6 + 3 * r,
@@ -288,11 +301,11 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     },
     cities: cities('mumbai', 'goa', 'kochi', 'lakshadweep'),
     axes: [AXES.arabian, FAR.opensea, FAR.deepsouth],
-    credits: 1080,
-    income: 400,
+    funds: 16500,
+    grant: 7500,
     force: 1,
     bonus: 1.2,
-    war: { pay: 0.87, foe: 1.03 },
+    war: { pay: 0.87, foe: 0.8 },
     ships: true,
     mix: (r) => ({
       drone: 4 + 2 * r,
@@ -307,32 +320,32 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
     about: 'Bhopal, Nagpur and Hyderabad, deep inland. Ballistic missiles from raid 1, more in every raid.',
     rule: {
       name: 'Falling debris',
-      about: `Stop a ballistic missile inside the marked ring and its debris still costs the city ${DEBRIS.damage}%. Put the missile shield out in front.`,
+      about: `Stop a ballistic missile inside the marked ring and its debris still costs the city ${DEBRIS.damage}%. Put the AAD interceptors out in front.`,
       red: `Even a ballistic missile that is stopped costs the city ${DEBRIS.damage}%, if it happens inside the marked ring.`,
     },
     cities: cities('bhopal', 'nagpur', 'hyderabad'),
     axes: [AXES.bay, AXES.arabian, AXES.northeast],
-    credits: 1250,
-    income: 480,
+    funds: 19000,
+    grant: 9000,
     force: 1,
     bonus: 1.3,
-    war: { pay: 1.4, stock: 1.3, foe: 0.78 },
+    war: { pay: 1.4, stock: 1.6, foe: 0.84 },
     debris: true,
     mix: (r) => ({
       drone: 4 + 2 * r,
       jet: 0.5 + 0.5 * r,
       cruise: r < 3 ? 0 : r - 1,
       hunter: r < 4 ? 0 : 0.6 * (r - 3),
-      ballistic: 1 + 0.9 * r,
+      ballistic: 1 + 1.4 * r,
     }),
   },
   m1: {
     name: 'First light',
-    about: 'Three small raids on Delhi and Ahmedabad. Learn radars, guns and medium missiles.',
+    about: 'Three small raids on Delhi and Ahmedabad. Learn radars, guns and Akash missiles.',
     cities: cities('delhi', 'ahmedabad'),
     axes: [AXES.northwest, AXES.desert],
-    credits: 360,
-    income: 320,
+    funds: 4000,
+    grant: 3400,
     force: 0,
     bonus: 0.6,
     units: ['radar', 'short', 'medium'],
@@ -349,23 +362,17 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
   },
   m2: {
     name: 'The blind side',
-    about: 'Four raids on the south. Learn hills, low flyers, fighters and the radar aircraft.',
+    about: 'Three raids on the south. Learn hills, low flyers, fighters and the radar aircraft.',
     cities: cities('bengaluru', 'chennai', 'hyderabad'),
     axes: [AXES.southwest, AXES.arabian, AXES.bay, AXES.south],
-    credits: 500,
-    income: 390,
+    funds: 5500,
+    grant: 6000,
     force: 0,
     bonus: 0.9,
     units: ['radar', 'aew', 'short', 'medium', 'long'],
     script: [
       [group('cruise', 7, 'southwest', 'bengaluru')],
       [group('cruise', 3, 'arabian', 'hyderabad'), group('drone', 16, 'bay', 'chennai')],
-      [
-        group('jet', 4, 'arabian', 'hyderabad'),
-        group('jet', 3, 'bay', 'chennai'),
-        group('drone', 14, 'southwest', 'bengaluru'),
-        group('cruise', 4, 'south', 'chennai'),
-      ],
       [
         group('cruise', 7, 'southwest', 'bengaluru'),
         group('cruise', 7, 'bay', 'chennai'),
@@ -377,35 +384,22 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
   },
   m3: {
     name: 'Iron rain',
-    about: 'Five raids on the whole country. Learn the missile shield, and how to live with radar hunters.',
+    about: 'Three raids on the whole country. Learn the AAD interceptors, and how to live with radar hunters.',
     cities: CITIES,
     axes: Object.values(AXES),
-    credits: 1040,
-    income: 660,
+    funds: 14000,
+    grant: 12000,
     force: 0,
     bonus: 1.4,
     script: [
       [group('ballistic', 3, 'northwest', 'delhi'), group('drone', 10, 'bay', 'kolkata')],
       [
-        group('drone', 14, 'desert', 'delhi'),
-        group('cruise', 4, 'arabian', 'mumbai'),
-        group('jet', 3, 'northwest', 'delhi'),
-        group('hunter', 2, 'desert', 'delhi'),
-      ],
-      [
         group('ballistic', 3, 'arabian', 'mumbai'),
-        group('drone', 14, 'desert', 'ahmedabad'),
+        group('drone', 14, 'desert', 'delhi'),
+        group('drone', 12, 'desert', 'ahmedabad'),
         group('cruise', 6, 'bay', 'chennai'),
-        group('jet', 3, 'arabian', 'mumbai'),
-        group('hunter', 2, 'northeast', 'kolkata'),
-      ],
-      [
-        group('drone', 20, 'southwest', 'bengaluru'),
-        group('drone', 12, 'bay', 'chennai'),
-        group('cruise', 8, 'northeast', 'kolkata'),
-        group('jet', 6, 'arabian', 'hyderabad'),
-        group('hunter', 2, 'south', 'bengaluru'),
-        group('ballistic', 3, 'northwest', 'delhi'),
+        group('jet', 4, 'northwest', 'delhi'),
+        group('hunter', 2, 'desert', 'delhi'),
       ],
       [
         group('ballistic', 6, 'northwest', 'delhi'),
@@ -427,7 +421,12 @@ export const BUDGETS: Record<BudgetId, { name: string; factor: number; bonus: nu
   standard: { name: 'Standard budget', factor: 1, bonus: 1 },
   lean: { name: 'Lean budget', factor: 0.8, bonus: 1.3 },
 };
-const RAIDS = 6;
+/** Every game has three raids. */
+export const RAIDS = 3;
+/** How strong each of them is, on the scale the mixes are written for: jets and cruise missiles come at once, radar
+ *  hunters and ballistic missiles in the second raid, and everything there is in the last. */
+const STRENGTH = [2, 5, 8];
+const strength = (raid: number) => STRENGTH[raid - 1] ?? STRENGTH[RAIDS - 1];
 /** How many raids a front or mission has. */
 export const raidsIn = (id: ScenarioId): number => SCENARIOS[id].script?.length ?? RAIDS;
 /** The first mission keeps to the basics. */
@@ -445,17 +444,16 @@ export type Mod = 'monsoon' | 'jamming' | 'twofront';
 export const MODS: Record<Mod, { name: string; about: string }> = {
   monsoon: {
     name: 'Monsoon',
-    about: 'Rain shortens what radars see near the ground, and guns and lasers hit less. Drones fly slower.',
+    about: 'Rain shortens what radars see near the ground, and guns hit less. Drones fly slower.',
   },
   jamming: {
     name: 'GPS jamming',
-    about:
-      'Missiles fired from inside the marked zone miss more often. Guns, lasers and the missile shield are not affected.',
+    about: 'Missiles fired from inside the marked zone miss more often. Guns and AAD interceptors are not affected.',
   },
   twofront: { name: 'Two fronts', about: 'Half the raid comes first, the other half later from another side.' },
 };
 const MOD_IDS = Object.keys(MODS) as Mod[];
-/** What rain does to radars near the ground, to guns and lasers, and to the speed of drones. */
+/** What rain does to radars near the ground, to guns, and to the speed of drones. */
 export const RAIN = { low: 0.65, guns: 0.6, drones: 0.85 };
 /** The jammed circle lies this far in front of the city; missiles from inside hit this much less often. */
 export const JAM = { ahead: 16, radius: 18, hit: 0.45 };
@@ -467,18 +465,15 @@ export interface JamZone {
   /** the way in it is jammed from; striking that launch site ends it */
   axis: string;
 }
-/** The first raid is plain, each modifier comes once in raids 2 to 5 with one quiet raid between, and the last has two. */
+/** The first raid is plain, the second has one modifier, and the last has the other two. */
 export function modsFor(seed: number, raid: number): Mod[] {
   if (raid < 2) return [];
   const r = stream(seed, 300),
-    order: (Mod | null)[] = [...MOD_IDS]
+    order = [...MOD_IDS]
       .map((m) => ({ m, k: rand(r) }))
       .sort((a, b) => a.k - b.k)
       .map((x) => x.m);
-  order.splice(1 + Math.floor(rand(r) * 3), 0, null); // never raid 2, or the player would think nothing happens
-  if (raid < RAIDS) return [order[raid - 2]].filter((m) => m !== null);
-  const out = Math.floor(rand(r) * MOD_IDS.length);
-  return MOD_IDS.filter((_, i) => i !== out);
+  return raid < RAIDS ? [order[0]] : MOD_IDS.filter((m) => m !== order[0]);
 }
 
 export interface Unit {
@@ -534,7 +529,7 @@ export interface Group {
 }
 /** The player's own side when they attack; the computer then has the batteries (see attack.ts). */
 export interface Red {
-  credits: number;
+  funds: number;
   /** the last wave sent in this raid */
   wave: number;
   /** what flew in the last raid: the defender prepares for it */
@@ -553,9 +548,12 @@ export interface Cap {
   from: Pt;
   at: Pt;
   left: number;
+  /** aircraft in the air: two, unless one was shot down */
+  planes: number;
   missiles: number;
   cooldown: number;
 }
+export type Entry = 'granted' | 'units' | 'strikes' | 'losses' | 'repairs';
 export interface State {
   scenario: ScenarioId;
   budget: BudgetId;
@@ -563,7 +561,10 @@ export interface State {
   rng: number;
   phase: 'plan' | 'raid' | 'over';
   raid: number; // 1-based: the one being planned or fought
-  credits: number;
+  /** what is left of the defence budget; losses in a raid can take it below zero until the next grant */
+  funds: number;
+  /** where the money came from and went, for the player */
+  book: Record<Entry, number>;
   cities: { id: string; hp: number }[];
   units: Unit[];
   threats: Threat[];
@@ -577,6 +578,8 @@ export interface State {
   look: number; // time until sensors look again
   plan: Group[];
   leaksThisRaid: number;
+  /** money lost in this raid, for the summary after it */
+  lostThisRaid: number;
   down: number;
   passed: number;
   fired: number;
@@ -607,9 +610,11 @@ export type GameEvent =
   | { type: 'miss'; pos: Pt }
   /** `debris`: it was stopped, but too close */
   | { type: 'leak'; threat: ThreatType; city: string; damage: number; pos: Pt; debris?: boolean }
-  | { type: 'out'; unit: UnitType; pos: Pt }
+  /** a battery or radar is knocked out, or a fighter is hit or shot down; `cost` comes off the budget */
+  | { type: 'out'; unit: UnitType; pos: Pt; cost: number }
+  | { type: 'fighter'; down: boolean; pos: Pt; cost: number }
   | { type: 'empty'; unit: UnitType; pos: Pt }
-  | { type: 'raidOver'; raid: number; income: number; clean: boolean; traced: number }
+  | { type: 'raidOver'; raid: number; income: number; clean: boolean; traced: number; losses: number }
   | { type: 'over'; won: boolean };
 
 // ---------- random numbers (mulberry32) ----------
@@ -640,7 +645,7 @@ export function raidPlan(
   // decoys fly with the real thing: along the ways of the cruise missiles, or of the jets where there are none
   const like = out.some((g) => g.type === 'cruise') ? 'cruise' : 'jet',
     lead = out.filter((g) => g.type === like);
-  let left = Math.max(2, Math.round((1 + 1.8 * raid) * (SCENARIOS[scenario].force || 1)));
+  let left = Math.max(2, Math.round((1 + 1.8 * strength(raid)) * (SCENARIOS[scenario].force || 1)));
   for (const [i, g] of lead.entries()) {
     const count = Math.ceil(left / (lead.length - i));
     left -= count;
@@ -689,17 +694,17 @@ function jamOf(plan: readonly Group[]): JamZone | null {
 export const raining = (s: Pick<State, 'mods'>): boolean => s.mods.includes('monsoon');
 export const jammed = (s: Pick<State, 'jam'>, p: Pt): boolean => !!s.jam && dist(s.jam.pos, p) <= JAM.radius;
 
-/** How many raiders of each kind a theatre sends in a raid. */
-export function usual(scenario: ScenarioId, raid: number): Record<ThreatType, number> {
+/** How many raiders of each kind a theatre sends in a raid of this strength. */
+function mixed(scenario: ScenarioId, n: number): Record<ThreatType, number> {
   const sc = SCENARIOS[scenario],
     f = sc.force,
-    own = sc.mix?.(raid);
+    own = sc.mix?.(n);
   const counts: Record<ThreatType, number> = {
-    drone: Math.round((6 + 3.5 * raid) * f),
-    jet: Math.round((0.6 + 0.8 * raid) * f),
-    cruise: raid < 2 ? 0 : Math.round((1.6 * raid - 1) * f),
-    hunter: raid < 3 ? 0 : Math.round((raid - 2) * 0.8 * f),
-    ballistic: raid < 4 ? 0 : Math.round((raid - 3) * 1.7 * f),
+    drone: Math.round((6 + 3.5 * n) * f),
+    jet: Math.round((0.6 + 0.8 * n) * f),
+    cruise: n < 2 ? 0 : Math.round((1.6 * n - 1) * f),
+    hunter: n < 3 ? 0 : Math.round((n - 2) * f),
+    ballistic: n < 4 ? 0 : Math.round((n - 3) * 1.5 * f),
     decoy: 0,
   };
   if (own) for (const type of THREAT_TYPES) counts[type] = Math.round((own[type] ?? 0) * f);
@@ -709,7 +714,7 @@ function realPlan(scenario: ScenarioId, seed: number, raid: number): Group[] {
   const sc = SCENARIOS[scenario],
     r = stream(seed, raid);
   if (sc.script) return sc.script[raid - 1].map((g) => ({ ...g }));
-  const counts = usual(scenario, raid);
+  const counts = mixed(scenario, strength(raid));
   // a few cities at a time, never the same one alone twice in a row
   const order = [...sc.cities]
     .map((c, i) => ({ c, k: rand(r) + ((i + raid) % sc.cities.length === 0 ? -0.5 : 0) }))
@@ -717,7 +722,7 @@ function realPlan(scenario: ScenarioId, seed: number, raid: number): Group[] {
     .map((x) => x.c);
   const targets = order.slice(
     0,
-    Math.min(sc.cities.length, 1 + Math.floor(raid / 2) + (scenario === 'nation' ? 1 : 0)),
+    Math.min(sc.cities.length, 1 + Math.floor(strength(raid) / 2) + (scenario === 'nation' ? 1 : 0)),
   );
   const out: Group[] = [];
   for (const type of THREAT_TYPES) {
@@ -979,11 +984,26 @@ export const afloat = (s: Pick<State, 'scenario'>, type: UnitType, pos: Pt): boo
   type !== 'aew' && inPort(s, pos) && atSea(pos);
 const inPort = (s: Pick<State, 'scenario'>, pos: Pt) =>
   !!SCENARIOS[s.scenario].ships && SCENARIOS[s.scenario].cities.some((c) => dist(c.pos, pos) <= SHIPS.reach);
-const dearer = (cost: number, sea?: boolean) => (sea ? Math.round((cost * SHIPS.cost) / 10) * 10 : cost);
+const dearer = (cost: number, sea?: boolean) => (sea ? Math.round((cost * SHIPS.cost) / 50) * 50 : cost);
 /** What a unit costs in a place: more on a ship. */
 export const costAt = (s: State, type: UnitType, pos: Pt): number => dearer(costOf(s, type), afloat(s, type, pos));
 /** What a unit is worth that is already there. */
 const worth = (s: Pick<State, 'tech'>, u: Unit) => dearer(costOf(s, u.type), u.sea);
+/** Money that comes in or goes out, and what for. */
+function pay(s: State, what: Entry, amount: number): void {
+  s.funds += what === 'granted' ? amount : -amount;
+  s.book[what] += amount;
+  if (what === 'losses') s.lostThisRaid += amount;
+}
+/** An amount the way the game writes it: ₹12,500 cr. */
+export const rupees = (n: number): string =>
+  `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(n)).toLocaleString('en-IN')} cr`;
+/** What a loss takes off the budget at once: a fighter, each percent of damage to one, and the share of its price that
+ *  a battery or radar is written off by when it is knocked out. */
+export const LOSS = { fighter: 1100, scratch: 5, unit: 0.5 };
+export const lossOf = (s: Pick<State, 'tech'>, u: Unit): number => Math.round((worth(s, u) * LOSS.unit) / 10) * 10;
+/** What one percent of a city costs to repair, for each point of its weight. */
+const MEND = 5;
 export const roundsOf = (s: Pick<State, 'tech'>, type: UnitType): number =>
   Math.round(UNITS[type].rounds * (s.tech.includes('magazines') ? 1.25 : 1));
 const maxAew = (s: State) => MAX_AEW + (s.tech.includes('wing') ? 1 : 0);
@@ -1006,7 +1026,8 @@ export function newGame(
   const sc = SCENARIOS[scenario],
     tech = [...(opts.tech ?? [])],
     fog = !!opts.fog && !sc.script; // the missions teach on a clear picture
-  if (tech.includes('chest')) extra += 60;
+  if (tech.includes('chest')) extra += 600;
+  const funds = Math.round((sc.funds * purse({ scenario, budget, red: !!opts.red })) / 100) * 100 + extra;
   return {
     scenario,
     budget,
@@ -1014,7 +1035,8 @@ export function newGame(
     rng: stream(seed, 999).rng,
     phase: 'plan',
     raid: 1,
-    credits: Math.round((sc.credits * purse({ scenario, budget, red: !!opts.red })) / 10) * 10 + extra,
+    funds,
+    book: { granted: funds, units: 0, strikes: 0, losses: 0, repairs: 0 },
     cities: sc.cities.map((c) => ({ id: c.id, hp: 100 })),
     units: [],
     threats: [],
@@ -1027,6 +1049,7 @@ export function newGame(
     look: 0,
     plan: opts.red ? [] : raidPlan(scenario, seed, 1, fog),
     leaksThisRaid: 0,
+    lostThisRaid: 0,
     down: 0,
     passed: 0,
     fired: 0,
@@ -1043,7 +1066,7 @@ export function newGame(
     tech,
     red: opts.red
       ? {
-          credits: redIncome(scenario, 1),
+          funds: redIncome(scenario, 1),
           wave: 0,
           last: [],
           ...(opts.hidden && { hidden: { found: [], flown: [] } }),
@@ -1052,11 +1075,12 @@ export function newGame(
   };
 }
 
+export const NO_MONEY = 'Not enough left in the budget';
 /** Why a unit cannot go there, or null when it can. */
 export function cantPlace(s: State, type: UnitType, pos: Pt): string | null {
   if (s.phase !== 'plan') return 'You can only build between raids';
   if (!canBuy(s.scenario, type)) return 'Not available in this mission';
-  if (s.credits < costOf(s, type)) return 'Not enough credits';
+  if (s.funds < costOf(s, type)) return NO_MONEY;
   if (type === 'aew' && s.units.filter((u) => u.type === 'aew').length >= maxAew(s))
     return `Only ${maxAew(s)} radar aircraft available`;
   const sea = inPort(s, pos) && atSea(pos);
@@ -1065,13 +1089,15 @@ export function cantPlace(s: State, type: UnitType, pos: Pt): string | null {
       ? 'Units stand on Indian soil, or on a ship near a city'
       : 'Units must stand on Indian soil';
   const cost = costAt(s, type, pos);
-  if (s.credits < cost) return `On a ship it costs ${cost}: not enough credits`;
+  if (s.funds < cost) return `On a ship it costs ${rupees(cost)}: not enough left in the budget`;
+  if (type !== 'aew' && s.cities.some((c) => dist(placeOf(c.id).pos, pos) < TOWN))
+    return 'There are houses here: build next to the city';
   if (s.units.some((u) => dist(u.pos, pos) < SPACING)) return 'Too close to another unit';
   return null;
 }
 
 /** The spot itself if the unit can stand there, else the nearest one that will do, within a short way. */
-export function nearestSpot(s: State, type: UnitType, pos: Pt, within = 12): Pt | null {
+export function nearestSpot(s: State, type: UnitType, pos: Pt, within = 16): Pt | null {
   if (!cantPlace(s, type, pos)) return pos;
   for (let r = 1; r <= within; r++)
     for (let i = 0; i < 16; i++) {
@@ -1084,7 +1110,7 @@ export function nearestSpot(s: State, type: UnitType, pos: Pt, within = 12): Pt 
 
 export function place(s: State, type: UnitType, pos: Pt): Unit | null {
   if (cantPlace(s, type, pos)) return null;
-  s.credits -= costAt(s, type, pos);
+  pay(s, 'units', costAt(s, type, pos));
   const u: Unit = {
     id: s.nextId++,
     type,
@@ -1104,22 +1130,53 @@ export function place(s: State, type: UnitType, pos: Pt): Unit | null {
 export const refund = (s: State, u: Unit): number =>
   u.bought === s.raid ? worth(s, u) : u.out ? 0 : Math.round(worth(s, u) / 2);
 export const repairCost = (s: Pick<State, 'tech'>, u: Unit): number =>
-  Math.round(worth(s, u) * (s.tech.includes('workshops') ? 0.2 : 0.4));
+  Math.round((worth(s, u) * (s.tech.includes('workshops') ? 0.2 : 0.4)) / 10) * 10;
 
 export function sell(s: State, id: number): boolean {
   const u = s.units.find((x) => x.id === id);
   if (!u || s.phase !== 'plan') return false;
-  s.credits += refund(s, u);
+  pay(s, 'units', -refund(s, u));
   s.units = s.units.filter((x) => x !== u);
   return true;
 }
 
 export function repair(s: State, id: number): boolean {
   const u = s.units.find((x) => x.id === id);
-  if (!u?.out || s.phase !== 'plan' || s.credits < repairCost(s, u)) return false;
-  s.credits -= repairCost(s, u);
+  if (!u?.out || s.phase !== 'plan' || s.funds < repairCost(s, u)) return false;
+  pay(s, 'repairs', repairCost(s, u));
   u.out = false;
   return true;
+}
+const mendPrice = (s: Pick<State, 'tech'>, city: string) =>
+  MEND * cityOf(city).value * (s.tech.includes('shelters') ? 0.5 : 1);
+/** Repairs a damaged city between raids, as far as the money goes. A city that is gone cannot be rebuilt in time. */
+export function mending(s: State, id: string): { points: number; cost: number; whole: number } {
+  const c = s.cities.find((x) => x.id === id),
+    price = mendPrice(s, id),
+    need = c && c.hp > 0 && s.phase === 'plan' ? 100 - c.hp : 0,
+    points = Math.max(0, Math.min(need, Math.floor(s.funds / price)));
+  return { points, cost: Math.round(points * price), whole: Math.round(need * price) };
+}
+export function mend(s: State, id: string): boolean {
+  const { points, cost } = mending(s, id);
+  if (!points) return false;
+  pay(s, 'repairs', cost);
+  s.cities.find((x) => x.id === id)!.hp += points;
+  return true;
+}
+/** Everything that can be repaired now, radars and batteries first, and what all of it would cost. */
+export const damage = (s: State): number =>
+  s.phase !== 'plan' || s.red
+    ? 0
+    : s.units.reduce((n, u) => n + (u.out ? repairCost(s, u) : 0), 0) +
+      s.cities.reduce((n, c) => n + mending(s, c.id).whole, 0);
+/** Repairs as much of that as the budget allows; returns what it cost. */
+export function repairAll(s: State): number {
+  const had = s.funds;
+  for (const u of [...s.units].sort((a, b) => +(b.type === 'radar') - +(a.type === 'radar')))
+    if (u.out) repair(s, u.id);
+  for (const c of [...s.cities].sort((a, b) => cityOf(b.id).value - cityOf(a.id).value)) mend(s, c.id);
+  return had - s.funds;
 }
 
 // ---------- strike back: between raids, hit a launch site that the sensors traced ----------
@@ -1148,11 +1205,11 @@ export const strikeSaves = (s: State, axis: string): number =>
 /** The more it stops, the more it costs. */
 export function strikeCost(s: State, axis: string): number {
   const worth = s.plan.reduce((n, g) => n + (g.axis.id === axis ? Math.ceil(g.count / 3) * WORTH[g.type] : 0), 0);
-  return Math.round((40 + worth * 1.5) / 10) * 10;
+  return Math.round((40 + worth * 1.5) / 10) * 100;
 }
 export function strike(s: State, axis: string): boolean {
-  if (!strikeSites(s).some((a) => a.id === axis) || s.credits < strikeCost(s, axis)) return false;
-  s.credits -= strikeCost(s, axis);
+  if (!strikeSites(s).some((a) => a.id === axis) || s.funds < strikeCost(s, axis)) return false;
+  pay(s, 'strikes', strikeCost(s, axis));
   s.struck = axis;
   forecast(s, s.mods);
   return true;
@@ -1180,9 +1237,10 @@ export function startRaid(s: State): void {
 // ---------- attacking (the rest is in attack.ts) ----------
 /** What the raiders cost the player who sends them. */
 export const PRICE: Record<ThreatType, number> = { drone: 8, decoy: 6, cruise: 22, jet: 30, hunter: 26, ballistic: 60 };
-/** The attacker brings the bigger guns one raid sooner than the computer does. */
-export const arsenal = (scenario: ScenarioId, raid: number): Record<ThreatType, number> => usual(scenario, raid + 1);
-/** Credits for the next attack: they grow with what the theatre usually throws at the defender. */
+/** The attacker is one step stronger than the computer would be. */
+export const arsenal = (scenario: ScenarioId, raid: number): Record<ThreatType, number> =>
+  mixed(scenario, strength(raid) + 1);
+/** Money for the next attack: it grows with what the theatre usually throws at the defender. */
 export function redIncome(scenario: ScenarioId, raid: number): number {
   const has = arsenal(scenario, raid),
     worth = THREAT_TYPES.reduce((n, t) => n + has[t] * PRICE[t], 0);
@@ -1224,7 +1282,7 @@ export function cantScout(s: State): string | null {
   const hidden = s.red?.hidden;
   if (!hidden || s.phase !== 'plan') return 'Scouts fly between raids';
   if (hidden.flown.length >= SCOUT.raid) return `Only ${SCOUT.raid} scouts before each raid`;
-  return s.red!.credits < SCOUT.cost ? 'Not enough credits' : null;
+  return s.red!.funds < SCOUT.cost ? NO_MONEY : null;
 }
 /** Sends a scout from a launch site over a city. It sees what it passes, and what shoots at it. */
 export function scout(s: State, axis: string, city: string): Flight | null {
@@ -1236,7 +1294,7 @@ export function scout(s: State, axis: string, city: string): Flight | null {
     k = SCOUT.beyond / dist(from, c),
     path = route(from, c, SIDES[flown.filter((x) => x === way).length % SIDES.length]);
   path.push({ x: c.x + (c.x - from.x) * k, y: c.y + (c.y - from.y) * k });
-  s.red!.credits -= SCOUT.cost;
+  s.red!.funds -= SCOUT.cost;
   flown.push(way);
   const len = lengthOf(path),
     ground = groundOf(s),
@@ -1271,10 +1329,11 @@ export function shield(s: State): number {
 // ---------- the raid ----------
 /** Seconds of the raid that pass in one second at 1×: slow enough to see what is happening and act on it. */
 export const PACE = 0.65;
-export const CAP = { radius: 24, seconds: 16, missiles: 8, speed: 22, interval: 0.9 };
+export const CAP = { radius: 24, seconds: 16, missiles: 8, speed: 22, interval: 0.9, risk: 0.35 };
 
 export const canScramble = (s: State): boolean => s.phase === 'raid' && s.capLeft > 0 && !s.cap;
-/** Sends two fighters to patrol a point, once a raid. They find their own targets, low flyers included. */
+/** Sends two fighters to patrol a point, once a raid. They find their own targets, low flyers included. Jets shoot
+ *  back: each one they miss may cost a fighter. */
 export function scramble(s: State, to: Pt): boolean {
   if (!canScramble(s)) return false;
   const from = [...s.cities].map((c) => cityOf(c.id).pos).sort((a, b) => dist(a, to) - dist(b, to))[0];
@@ -1285,6 +1344,7 @@ export function scramble(s: State, to: Pt): boolean {
     from: { ...from },
     at: { ...to },
     left: CAP.seconds,
+    planes: 2,
     missiles: CAP.missiles,
     cooldown: 0,
   };
@@ -1326,7 +1386,7 @@ export function hitChance(s: Pick<State, 'tech'>, type: UnitType, t: ThreatType)
 }
 /** Shots at a track nobody has identified are this much less likely to hit. */
 export const BLIND = 0.55;
-/** What the raid's modifiers leave of a unit's aim: guns and lasers in rain, missiles from inside the jamming. */
+/** What the raid's modifiers leave of a unit's aim: guns in rain, missiles from inside the jamming. */
 export function aimLeft(s: Pick<State, 'mods' | 'jam'>, type: UnitType | 'cap', pos: Pt): number {
   if (type !== 'cap' && !UNITS[type].range) return 1; // radars do not shoot
   if (type === 'short') return raining(s) ? RAIN.guns : 1;
@@ -1354,7 +1414,9 @@ function arrive(s: State, t: Threat, ev: GameEvent[]): void {
     if (u && !u.out) {
       u.out = true;
       show(s, u.id);
-      ev.push({ type: 'out', unit: u.type, pos: u.pos });
+      const cost = lossOf(s, u);
+      pay(s, 'losses', cost);
+      ev.push({ type: 'out', unit: u.type, pos: u.pos, cost });
     }
     return;
   }
@@ -1373,6 +1435,16 @@ function debris(s: State, t: Threat, ev: GameEvent[]): void {
   s.leaksThisRaid++;
   c.hp = Math.max(0, c.hp - DEBRIS.damage);
   ev.push({ type: 'leak', threat: t.type, city: c.id, damage: DEBRIS.damage, pos: cityOf(c.id).pos, debris: true });
+}
+
+/** A fighter is shot down: its price comes off the budget, and its missiles are gone. */
+function downed(s: State, ev: GameEvent[]): void {
+  const c = s.cap;
+  if (!c) return;
+  pay(s, 'losses', LOSS.fighter);
+  ev.push({ type: 'fighter', down: true, pos: { ...c.pos }, cost: LOSS.fighter });
+  c.missiles = Math.floor(c.missiles / 2);
+  if (--c.planes <= 0) s.cap = null;
 }
 
 function stepCap(s: State, dt: number, ev: GameEvent[]): void {
@@ -1483,6 +1555,8 @@ export interface SortieResult {
   passed: number[];
   lost: boolean;
   missiles: number;
+  /** percent of the aircraft that was shot away */
+  hurt?: number;
 }
 /** Brings the sortie back to the map. The patrol stays up while it has missiles and fuel: more may be on the way. */
 export function endSortie(s: State, call: AirCall, r: SortieResult): GameEvent[] {
@@ -1491,9 +1565,20 @@ export function endSortie(s: State, call: AirCall, r: SortieResult): GameEvent[]
     stopped = pick(r.down),
     through = pick(r.passed).filter((t) => !stopped.includes(t));
   s.airDown += stopped.filter((t) => t.type !== 'decoy').length;
-  if (r.lost) s.cap = null;
-  else if (s.cap) s.cap.missiles = Math.min(s.cap.missiles, r.missiles);
-  return settle(s, stopped, through);
+  const ev: GameEvent[] = [],
+    hurt = Math.max(0, Math.min(100, r.hurt ?? 0));
+  if (r.lost) {
+    downed(s, ev);
+    s.cap = null; // the wingman follows the rescue home
+  } else if (s.cap) {
+    s.cap.missiles = Math.min(s.cap.missiles, r.missiles);
+    if (hurt) {
+      const cost = Math.round((hurt * LOSS.scratch) / 10) * 10;
+      pay(s, 'losses', cost);
+      ev.push({ type: 'fighter', down: false, pos: { ...s.cap.pos }, cost });
+    }
+  }
+  return [...ev, ...settle(s, stopped, through)];
 }
 
 const SHOT_SPEED = 55;
@@ -1549,7 +1634,10 @@ export function step(s: State, dt: number): GameEvent[] {
       if (u && t.type !== 'decoy') u.kills++;
       ev.push({ type: 'kill', threat: t.type, pos: t.pos });
       debris(s, t, ev);
-    } else ev.push({ type: 'miss', pos: t.pos });
+    } else {
+      ev.push({ type: 'miss', pos: t.pos });
+      if (sh.type === 'cap' && t.type === 'jet' && s.cap && rand(s) < CAP.risk) downed(s, ev);
+    }
     return false;
   });
 
@@ -1576,21 +1664,22 @@ function endRaid(s: State, ev: GameEvent[]): void {
     return;
   }
   const clean = s.leaksThisRaid === 0;
-  const income = Math.round((SCENARIOS[s.scenario].income * purse(s) * (clean ? 1.15 : 1)) / 10) * 10;
-  s.credits += income;
-  for (const c of s.cities) if (c.hp > 0) c.hp = Math.min(100, c.hp + (s.tech.includes('shelters') ? 12 : 8));
+  const income = Math.round((SCENARIOS[s.scenario].grant * purse(s) * (clean ? 1.15 : 1)) / 100) * 100,
+    losses = s.lostThisRaid;
+  pay(s, 'granted', income);
+  s.lostThisRaid = 0;
   s.raid++;
   s.phase = 'plan';
   s.struck = null;
-  let pay = income;
+  let paid = income;
   if (s.red) {
     s.red.last = s.plan;
     s.plan = [];
-    s.red.credits += pay = redIncome(s.scenario, s.raid);
+    s.red.funds += paid = redIncome(s.scenario, s.raid);
     if (s.red.hidden) s.red.hidden.flown = [];
   }
   forecast(s);
-  ev.push({ type: 'raidOver', raid: s.raid - 1, income: pay, clean, traced: strikeSites(s).length });
+  ev.push({ type: 'raidOver', raid: s.raid - 1, income: paid, clean, traced: strikeSites(s).length, losses });
 }
 
 /** Raids survived so far. */
